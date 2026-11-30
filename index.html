@@ -18684,7 +18684,7 @@ const QM_NAV = [
   ['home','🏠 홈','Trang chủ'], ['insp','🔬 검사 및 결과','Kết quả kiểm tra'], ['cust','🏢 고객사별 검사','Theo khách hàng'], ['qfai','🧪 FAI 관리','FAI'], ['qecn','📐 설계변경 (ECN)','Thay đổi thiết kế'],
   ['ng','🚫 불량 관리','Quản lý NG'], ['qclaim','📮 고객사 부적합','Khiếu nại KH'],
   ['-','품질관리'], ['qtool','🛠 검사설비·치공구·검교정','Thiết bị · Hiệu chuẩn'], ['qedu','🎓 교육훈련·자격인증','Đào tạo'], ['qdoc','📁 문서 관리','Tài liệu'], ['qaudit','🔍 내부 품질감사','Đánh giá nội bộ'], ['qkpi','🎯 품질목표·KPI','Mục tiêu chất lượng'], ['qmr','🧭 경영검토','Xem xét lãnh đạo'],
-  ['-','품질관리현황'], ['cpk','📈 공정능력 (Cpk)','Năng lực quá trình'], ['week','📰 주간 보고','Báo cáo tuần'], ['stat','📊 통계 및 분석','Thống kê']];
+  ['-','품질관리현황'], ['cpk','📈 공정능력·관리도 (SPC)','Năng lực quá trình · SPC'], ['week','📰 주간 보고','Báo cáo tuần'], ['stat','📊 통계 및 분석','Thống kê']];
 async function qmLoad(force){
   if (QM.loaded && !force) return;
   QM_STORES.forEach(k => { if (!HQS[k]) HQS[k] = []; });
@@ -18719,7 +18719,56 @@ function qmRender(){
 // ✅ [2026-11-19] 공정능력(Cpk) — 출하검사에 첨부한 특성검사기 데이터(MES test_results)로 계산
 //    규격은 '고객사별 검사 기준'(승인원)의 측정 열·LSL·USL·환산 배수에서 가져온다.
 //    Cpk = LOT 안 산포(합동 표준편차) 기준, Ppk = 전체 산포 기준. 히스토그램·LOT별 표·인쇄
-const CPK = {code: '', key: '', from: '', to: '', data: null, busy: false, err: ''};
+const CPK = {code: '', key: '', from: '', to: '', data: null, busy: false, err: '', sg: 5};
+// ✅ [2026-11-30] Xbar-R 관리도 — 같은 MES 특성검사 데이터를 검사 순서대로 n개씩 묶어(LOT 경계에서 새로 시작) 부분군 평균·범위를 그린다
+//    관리한계: X̿ ± A2·R̄ / R: D3·R̄ ~ D4·R̄ (기간 안 전체 부분군으로 계산). 규격선은 개별값 기준이라 Xbar 관리도에는 그리지 않는다.
+//    이상 판정: ① 관리한계 밖 ② 중심선 한쪽에 7점 연속 ③ 6점 연속 상승·하강
+const XR_K = {2: [1.880, 0, 3.267], 3: [1.023, 0, 2.574], 4: [0.729, 0, 2.282], 5: [0.577, 0, 2.114], 6: [0.483, 0, 2.004], 7: [0.419, 0.076, 1.924], 8: [0.373, 0.136, 1.864], 9: [0.337, 0.184, 1.816], 10: [0.308, 0.223, 1.777]};
+function xrCalc(data, n){
+  const sg = []; let cur = [], lot = null;
+  [...data].sort((a, b) => String(a.t).localeCompare(String(b.t))).forEach(x => {
+    if (x.lot !== lot) { cur = []; lot = x.lot; }
+    cur.push(x); if (cur.length === n) { const v = cur.map(y => y.v); sg.push({lot, t: cur[0].t, xb: v.reduce((a, b) => a + b, 0) / n, r: Math.max(...v) - Math.min(...v)}); cur = []; }
+  });
+  if (sg.length < 2) return null;
+  const [A2, D3, D4] = XR_K[n], xbb = sg.reduce((a, g) => a + g.xb, 0) / sg.length, rb = sg.reduce((a, g) => a + g.r, 0) / sg.length;
+  const X = {cl: xbb, ucl: xbb + A2 * rb, lcl: xbb - A2 * rb}, R = {cl: rb, ucl: D4 * rb, lcl: D3 * rb};
+  const viol = [], mark = (i, k, msg) => { (sg[i][k] = sg[i][k] || []).push(msg); };
+  sg.forEach((g, i) => {
+    if (g.xb > X.ucl || g.xb < X.lcl) mark(i, 'fx', '① 관리한계 밖');
+    if (g.r > R.ucl || g.r < R.lcl && R.lcl > 0) mark(i, 'fr', '① 관리한계 밖');
+    if (i >= 6) { const w = sg.slice(i - 6, i + 1); if (w.every(y => y.xb > X.cl) || w.every(y => y.xb < X.cl)) mark(i, 'fx', '② 중심선 한쪽 7점 연속'); }
+    if (i >= 5) { const w = sg.slice(i - 5, i + 1); let up = true, dn = true; for (let j = 1; j < w.length; j++) { if (!(w[j].xb > w[j - 1].xb)) up = false; if (!(w[j].xb < w[j - 1].xb)) dn = false; } if (up || dn) mark(i, 'fx', '③ 6점 연속 ' + (up ? '상승' : '하강')); }
+  });
+  sg.forEach((g, i) => { (g.fx || []).forEach(m => viol.push({i: i + 1, g, chart: 'Xbar', m})); (g.fr || []).forEach(m => viol.push({i: i + 1, g, chart: 'R', m})); });
+  return {n, sg, X, R, viol};
+}
+function xrChart(sg, key, lim, title, flagKey){
+  const SHOW = 125, off = Math.max(0, sg.length - SHOW), pts = sg.slice(off), vals = pts.map(g => g[key]);
+  let lo = Math.min(...vals, lim.lcl), hi = Math.max(...vals, lim.ucl); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const W = 680, H = 170, L0 = 52, R0 = 70, Y = v => 10 + (hi - v) / (hi - lo) * (H - 20), Xp = i => L0 + (pts.length < 2 ? 0 : i / (pts.length - 1) * (W - L0 - R0));
+  const f = x => (+(+x).toPrecision(4)).toString();
+  const hl = (v, c, lbl, dash) => `<line x1="${L0}" y1="${Y(v)}" x2="${W - R0}" y2="${Y(v)}" stroke="${c}" stroke-width="${dash ? 1.2 : 1.5}" ${dash ? 'stroke-dasharray="5 3"' : ''}/><text x="${W - R0 + 4}" y="${Y(v) + 4}" font-size="10.5" fill="${c}">${lbl} ${f(v)}</text>`;
+  const path = pts.map((g, i) => `${i ? 'L' : 'M'}${Xp(i).toFixed(1)},${Y(g[key]).toFixed(1)}`).join('');
+  return `<div style="font-size:12.5px;font-weight:700;color:#1F2A37;margin:2px 0 2px">${title}${off ? ` <span style="font-weight:400;color:#8A95A3">(최근 ${SHOW}개 부분군 표시 · 관리한계는 전체 ${sg.length}개로 계산)</span>` : ''}</div>
+  <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;font-family:inherit">
+    ${hl(lim.ucl, '#b91c1c', 'UCL', true)}${hl(lim.cl, '#1F2A37', 'CL', false)}${lim.lcl > 0 || key === 'xb' ? hl(lim.lcl, '#b91c1c', 'LCL', true) : ''}
+    <path d="${path}" fill="none" stroke="#0f766e" stroke-width="1.3"/>
+    ${pts.map((g, i) => { const bad = (g[flagKey] || []).length; return `<circle cx="${Xp(i).toFixed(1)}" cy="${Y(g[key]).toFixed(1)}" r="${bad ? 3.6 : 2.3}" fill="${bad ? '#b91c1c' : '#0f766e'}"><title>#${off + i + 1} ${hqE(g.lot)} ${hqE(String(g.t).slice(0, 16).replace('T', ' '))}: ${f(g[key])}${bad ? ' — ' + g[flagKey].join(', ') : ''}</title></circle>`; }).join('')}
+    <line x1="${L0}" y1="${H - 10}" x2="${W - R0}" y2="${H - 10}" stroke="#CBD5E1"/>
+  </svg>`;
+}
+function xrBlock(xr, forPrint){
+  if (!xr) return `<div class="empty">관리도를 그리려면 부분군이 2개 이상 필요합니다 (LOT 안에서 ${CPK.sg}개씩 묶음).</div>`;
+  const f = x => (+(+x).toPrecision(4)).toString();
+  const ok = !xr.viol.length;
+  return `<div style="font-size:12.5px;margin:4px 0 8px;padding:8px 10px;border-radius:8px;background:${ok ? '#F0FDF4' : '#FEF2F2'};color:${ok ? '#166534' : '#b91c1c'};font-weight:700">
+      ${ok ? '✅ 관리 상태 — 이상 신호 없음' : `⚠️ 이상 신호 ${xr.viol.length}건 — 원인 조사·조치 후 기록하세요`}
+      <span style="font-weight:400;color:#5D6977"> · 부분군 n=${xr.n}, ${xr.sg.length}개 · X̿ ${f(xr.X.cl)} (UCL ${f(xr.X.ucl)} / LCL ${f(xr.X.lcl)}) · R̄ ${f(xr.R.cl)} (UCL ${f(xr.R.ucl)})</span></div>
+    ${xrChart(xr.sg, 'xb', xr.X, 'Xbar 관리도 (부분군 평균)', 'fx')}${xrChart(xr.sg, 'r', xr.R, 'R 관리도 (부분군 범위)', 'fr')}
+    ${xr.viol.length ? `<table style="${forPrint ? '' : 'margin-top:6px'}"><thead><tr><th>부분군</th><th>LOT</th><th>검사 시각</th><th>관리도</th><th>값</th><th>이상 내용</th></tr></thead><tbody>${xr.viol.slice(0, 60).map(v => `<tr><td>#${v.i}</td><td style="font-family:monospace">${hqE(v.g.lot)}</td><td>${hqE(String(v.g.t).slice(0, 16).replace('T', ' '))}</td><td>${v.chart}</td><td>${f(v.chart === 'R' ? v.g.r : v.g.xb)}</td><td>${hqE(v.m)}</td></tr>`).join('')}${xr.viol.length > 60 ? `<tr><td colspan="6">… 외 ${xr.viol.length - 60}건</td></tr>` : ''}</tbody></table>` : ''}
+    <div style="font-size:11.5px;color:#8A95A3;margin-top:4px">검사 순서대로 같은 LOT 안에서 ${xr.n}개씩 묶어 부분군을 만듭니다 (LOT 끝의 남는 개수는 제외). 이상 판정: ① 관리한계 밖 ② 중심선 한쪽 7점 연속 ③ 6점 연속 상승·하강. 규격(LSL/USL)은 개별 측정값 기준이라 Xbar 관리도에는 표시하지 않습니다.</div>`;
+}
 function cpkSpecs(){ return (HQS.qcrit || []).filter(r => r.param && (r.lsl !== '' && r.lsl != null || r.usl !== '' && r.usl != null)); }
 function cpkStats(v, L, U){ const n = v.length; if (n < 2) return null; const mu = v.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / (n - 1));
   const hasL = L !== '' && L != null && isFinite(+L), hasU = U !== '' && U != null && isFinite(+U);
@@ -18779,17 +18828,22 @@ function qmCpkView(){
       ${card('데이터', hqN(P.n) + '개', '', LS.length + ' LOT')}${card('평균 / 표준편차', f(P.mu), '', 'σ전체 ' + f(P.sd) + ' · σLOT내 ' + f(sw))}${card('규격 밖', P.out, P.out ? '#b91c1c' : '#166534', '최소 ' + f(P.min) + ' / 최대 ' + f(P.max))}</div>
     <div style="font-size:12px;color:#5D6977;margin-bottom:6px">판정 기준(일반): Cpk ≥ 1.67 우수 · ≥ 1.33 양호 · 1.00~1.33 관리 필요 · &lt; 1.00 부적합 — 고객 요구가 있으면 그 기준을 따릅니다.</div>
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px;margin-bottom:12px">${cpkHist(all, L, U)}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:14px">📉 관리도 (Xbar-R)</b>
+        <span style="font-size:12px;color:#5D6977">부분군 크기 n</span><select onchange="CPK.sg=+this.value;qmRender()" style="${HQ_IN};width:auto;padding:4px 8px">${[2,3,4,5,6,7,8,9,10].map(k => `<option ${k === CPK.sg ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      ${xrBlock(CPK.last.xr = xrCalc(CPK.data, CPK.sg))}</div>
     <div class="tw"><table><thead><tr><th>LOT</th><th>검사일</th><th style="text-align:right">수량</th><th style="text-align:right">평균</th><th style="text-align:right" title="표준편차: 값들이 평균에서 평균적으로 얼마나 떨어져 있는지 (작을수록 고르다)">표준편차 σ</th><th style="text-align:right">최소</th><th style="text-align:right">최대</th><th style="text-align:right">Cp</th><th style="text-align:right">Cpk</th><th style="text-align:right">규격 밖</th></tr></thead><tbody>${
       LS.map(x => `<tr><td style="font-family:monospace">${hqE(x.lot)}</td><td>${hqE(String(x.t).slice(0, 10))}</td><td style="text-align:right">${hqN(x.s.n)}</td><td style="text-align:right">${f(x.s.mu)}</td><td style="text-align:right">${f(x.s.sd)}</td><td style="text-align:right">${f(x.s.min)}</td><td style="text-align:right">${f(x.s.max)}</td><td style="text-align:right">${f2(x.s.cp)}</td><td style="text-align:right;font-weight:800;color:${col(x.s.cpk)}">${f2(x.s.cpk)}</td><td style="text-align:right;color:${x.s.out ? '#b91c1c' : ''}">${x.s.out || '-'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function cpkPrint(){
   const L = CPK.last; if (!L) return; const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   const f = x => x === null || !isFinite(x) ? '-' : (+(+x).toPrecision(4)).toString(), f2 = x => x === null || !isFinite(x) ? '-' : x.toFixed(2);
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>공정능력 보고서</title><style>@page{size:A4;margin:10mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center;margin:4px 0 8px}table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #555;padding:3px 5px}th{background:#eef}.sg{float:right;width:220px}.sg td{height:38px;text-align:center;vertical-align:top}.k td{text-align:center}</style></head><body>
-    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr><tr><td></td><td></td><td></td></tr></table><h1 style="clear:both">공정능력(Cpk) 보고서</h1>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>공정능력·관리도 보고서</title><style>@page{size:A4;margin:10mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center;margin:4px 0 8px}table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #555;padding:3px 5px}th{background:#eef}.sg{float:right;width:220px}.sg td{height:38px;text-align:center;vertical-align:top}.k td{text-align:center}</style></head><body>
+    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr><tr><td></td><td></td><td></td></tr></table><h1 style="clear:both">공정능력(Cpk) · 관리도(Xbar-R) 보고서</h1>
     <table><tr><th>품목</th><td>${hqE(L.sp.name || '')} (${hqE(L.sp.code)})</td><th>측정 항목</th><td>${hqE(L.sp.item || '')} · ${hqE(L.sp.param)}</td></tr><tr><th>규격</th><td>${hqE(L.sp.spec || '')} (LSL ${f(L.sp.lsl)} / USL ${f(L.sp.usl)})</td><th>기간</th><td>${hqE(CPK.from || '처음')} ~ ${hqE(CPK.to || qmToday())} · ${L.LS.length} LOT · ${L.P.n}개</td></tr></table>
     <table class="k"><tr><th>Cp</th><th>Cpk</th><th>Pp</th><th>Ppk</th><th>평균</th><th>σ(LOT 내)</th><th>σ(전체)</th><th>규격 밖</th></tr><tr><td>${f2(L.cpW)}</td><td><b>${f2(L.cpkW)}</b></td><td>${f2(L.P.cp)}</td><td><b>${f2(L.P.cpk)}</b></td><td>${f(L.P.mu)}</td><td>${f(L.sw)}</td><td>${f(L.P.sd)}</td><td>${L.P.out}</td></tr></table>
     <div style="margin:8px 0">${cpkHist(L.all, L.sp.lsl, L.sp.usl)}</div>
+    <div style="margin:8px 0;page-break-inside:avoid"><h3 style="font-size:13px;margin:6px 0">관리도 (Xbar-R)</h3>${xrBlock(L.xr, true)}</div>
     <table><tr><th>LOT</th><th>검사일</th><th>수량</th><th>평균</th><th>표준편차 σ</th><th>최소</th><th>최대</th><th>Cp</th><th>Cpk</th><th>규격 밖</th></tr>${L.LS.map(x => `<tr><td>${hqE(x.lot)}</td><td>${hqE(String(x.t).slice(0, 10))}</td><td>${x.s.n}</td><td>${f(x.s.mu)}</td><td>${f(x.s.sd)}</td><td>${f(x.s.min)}</td><td>${f(x.s.max)}</td><td>${f2(x.s.cp)}</td><td><b>${f2(x.s.cpk)}</b></td><td>${x.s.out || '-'}</td></tr>`).join('')}</table>
     <div style="margin-top:6px;color:#555">데이터: 특성검사기 전수 측정값 (ERP 출하검사 첨부 → MES test_results). Cpk = LOT 내 합동 표준편차, Ppk = 전체 표준편차 기준. 출력일 ${qmToday()}</div>
     <script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
