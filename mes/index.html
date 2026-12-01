@@ -1546,7 +1546,7 @@ function adminTabs(){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;ma
 // ── 📥 전체 백업: 모든 테이블을 엑셀 파일 하나로 내려받기 (회사 드라이브 + 보조 사본에 보관)
 const BK_TABLES = [['prod_records','실적','id'],['ncr','부적합','id'],['machine_checks','설비점검','id'],['patrol_checks','공정패트롤','id'],['machine_events','설비이벤트','id'],['gauges','계측기','code'],['gauge_cals','교정이력','id'],
   ['worker_skills','작업자자격','worker_code'],['changes_4m','4M변경','id'],['approvals','전자승인','id'],['audit_log','수정이력','id'],['work_orders','작업지시','wo_id'],['routings','공정순서','item_code'],
-  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email'],['worker_pin_log','PIN확인기록','id']];
+  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email'],['worker_pin_log','PIN확인기록','id'],['test_results','특성검사결과','id'],['patrol_items','패트롤항목','id'],['pm_items','예방보전항목','id'],['pm_records','예방보전실적','id'],['assignments','작업배치','id']];
 function bkLast(){ try { return LS.get('mes_backup_at', ''); } catch (e) { return ''; } }
 function bkBtn(){ const t = bkLast(), d = t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null;
   return `<span class="muted" style="font-size:12px;${d === null || d > 7 ? 'color:var(--bad);font-weight:700' : ''}">${d === null ? '이 기기에서 백업한 적 없음' : '마지막 백업 ' + ymd(t) + (d ? ` (${d}일 전)` : ' (오늘)')}</span><button class="btn" id="bk-btn" onclick="mesBackup()">📥 전체 백업</button>`; }

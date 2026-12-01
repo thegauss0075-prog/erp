@@ -13997,6 +13997,46 @@ async function vnuShared(off){
   const r = await apiPost('vnSharedLogin', {off}); if (!r || !r.ok) { alert((r && r.error) || '실패'); return; }
   VNU.sharedOff = !!r.sharedOff; renderHQ();
 }
+// ═══ 💾 [2026-12-01] 백업·복구 (마스터) — SQ: 백업과 복구 절차·테스트 기록
+const BKP = {st: null, err: '', busy: '', open: null};
+async function bkpLoad(){ const r = await apiPost('getBackupStatus', {}); if (r && r.ok) { BKP.st = r; BKP.err = ''; } else { BKP.st = BKP.st || {erp: [], mes: [], log: [], triggers: {}}; BKP.err = (r && r.error) || '불러오기 실패'; } if (HQ.tab === 'backup') renderHQ(); }
+async function bkpRun(kind, target){
+  if (BKP.busy) return;
+  if (kind === 'backup' && !confirm(`${target} 지금 백업을 만들까요? (1~3분 걸릴 수 있습니다)`)) return;
+  BKP.busy = kind + target; renderHQ();
+  const r = await apiPost(kind === 'test' ? 'runRestoreTest' : 'runBackupNow', {target});
+  BKP.busy = '';
+  if (!r || !r.ok) alert('실패: ' + ((r && r.error) || '서버 응답 없음'));
+  else if (kind === 'test') { const x = (r.result || {})[target] || {}; alert(`${target} 복구 검증: ${x.ok ? '✅ 합격' : '❌ 불합격'}\n${x.file || ''}${x.error ? '\n' + x.error : ''}`); }
+  await bkpLoad();
+}
+function bkpView(){
+  if (!isMaster) return '<div class="empty">마스터만 볼 수 있습니다.</div>';
+  if (!BKP.st) { bkpLoad(); return '<div class="empty">⏳ 백업 현황 불러오는 중… (드라이브 확인에 몇 초 걸립니다)</div>'; }
+  const s = BKP.st, fmt = t => { if (!t) return ''; const d = new Date(t); return isNaN(d) ? String(t) : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
+  const age = l => l && l[0] ? (Date.now() - new Date(l[0].at)) / 864e5 : null;
+  const mb = n => n ? (n / 1048576).toFixed(1) + 'MB' : '-';
+  const card = (title, list, trig, target, extra) => { const a = age(list), okc = a !== null && a < 1.5;
+    return `<div style="flex:1;min-width:300px;background:#fff;border:1px solid ${okc ? '#BBF7D0' : '#FECACA'};border-radius:12px;padding:12px 14px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">${title}</b>${okc ? '<span style="color:#15803D;font-weight:700">✅ 정상</span>' : '<span style="color:#B91C1C;font-weight:700">⚠️ 확인 필요</span>'}</div>
+      <div style="font-size:12.5px;color:#475569;margin:4px 0 8px">자동 백업 ${trig ? '<b style="color:#15803D">등록됨</b>' : '<b style="color:#B91C1C">미등록</b>'} · 최근 ${list[0] ? fmt(list[0].at) : '없음'} · 보관 ${list.length}개${list.length >= 15 ? '+' : ''}</div>
+      ${extra || ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="period-btn" ${BKP.busy ? 'disabled' : ''} onclick="bkpRun('test','${target}')">${BKP.busy === 'test' + target ? '⏳ 검증 중…' : '🔁 복구 검증 실행'}</button><button class="period-btn" ${BKP.busy ? 'disabled' : ''} onclick="bkpRun('backup','${target}')">${BKP.busy === 'backup' + target ? '⏳ 백업 중…' : '💾 지금 백업'}</button></div>
+      <div style="max-height:150px;overflow:auto;font-size:12px">${list.map(f => `<div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #F1F5F9"><a href="${hqE(f.url)}" target="_blank" rel="noopener">${hqE(f.name)}</a><span style="color:#64748B">${fmt(f.at)} · ${mb(f.size)}</span></div>`).join('') || '<span style="color:#94A3B8">백업 파일 없음</span>'}</div></div>`; };
+  const logRows = (s.log || []).map((x, i) => { let d = null; try { d = JSON.parse(x.detail); } catch (e) {} const op = BKP.open === i;
+    return `<tr style="cursor:pointer" onclick="BKP.open=${op ? 'null' : i};renderHQ()"><td style="font-size:12px;white-space:nowrap">${hqE(fmt(x.at))}</td><td>${hqE(x.target)}</td><td style="font-size:12px">${hqE(x.file)}</td>
+      <td><b style="color:${x.result === '합격' ? '#15803D' : '#B91C1C'}">${hqE(x.result)}</b></td><td style="font-size:12px">${hqE(x.by)}</td>
+      <td style="font-size:12px">${d && d.tables ? `${d.tables.length}개 표 · 백업 ${d.tables.reduce((a, t) => a + (+t.backup || 0), 0).toLocaleString()}행 / 현재 ${d.tables.reduce((a, t) => a + (+t.live || 0), 0).toLocaleString()}행 ${op ? '▲' : '▼'}` : hqE((d && d.error) || '')}</td></tr>
+      ${op && d && d.tables ? `<tr><td colspan="6" style="background:#F8FAFC"><table style="font-size:12px;width:100%"><thead><tr><th>시트·표</th><th style="text-align:right">백업 행</th><th style="text-align:right">현재 행</th><th>표본</th><th>판정</th></tr></thead><tbody>${d.tables.map(t => `<tr><td>${hqE(t.sheet || t.table)}</td><td style="text-align:right">${t.backup == null ? '-' : (+t.backup).toLocaleString()}</td><td style="text-align:right">${t.live == null ? '-' : (+t.live).toLocaleString()}</td><td>${hqE(t.sample || (t.csv ? 'CSV 있음' : ''))}</td><td style="color:${/^불합격|확인 필요/.test(t.status) ? '#B91C1C' : '#334155'}">${hqE(t.status)}</td></tr>`).join('')}</tbody></table></td></tr>` : ''}`; }).join('');
+  return `<div style="margin-bottom:10px"><div style="font-size:20px;font-weight:800">💾 백업·복구</div><div style="font-size:12.5px;color:#64748B">ERP는 매일 23시 구글 시트 사본, MES는 매일 02시 전체 표 zip(CSV + 복원용 JSON)을 회사 구글 드라이브에 자동 보관합니다. 복구 검증은 가장 최근 백업을 실제로 열어 시트·표별 행 수와 내용을 지금 데이터와 비교하고 결과를 기록합니다 (매월 1일 자동 + 필요 시 수동).</div></div>
+    ${BKP.err ? `<div style="color:#b91c1c;margin-bottom:8px">${hqE(BKP.err)}${/unknown action/i.test(BKP.err) ? ' — 서버(Code.gs)를 새 버전으로 배포해야 합니다.' : ''}</div>` : ''}
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      ${card('📗 ERP (구글 시트)', s.erp || [], (s.triggers || {}).erp, 'ERP')}
+      ${card('🏭 MES (Supabase)', s.mes || [], (s.triggers || {}).mes, 'MES', s.mesLast ? `<div style="font-size:11.5px;color:#64748B;margin-bottom:6px;word-break:break-all">마지막 실행: ${hqE(s.mesLast.slice(0, 220))}</div>` : '')}</div>
+    <div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>🔁 복구 검증 기록</b><span style="font-size:12px;color:#64748B">매월 1일 자동 검증 ${(s.triggers || {}).test ? '<b style="color:#15803D">등록됨</b>' : '— 처음 검증을 실행하면 등록됩니다'}</span></div>
+      ${logRows ? `<div class="tw"><table><thead><tr><th>시각</th><th>대상</th><th>백업 파일</th><th>결과</th><th>실행</th><th>내용</th></tr></thead><tbody>${logRows}</tbody></table></div>` : '<div class="empty">아직 검증 기록이 없습니다. 🔁 복구 검증 실행을 눌러 첫 기록을 남기세요.</div>'}</div>`;
+}
 function hqUserEdit(email){
   const u = email ? HQU.list.find(x => x.email === email) : null;
   HQU.ed = u ? JSON.parse(JSON.stringify(u)) : {email: '', name: '', title: '', perms: {...HQ_PERM_PRESETS['열람만']}, active: true};
@@ -14102,7 +14142,7 @@ const HQ_DEPTS = [
   {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
   {k:'qa',    l:'🔬 품질', vi:'Chất lượng', col:'#0f766e', tabs:[['qain','📥 본사 수입검사'],['qadr','📈 월별 불량률'],['qa','📊 검사 현황'],['qang','❌ 불합격·조건부']]},
   {k:'rep',   l:'📑 출력물', vi:'Báo cáo',    col:'#334155', tabs:[['rep','📑 출력물']]},
-  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정']]}];
+  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정'],['backup','💾 백업·복구']]}];
 // 이 사람이 볼 수 있는 부서 버튼 (본사 개인 계정은 권한이 '없음'인 부서를 숨김, 사용자 관리는 마스터만)
 // ═══ 📊 [2026-11-11] 경영 요약 — 대표이사·부사장용. 매출·수금·채권 / 구매·지급·채무를 원화로 환산해 한 화면에.
 //     환율: 원가 탭 월 환율(VND 기준) → 본사 설정(hqcfg 'fx') → 이 브라우저에 넣은 값
@@ -14263,7 +14303,7 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  el.innerHTML = warn + (HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
+  el.innerHTML = warn + (HQ.tab === 'backup' ? bkpView() : HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
 function hqSetTab(k){ HQ.tab = k; const d = HQ_DEPTS.find(x => x.tabs.some(t => t[0] === k)); if (d) HQ.dept = d.k; HQ.q = ''; HQ.st = ''; renderHQ(); }
