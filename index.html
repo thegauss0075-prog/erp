@@ -511,6 +511,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
   <div class="top-right">
   <span class="dt"></span>
   <span id="user-badge" style="font-size:12px;padding:5px 12px;border-radius:7px;background:#f0f4ff;color:#1d4ed8;border:1px solid #c7d7fe">👤 <span id="user-label">-</span></span>
+  <button id="vn-mypw" onclick="vnPwChange(false)" style="display:none;padding:6px 10px;border-radius:7px;border:1px solid #dde;background:#fff;font-size:13px;cursor:pointer;color:#555" title="내 비밀번호 변경 / Đổi mật khẩu">🔑</button>
   <button onclick="logoutUser()" style="padding:6px 12px;border-radius:7px;border:1px solid #dde;background:#fff;font-size:13px;cursor:pointer;color:#555" title="로그아웃 / Đăng xuất">🚪 로그아웃 / Đăng xuất</button>
   <button id="admin-btn" onclick="openAdminLogin()" style="padding:6px 14px;border-radius:7px;border:1px solid #dde;background:#fff;font-size:13px;cursor:pointer;color:#555">🔐 관리자</button>
   <button onclick="document.getElementById('api-ov').classList.add('show')" style="padding:6px 10px;border-radius:7px;border:1px solid #dde;background:#fff;font-size:13px;cursor:pointer;color:#888" title="API 설정">⚙️</button>
@@ -10741,6 +10742,39 @@ async function loginViewer() {
 }
 
 // ── 베트남 로그인 (이름만 입력, 비밀번호 불필요)
+// 👤 [2026-12-01 SQ] 베트남 직원 개인 계정 로그인 완료 처리
+function vnLoginDone(r){
+  CURRENT_USER = r.name || r.id;
+  try { safeLSSet('erp_username', CURRENT_USER); safeLSSet('erp_vnid', r.id); safeLSSet('_vnmc', r.mustChange ? '1' : ''); } catch (e) {}
+  if (r.role === 'admin') { USER_ROLE = 'admin'; ADMIN_TOKEN = r.token; setMaster(false); try { safeLSSet('_adm', r.token); if (r.staffToken) safeLSSet('_stf', r.staffToken); safeLSSet('erp_role', 'admin'); } catch (e) {} }
+  else { USER_ROLE = 'user'; STAFF_DEPT = ''; ADMIN_TOKEN = r.token; try { safeLSSet('_stf', r.token); safeLSSet('erp_role', 'user'); safeLSSet('erp_dept', ''); } catch (e) {} }
+  closeLoginModal(); applyRoleUI(); startAutoSync(); vnMyBtn();
+  if (r.mustChange) setTimeout(() => vnPwChange(true), 300);
+}
+function vnMyBtn(){ const b = document.getElementById('vn-mypw'); if (b) b.style.display = safeLSGet('erp_vnid', '') && USER_ROLE !== 'hq' ? '' : 'none'; }
+function vnPwChange(forced){
+  hqModal('vn-pw', `<h3 style="margin:0 0 8px;font-size:16px">🔑 비밀번호 변경 / Đổi mật khẩu</h3>
+    ${forced ? '<p style="color:#b91c1c;font-size:13px;margin:0 0 8px">임시 비밀번호로 로그인했습니다. 새 비밀번호로 바꿔야 사용할 수 있습니다.<br>Bạn đang dùng mật khẩu tạm. Hãy đổi mật khẩu mới.</p>' : ''}
+    <div style="font-size:12.5px;color:#5D6977;margin-bottom:8px">${hqE(CURRENT_USER)} (${hqE(safeLSGet('erp_vnid', ''))})</div>
+    ${hqFld(forced ? '임시 비밀번호 / Mật khẩu tạm' : '현재 비밀번호 / Mật khẩu hiện tại', '', `<input id="vnpw-old" type="password" style="${HQ_IN}">`)}
+    <div style="height:8px"></div>${hqFld('새 비밀번호 (6자 이상) / Mật khẩu mới (≥6)', '', `<input id="vnpw-new" type="password" style="${HQ_IN}">`)}
+    <div style="height:8px"></div>${hqFld('새 비밀번호 확인 / Nhập lại', '', `<input id="vnpw-new2" type="password" style="${HQ_IN}" onkeydown="if(event.key==='Enter')vnPwSave(${forced})">`)}
+    <div id="vnpw-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px">${forced ? `<button onclick="hqClose('vn-pw');logoutUser()" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">로그아웃</button>` : `<button onclick="hqClose('vn-pw')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기</button>`}
+      <button id="vnpw-go" onclick="vnPwSave(${forced})" style="padding:7px 16px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:600;cursor:pointer">변경 / Đổi</button></div>`, 420);
+  setTimeout(() => { const e = document.getElementById('vnpw-old'); if (e) e.focus(); }, 50);
+}
+async function vnPwSave(forced){
+  const o = document.getElementById('vnpw-old').value, n = document.getElementById('vnpw-new').value, n2 = document.getElementById('vnpw-new2').value, err = document.getElementById('vnpw-err'), btn = document.getElementById('vnpw-go');
+  if (!o) { err.textContent = '현재 비밀번호를 입력하세요. / Nhập mật khẩu hiện tại.'; return; }
+  if (n.length < 6) { err.textContent = '새 비밀번호는 6자 이상. / Mật khẩu mới ít nhất 6 ký tự.'; return; }
+  if (n !== n2) { err.textContent = '새 비밀번호 두 칸이 다릅니다. / Hai mật khẩu không khớp.'; return; }
+  btn.disabled = true;
+  const r = await apiPost('vnChangePw', {oldPw: o, newPw: n}); btn.disabled = false;
+  if (!r || !r.ok) { err.textContent = (r && r.error) || '변경 실패'; return; }
+  try { safeLSSet('_vnmc', ''); } catch (e) {}
+  hqClose('vn-pw'); alert('비밀번호를 바꿨습니다. / Đã đổi mật khẩu.');
+}
 async function loginVN() {
   const name  = (document.getElementById('vn-name-input').value||'').trim();
   const pw    = (document.getElementById('vn-pw-input').value||'').trim();
@@ -10761,6 +10795,13 @@ async function loginVN() {
   const guard = withButtonGuard('button[onclick="loginVN()"]', '⏳ 확인 중...');
   if (guard === null) return; // 이미 처리 중 - 중복 클릭 무시
   let staff, admin;
+  // 👤 [2026-12-01 SQ] 개인 계정 먼저 — 없는 아이디이고 공용 비밀번호 로그인이 아직 켜져 있으면 예전 방식(이름 + 공용 비밀번호)
+  let vn = null;
+  try { vn = await api('vnLogin', {id: name, password: pw}); if (vn && !vn.ok && vn.error === '네트워크 오류') vn = await api('vnLogin', {id: name, password: pw}); } catch (e) {}
+  if (vn && vn.ok && vn.token) { guard.release(); vnLoginDone(vn); return; }
+  if (vn && !vn.ok && !vn.nouser && vn.error && !/unknown action/i.test(vn.error)) { guard.release(); errEl.textContent = vn.error; errEl.style.display = 'block'; document.getElementById('vn-pw-input').value = ''; return; }
+  if (vn && vn.nouser && vn.shared === false) { guard.release(); errEl.textContent = vn.error || '아이디 또는 비밀번호가 틀렸습니다.'; errEl.style.display = 'block'; document.getElementById('vn-pw-input').value = ''; return; }
+  try { safeLSRemove('erp_vnid'); } catch (e) {}
   try {
     // 틀린 비밀번호는 다시 보내지 않는다(서버의 무작위 대입 차단 횟수에 이중으로 잡히지 않게) — 네트워크 오류일 때만 1회 재시도
     const once = async (act) => { let r = await api(act, {password: pw}); if (r && !r.ok && r.error === '네트워크 오류') r = await api(act, {password: pw}); return r; };
@@ -10807,7 +10848,8 @@ function logoutUser() {
   if (!confirm('로그아웃 하시겠습니까?')) return;
   try { safeLSRemove('erp_username'); safeLSRemove('erp_role'); safeLSRemove('erp_dept'); safeLSRemove('_vwr'); safeLSRemove('_hqt'); safeLSRemove('_hqu'); } catch(e){}
   HQ_ME = null;   // 저장해 둔 조회 자료는 계정별로 나뉘어 있어 로그아웃해도 남겨 둔다 (같은 사람이 다시 로그인하면 바로 뜸)
-  try { safeLSRemove('_adm'); safeLSRemove('_stf'); } catch(e){}  // ✅ staff 토큰도 삭제
+  try { safeLSRemove('_adm'); safeLSRemove('_stf'); safeLSRemove('erp_vnid'); safeLSRemove('_vnmc'); } catch(e){}  // ✅ staff 토큰도 삭제
+  try { const b = document.getElementById('vn-mypw'); if (b) b.style.display = 'none'; } catch(e){}
   CURRENT_USER=''; USER_ROLE='viewer'; isAdmin=false; setMaster(false); ADMIN_TOKEN=''; STAFF_DEPT='';
   applyAdminUI(false);
   const ov = document.getElementById('user-ov');
@@ -11217,6 +11259,12 @@ function initMultiUser() {
         closeLoginModal();
         applyRoleUI();
         startAutoSync();
+        // 👤 개인 계정: 정지·비밀번호 초기화되면 바로 로그아웃, 임시 비밀번호면 변경 창
+        if (safeLSGet('erp_vnid', '') && (savedRole === 'admin' || savedRole === 'user')) {
+          vnMyBtn();
+          api('checkLogin', {token: ADMIN_TOKEN}).then(r => { if (r && r.ok === false && !/unknown action/i.test(r.error || '')) { try { ['_adm','_stf','erp_role','erp_vnid','_vnmc'].forEach(safeLSRemove); } catch (e) {} USER_ROLE = ''; ADMIN_TOKEN = ''; showLoginModal(); } }).catch(() => {});
+          if (safeLSGet('_vnmc', '') === '1') setTimeout(() => vnPwChange(true), 500);
+        }
         return;
       }
     } catch(e){}
@@ -13192,8 +13240,8 @@ if (document.readyState === 'loading') {
       <h3 style="margin-bottom:6px">베트남 법인 통합 ERP</h3>
       <p id="login-vn-sub" style="font-size:13px;color:#666;margin-bottom:16px">베트남 로그인 / Đăng nhập</p>
       <div class="ov-fr" style="text-align:left">
-        <label>이름 / Tên *</label>
-        <input id="vn-name-input" placeholder="예: Nguyen Van A" maxlength="30">
+        <label>아이디 / Tài khoản *</label>
+        <input id="vn-name-input" placeholder="개인 아이디 (예: giang) / Tài khoản cá nhân" maxlength="30" autocapitalize="off" autocomplete="username">
       </div>
       <div class="ov-fr" style="text-align:left;margin-top:8px">
         <label>비밀번호 / Mật khẩu *</label>
@@ -13890,6 +13938,65 @@ function hqUsersView(){
       : '<div class="empty">아직 계정이 없습니다. ➕ 계정 만들기로 시작하세요.</div>'}
     <div style="font-size:11.5px;color:#8A95A3;margin-top:6px">읽기 = 화면 조회 · 수정 = 입력·수정 · 삭제까지 = 삭제도 가능 · 구매 승인 = 구매요청 승인·반려. 원가(제조원가)는 대표이사·부사장만 읽기로 둡니다. 법인 현황 "읽기"면 베트남 대시보드·재고 현황·발주관리·출고·출고 실적만 보이고, 본사 품질 권한이 있으면 베트남 품질검사도 읽기로 보입니다.</div>`;
 }
+// ═══ 👤 [2026-12-01] 베트남 직원 개인 계정 관리 (마스터 전용) — SQ: 공용 계정 대신 사람별 계정·권한
+const VNU = {list: null, err: '', sharedOff: false, log: null, showLog: false};
+async function vnuLoad(){ const r = await apiNet('vnUserList', {}); if (r && r.ok) { VNU.list = r.data || []; VNU.sharedOff = !!r.sharedOff; VNU.err = ''; } else { VNU.list = []; VNU.err = (r && r.error) || '불러오기 실패'; } if (HQ.tab === 'vnusers') renderHQ(); }
+async function vnuLogLoad(){ const r = await apiNet('getLoginLog', {}); VNU.log = r && r.ok ? r.data || [] : []; if (HQ.tab === 'vnusers') renderHQ(); }
+function vnuView(){
+  if (!isMaster) return '<div class="empty">마스터만 볼 수 있습니다.</div>';
+  if (VNU.list === null) { vnuLoad(); return '<div class="empty">⏳ 불러오는 중…</div>'; }
+  const fmt = t => { if (!t) return ''; const d = new Date(t); return isNaN(d) ? String(t) : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
+  const rows = VNU.list.slice().sort((a, b) => (b.active - a.active) || String(a.name).localeCompare(String(b.name)));
+  const act = rows.filter(u => u.active).length;
+  return `<div class="toolbar" style="gap:6px;flex-wrap:wrap"><button onclick="vnuEdit(null)" style="padding:7px 14px;border-radius:8px;border:1px solid #334155;background:#334155;color:#fff;font-weight:600;cursor:pointer">➕ 직원 계정 만들기</button>
+      <div style="font-size:12px;color:#5D6977">베트남 법인 직원 개인 아이디. 관리자 = 입출고·품목·작업지시·품질검사 수정까지, 직원 = 일반 입력. 기록 변경 이력에 이 이름과 아이디가 남습니다.</div></div>
+    ${VNU.err ? `<div style="color:#b91c1c;margin:6px 0">${hqE(VNU.err)}${/unknown action/i.test(VNU.err) ? ' — 서버(Code.gs)를 새 버전으로 배포해야 합니다.' : ''}</div>` : ''}
+    <div style="background:${VNU.sharedOff ? '#F0FDF4' : '#FFFBEB'};border:1px solid ${VNU.sharedOff ? '#BBF7D0' : '#FDE68A'};border-radius:10px;padding:10px 14px;margin:8px 0 12px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+      <div style="font-size:13px">${VNU.sharedOff ? '✅ <b>공용 비밀번호 로그인 꺼짐</b> — 개인 아이디로만 로그인합니다. (마스터 비밀번호 로그인은 그대로)' : `⚠️ <b>공용 비밀번호 로그인 켜짐</b> — 이름 + 공용 비밀번호로도 들어올 수 있습니다. 직원 계정을 모두 만든 뒤 끄세요. (사용 중 계정 ${act}개)`}</div>
+      <button onclick="vnuShared(${!VNU.sharedOff})" style="padding:7px 14px;border-radius:8px;border:1px solid ${VNU.sharedOff ? '#B45309' : '#15803D'};background:#fff;color:${VNU.sharedOff ? '#B45309' : '#15803D'};font-weight:600;cursor:pointer">${VNU.sharedOff ? '공용 로그인 다시 켜기' : '🔒 공용 로그인 끄기'}</button></div>
+    ${rows.length ? `<div class="tw"><table><thead><tr><th>이름</th><th>아이디</th><th>권한</th><th>상태</th><th>최근 로그인</th><th>비밀번호 변경</th><th></th></tr></thead><tbody>${rows.map(u => `<tr style="${u.active ? '' : 'color:#94a3b8'}">
+        <td style="font-weight:600">${hqE(u.name)}</td><td style="font-family:monospace">${hqE(u.id)}</td><td>${u.role === 'admin' ? '<b style="color:#B45309">관리자</b>' : '직원'}</td>
+        <td>${!u.active ? '정지' : u.mustChange ? '<span style="color:#b45309">첫 로그인 전</span>' : '사용 중'}</td><td style="font-size:12px">${hqE(fmt(u.lastLogin))}</td><td style="font-size:12px">${hqE(String(u.pwAt || '').slice(0, 10))}</td>
+        <td style="white-space:nowrap"><button class="edit-btn" data-keep="1" title="수정" onclick="vnuEdit('${hqE(u.id)}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">아직 직원 계정이 없습니다. ➕ 직원 계정 만들기로 시작하세요.</div>'}
+    <div style="margin-top:12px"><button class="period-btn" onclick="VNU.showLog=!VNU.showLog;if(VNU.showLog&&!VNU.log)vnuLogLoad();renderHQ()">${VNU.showLog ? '▲' : '▼'} 로그인 기록</button>
+      ${VNU.showLog ? (VNU.log === null ? '<div class="empty">⏳</div>' : `<div class="tw" style="margin-top:6px"><table><thead><tr><th>시각</th><th>아이디</th><th>이름</th><th>결과</th><th>비고</th></tr></thead><tbody>${VNU.log.slice(0, 300).map(x => `<tr><td style="font-size:12px">${hqE(fmt(x.at))}</td><td style="font-family:monospace">${hqE(x.id)}</td><td>${hqE(x.name)}</td><td style="color:${x.result === '성공' ? '#15803D' : '#B91C1C'};font-weight:600">${hqE(x.result)}</td><td style="font-size:12px">${hqE(x.note)}</td></tr>`).join('')}</tbody></table></div>`) : ''}</div>`;
+}
+function vnuEdit(id){
+  const u = id ? VNU.list.find(x => x.id === id) : null, isNew = !u, r = u || {id: '', name: '', role: 'staff', active: true};
+  hqModal('vnu-ed', `<h3 style="margin:0 0 10px;font-size:16px">${isNew ? '➕ 직원 계정 만들기' : '✏️ ' + hqE(r.name)}</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      ${hqFld('아이디 * (영문 소문자·숫자)', '', `<input id="vnu-id" ${isNew ? '' : 'disabled'} value="${hqE(r.id)}" placeholder="예: giang" autocapitalize="off" style="${HQ_IN}">`)}
+      ${hqFld('이름 * (기록에 남는 이름)', '', `<input id="vnu-name" value="${hqE(r.name)}" placeholder="예: Nguyen Thi Giang" style="${HQ_IN}">`)}
+      ${hqFld('권한', '', `<select id="vnu-role" style="${HQ_IN}"><option value="staff" ${r.role !== 'admin' ? 'selected' : ''}>직원 (일반 입력)</option><option value="admin" ${r.role === 'admin' ? 'selected' : ''}>관리자 (수정·삭제·품질검사 포함)</option></select>`)}
+    </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input id="vnu-active" type="checkbox" ${r.active !== false ? 'checked' : ''} style="width:auto;margin:0"> 사용 중 (끄면 바로 로그인·저장이 막힙니다 — 퇴사·휴직 시)</label>
+    <div id="vnu-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+    <div style="display:flex;justify-content:space-between;gap:6px;margin-top:12px"><div>${isNew ? '' : `<button data-keep="1" onclick="vnuReset('${hqE(r.id)}')" style="padding:7px 12px;border-radius:8px;border:1px solid #b45309;background:#fff;color:#b45309;cursor:pointer">🔑 비밀번호 초기화</button>`}</div>
+      <div style="display:flex;gap:6px"><button onclick="hqClose('vnu-ed')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기</button>
+      <button data-keep="1" id="vnu-go" onclick="vnuSave(${isNew})" style="padding:7px 16px;border-radius:8px;border:1px solid #334155;background:#334155;color:#fff;font-weight:600;cursor:pointer">${isNew ? '계정 만들기' : '저장'}</button></div></div>`, 560);
+}
+async function vnuSave(isNew){
+  const v = id => document.getElementById(id).value.trim(), err = document.getElementById('vnu-err'), btn = document.getElementById('vnu-go');
+  const rec = {id: v('vnu-id').toLowerCase(), name: v('vnu-name'), role: v('vnu-role'), active: document.getElementById('vnu-active').checked};
+  if (!/^[a-z0-9._-]{2,30}$/.test(rec.id)) { err.textContent = '아이디는 영문 소문자·숫자·. - _ 2~30자로 해 주세요.'; return; }
+  if (!rec.name) { err.textContent = '이름을 입력하세요.'; return; }
+  btn.disabled = true; const r = await apiPost('vnUserSave', {rec, isNew}); btn.disabled = false;
+  if (!r || !r.ok) { err.textContent = (r && r.error) || '저장 실패'; return; }
+  hqClose('vnu-ed'); await vnuLoad();
+  if (r.tempPw) hqShowTempPw(rec.id, r.tempPw, '임시 비밀번호 — ' + rec.name);
+}
+async function vnuReset(id){
+  if (!confirm('비밀번호를 초기화할까요? 이 사람의 모든 기기에서 바로 로그아웃되고, 임시 비밀번호로 다시 로그인해 새 비밀번호를 정해야 합니다.')) return;
+  const r = await apiPost('vnUserReset', {id}); if (!r || !r.ok) { alert((r && r.error) || '실패'); return; }
+  hqClose('vnu-ed'); await vnuLoad(); hqShowTempPw(id, r.tempPw, '새 임시 비밀번호');
+}
+async function vnuShared(off){
+  if (off) { const noAcc = !(VNU.list || []).some(u => u.active);
+    if (!confirm((noAcc ? '⚠️ 사용 중인 직원 계정이 하나도 없습니다.\n' : '') + '공용 비밀번호(관리자·직원) 로그인을 끕니다.\n지금 공용 비밀번호로 로그인해 있는 기기도 다음 로그인부터 개인 아이디가 필요합니다. 계속할까요?')) return; }
+  const r = await apiPost('vnSharedLogin', {off}); if (!r || !r.ok) { alert((r && r.error) || '실패'); return; }
+  VNU.sharedOff = !!r.sharedOff; renderHQ();
+}
 function hqUserEdit(email){
   const u = email ? HQU.list.find(x => x.email === email) : null;
   HQU.ed = u ? JSON.parse(JSON.stringify(u)) : {email: '', name: '', title: '', perms: {...HQ_PERM_PRESETS['열람만']}, active: true};
@@ -13995,7 +14102,7 @@ const HQ_DEPTS = [
   {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
   {k:'qa',    l:'🔬 품질', vi:'Chất lượng', col:'#0f766e', tabs:[['qain','📥 본사 수입검사'],['qadr','📈 월별 불량률'],['qa','📊 검사 현황'],['qang','❌ 불합격·조건부']]},
   {k:'rep',   l:'📑 출력물', vi:'Báo cáo',    col:'#334155', tabs:[['rep','📑 출력물']]},
-  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 사용자·권한']]}];
+  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정']]}];
 // 이 사람이 볼 수 있는 부서 버튼 (본사 개인 계정은 권한이 '없음'인 부서를 숨김, 사용자 관리는 마스터만)
 // ═══ 📊 [2026-11-11] 경영 요약 — 대표이사·부사장용. 매출·수금·채권 / 구매·지급·채무를 원화로 환산해 한 화면에.
 //     환율: 원가 탭 월 환율(VND 기준) → 본사 설정(hqcfg 'fx') → 이 브라우저에 넣은 값
@@ -14156,7 +14263,7 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  el.innerHTML = warn + (HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
+  el.innerHTML = warn + (HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
 function hqSetTab(k){ HQ.tab = k; const d = HQ_DEPTS.find(x => x.tabs.some(t => t[0] === k)); if (d) HQ.dept = d.k; HQ.q = ''; HQ.st = ''; renderHQ(); }
