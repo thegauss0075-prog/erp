@@ -190,3 +190,5 @@ alter table routings add column if not exists unit_name text, add column if not 
 -- ── [2026-12-01] SQ 기록 신뢰성: test_results 삭제 정책(admin_del) 제거 → 검사 결과는 누구도 삭제 불가.
 --    audit 트리거를 test_results·work_orders·workers·processes·machines·stop_reasons·app_users·machine_events에도 추가.
 --    audit_trg: 동기화 시각(synced_at·updated_at·erp_sent_at)만 바뀐 수정은 기록하지 않음, row_key에 wo_id·email·item_code|process_code 추가 (Supabase에 적용해 둠)
+-- ── [2026-12-01] 작업자 PIN: worker_pins(해시만, 직접 접근 불가) · worker_pin_log · verify_worker_pin / set_worker_pin(관리자) / worker_pin_status
+--    require_pin 트리거(prod_records·machine_checks·patrol_checks·pm_records insert): PIN 있는 작업자는 같은 로그인에서 14시간 안 PIN 확인 필요 (관리자·system 예외) (Supabase에 적용해 둠)

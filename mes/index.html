@@ -149,12 +149,51 @@ const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };  
 const hm = t => { const d = new Date(t); return isNaN(d) ? '' : d.toTimeString().slice(0,5); };
 const ymd = t => { const d = new Date(t); if (isNaN(d)) return ''; const z = new Date(d.getTime() - d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); };
 const dur = ms => { ms = Math.max(0, ms|0); const h = Math.floor(ms/3600e3), m = Math.floor(ms%3600e3/60e3); return h ? `${h}시간 ${m}분` : `${m}분`; };
+// ═══ 🔒 [2026-12-01] 작업자 PIN (SQ: 공용 계정 대신 작업자 본인 확인)
+//   태블릿 로그인은 그대로, 작업자를 고르거나 그 작업자 이름으로 기록할 때 PIN 4자리 확인. 확인은 이 기기에서 12시간 유지.
+//   PIN은 관리자(법인장)가 🛠 기준정보 → 🔒 작업자 PIN에서 발급. PIN이 아직 없는 작업자는 확인 없이 통과(전환 기간).
+const PIN_TABLES = ['prod_records', 'machine_checks', 'patrol_checks', 'pm_records'];
+const PIN_KEEP_MS = 12 * 3600e3;
+function pinOKMap(){ try { return JSON.parse(LS.get('mes_pinok', '{}')) || {}; } catch (e) { return {}; } }
+async function pinLoad(){ try { const r = await sb.rpc('worker_pin_status'); if (!r.error) M.pins = new Set((r.data || []).map(x => x.worker_code)); M.pinAt = {}; (r.data || []).forEach(x => M.pinAt[x.worker_code] = x.set_at); } catch (e) {} }
+async function pickWorker(code){ if (!(await workerPin(code))) return; S.worker = code; LS.set('mes_worker', code); render(); }
+function workerPin(code){
+  if (!code || !M.pins || !M.pins.has(code)) return Promise.resolve(true);
+  const ok = pinOKMap(); if (ok[code] && ok[code] > Date.now()) return Promise.resolve(true);
+  return new Promise(res => {
+    const ov = document.createElement('div'); ov.className = 'ov'; ov.style.zIndex = 80; let pin = '', busy = false;
+    const draw = (msg, bad) => { ov.innerHTML = `<div class="box" style="max-width:320px;text-align:center">
+      <div style="font-size:15px;font-weight:800">🔒 ${E(workName(code))}</div><div class="muted" style="margin:2px 0 10px">PIN 4자리를 입력하세요 / Nhập mã PIN 4 số</div>
+      <div style="font:800 30px monospace;letter-spacing:12px;margin:6px 0 4px">${'●'.repeat(pin.length)}${'○'.repeat(4 - pin.length)}</div>
+      <div style="min-height:20px;font-size:13px;color:${bad ? 'var(--bad)' : 'var(--sub)'}">${msg || ''}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px">${[1,2,3,4,5,6,7,8,9,'✕',0,'⌫'].map(k => `<button class="btn" data-k="${k}" style="font-size:22px;padding:14px 0">${k}</button>`).join('')}</div></div>`; };
+    const done = v => { ov.remove(); document.removeEventListener('keydown', kd); res(v); };
+    const press = async k => {
+      if (busy) return;
+      if (k === '✕') return done(false);
+      if (k === '⌫') { pin = pin.slice(0, -1); return draw(); }
+      if (pin.length >= 4) return; pin += k; draw();
+      if (pin.length < 4) return;
+      busy = true; draw('확인 중… / Đang kiểm tra…');
+      const r = await sb.rpc('verify_worker_pin', {p_code: code, p_pin: pin, p_device: S.device}).catch(e => ({error: e}));
+      busy = false; const d = r && r.data;
+      if (r && r.error) { pin = ''; return draw('연결 오류 — 다시 시도 / Lỗi kết nối', true); }
+      if (d && d.ok) { const m = pinOKMap(); m[code] = Date.now() + PIN_KEEP_MS; LS.set('mes_pinok', JSON.stringify(m)); return done(true); }
+      pin = ''; draw(d && d.locked ? '5번 틀려 15분 잠김 — 관리자에게 문의 / Khóa 15 phút' : `PIN이 틀렸습니다 / Sai mã PIN${d && d.left != null ? ` (남은 횟수 ${d.left})` : ''}`, true);
+    };
+    const kd = e => { if (/^[0-9]$/.test(e.key)) press(+e.key); else if (e.key === 'Backspace') press('⌫'); else if (e.key === 'Escape') press('✕'); };
+    ov.onclick = e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k === '✕' || b.dataset.k === '⌫' ? b.dataset.k : +b.dataset.k); };
+    document.addEventListener('keydown', kd); draw(); document.body.appendChild(ov);
+  });
+}
 function toast(t, ms){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 2600); }
 
 // ── 끊김 대비: 저장 실패하면 기기에 쌓아 두고 연결되면 다시 보낸다
 const Q = { load(){ try { return JSON.parse(LS.get('mes_q','[]')); } catch(e){ return []; } }, save(q){ LS.set('mes_q', JSON.stringify(q)); } };
 async function dbWrite(op){
   // op = {t:'insert'|'update', table, row, match}
+  // 🔒 [2026-12-01] PIN이 있는 작업자 이름으로 저장할 때는 본인 PIN 확인 (서버도 확인한다)
+  if (op.t === 'insert' && op.row && op.row.worker_code && PIN_TABLES.includes(op.table) && !(await workerPin(op.row.worker_code))) return null;
   try {
     let r;
     if (op.t === 'insert') r = await sb.from(op.table).insert(op.row).select().single();
@@ -222,6 +261,7 @@ function woAutoSync(){
 // ── 데이터 읽기
 async function loadMaster(){
   const [p, m, w, r, o, rt, g, ci, sk, c4] = await Promise.all([sb.from('processes').select('*').order('seq'), sb.from('machines').select('*').order('code'), sb.from('workers').select('*').order('name'), sb.from('stop_reasons').select('*').order('seq'), sb.from('work_orders').select('*').order('order_no', {ascending: false}), sb.from('routings').select('*').order('seq'), sb.from('gauges').select('*').order('code'), sb.from('check_items').select('*').order('seq'), sb.from('worker_skills').select('*'), sb.from('changes_4m').select('*').order('created_at', {ascending: false}).limit(500)]);
+  pinLoad();
   M.proc = p.data || []; M.mach = m.data || []; M.work = w.data || []; M.reasons = r.data || []; M.wo = o.data || []; M.route = rt.data || [];
   M.gauge = g.data || []; M.chkItem = ci.data || [];
   try { const pi = await sb.from('patrol_items').select('*').order('seq'); M.patItem = pi.error ? [] : (pi.data || []); } catch (e) { M.patItem = []; }
@@ -406,7 +446,7 @@ function render(){
 function floorView(){
   const procs = M.proc.filter(p => p.active !== false), workers = M.work.filter(w => w.active !== false);
   if (!S.worker || !S.proc) {
-    return `<div class="card" style="margin-bottom:12px"><h2>① 작업자 <span class="vi">Công nhân</span></h2>${workers.length ? `<div class="pick">${workers.map(w => `<button class="${S.worker === w.code ? 'on' : ''}" onclick="S.worker='${E(w.code)}';LS.set('mes_worker',S.worker);render()">${E(w.name)}<span class="vi">${E(w.team||w.code)}</span></button>`).join('')}</div>` : '<p class="muted">등록된 작업자가 없습니다. 🛠 기준정보에서 추가하세요.</p>'}</div>
+    return `<div class="card" style="margin-bottom:12px"><h2>① 작업자 <span class="vi">Công nhân</span></h2>${workers.length ? `<div class="pick">${workers.map(w => `<button class="${S.worker === w.code ? 'on' : ''}" onclick="pickWorker('${E(w.code)}')">${M.pins && M.pins.has(w.code) ? '🔒 ' : ''}${E(w.name)}<span class="vi">${E(w.team||w.code)}</span></button>`).join('')}</div>` : '<p class="muted">등록된 작업자가 없습니다. 🛠 기준정보에서 추가하세요.</p>'}</div>
       <div class="card"><h2>② 공정 <span class="vi">Công đoạn</span></h2>${procGroups().map(g => `<div style="margin:6px 0 4px;font-weight:700;color:var(--sub)">${E(g.title)}</div><div class="pick" style="margin-bottom:8px">${g.procs.map(p => `<button class="${S.proc === p.code ? 'on' : ''}" onclick="S.proc='${E(p.code)}';LS.set('mes_proc',S.proc);render()">${p.seq && g.routed ? `<span class="muted" style="font-weight:400">${p.seq}</span> ` : ''}${E(p.name)}${ctqTag(p.code)}<span class="vi">${E(p.name_vi||'')}</span></button>`).join('')}</div>`).join('')}</div>`;
   }
   const t0 = today0().toISOString();
@@ -562,7 +602,7 @@ function startDlg(w){
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.cam) { window._camTarget = v => { add(v); window._camTarget = null; }; camScan(); return; }
       if (b.dataset.x) { ov.remove(); res(null); return; }
-      if (b.dataset.wk) { st.worker = b.dataset.wk; draw(); return; }
+      if (b.dataset.wk) { const wk = b.dataset.wk; workerPin(wk).then(ok => { if (ok) { st.worker = wk; draw(); } }); return; }
       if (b.dataset.c !== undefined) { st.mach = b.dataset.c; if (st.mach && mw(st.mach) && wkList.some(x => x.code === mw(st.mach))) st.worker = mw(st.mach); draw(); needChk(st.mach); return; }
       if (b.dataset.go) {
         const pend = $('sd-lot').value.trim(); if (pend) add(pend);
@@ -802,6 +842,7 @@ async function pmSave(id){
   if (!f.r) { alert('결과(OK/NG)를 고르세요.\nChọn kết quả.'); return; }
   if (f.r === 'NG' && !String(f.a || '').trim()) { alert('NG면 조치 내용을 적어야 합니다.\nNG phải ghi biện pháp xử lý.'); return; }
   const rec = {pm_item_id: it.id, machine_code: it.machine_code, item: it.item, done_on: ymd(new Date()), result: f.r, measure: f.m || null, action: f.a || null, parts: f.p || null, minutes: f.t ? Math.round(+f.t) : null, downtime: !!f.dt, worker_code: S.worker, note: f.n || null};
+  if (!(await workerPin(rec.worker_code))) return;
   const r = await sb.from('pm_records').insert(rec); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
   try { const pm = await sb.from('pm_items').select('*').eq('active', true).order('machine_code').order('seq'); if (!pm.error) M.pm = pm.data || []; } catch (e) {}
   document.querySelector('.ov') && document.querySelector('.ov').remove(); render();
@@ -955,6 +996,7 @@ function patrolDlg(pc){
       if (!ok && !note) { redraw(); alert('NG 항목이 있으면 특이사항(조치 내용)을 적어주세요.'); return; }
       if (done.has(st.slot) && !confirm(`오늘 ${st.slot}물 패트롤 기록이 이미 있습니다. 하나 더 남길까요?`)) return;
       const row = {check_date: ymd(new Date()), slot: st.slot, process_code: pc, wo_no: st.wo || null, lot: st.lot, worker_code: S.worker, results: items.map((it, i) => ({item: it.item, standard: it.standard || '', ok: st.r[i].ok, value: st.r[i].value || ''})), all_ok: ok, note: note || null, device: S.device};
+      if (!(await workerPin(row.worker_code))) return;
       const r = await sb.from('patrol_checks').insert(row); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
       ov.remove(); await loadLive(); render();
       toast(ok ? `🔍 ${st.slot}물 패트롤 — 이상 없음` : `⛔ ${st.slot}물 패트롤 NG — 해당 LOT 사용 중지, 관리자에게 알리세요`);
@@ -1040,6 +1082,7 @@ function checkDlg(codes, opt){
       if (!st.every(x => x.ok) && !note) { alert('NG 항목이 있으면 특이사항(조치 내용)을 적어주세요.'); $('ck-note').focus(); return; }
       const rows = ms.map(m => { const ix = items.map((it, i) => i).filter(i => items[i]._m === m.code); if (!ix.length) return null; const ok = ix.every(i => st[i].ok);
         return {machine_code: m.code, check_date: ymd(new Date()), worker_code: CW, results: ix.map(i => ({item: items[i].item, standard: items[i].standard || '', ok: st[i].ok, value: st[i].value || ''})), all_ok: ok, note: note || null, device: S.device}; }).filter(Boolean);
+      for (const wk of [...new Set(rows.map(x => x.worker_code).filter(Boolean))]) if (!(await workerPin(wk))) return;
       const r = await sb.from('machine_checks').insert(rows); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
       ov.remove(); await loadLive(); render();
       const ng = rows.filter(x => !x.all_ok);
@@ -1445,12 +1488,36 @@ async function rtDel(i){
   const r = await sb.from('routings').delete().match({item_code: code, cat, process_code: r0.process_code}); if (r.error) { alert('실패: ' + r.error.message); return; }
   await loadMaster(); render();
 }
+// ── 🔒 작업자 PIN 발급·초기화 (관리자) + 확인 기록
+const PINL = {rows: null};
+async function pinLogLoad(){ const r = await sb.from('worker_pin_log').select('*').order('at', {ascending: false}).limit(300); PINL.rows = r.error ? [] : (r.data || []); if (AD.t === 'pin' && S.view === 'admin') render(); }
+function pinAdmin(){
+  const ws = M.work.filter(w => w.active !== false), has = M.pins || new Set(), ev = {ok: ['확인', 'var(--ok)'], fail: ['틀림', 'var(--bad)'], locked: ['잠김', 'var(--bad)'], set: ['발급', 'var(--brand)'], clear: ['삭제', 'var(--sub)']};
+  const dt = t => t ? new Date(t).toLocaleString('ko-KR', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+  return adminTabs() + `<div class="card"><h2>🔒 작업자 PIN <span class="muted">${has.size}/${ws.length}명 발급</span></h2>
+    <p class="muted" style="margin:0 0 8px">작업자를 고르거나 그 작업자 이름으로 실적·점검을 저장할 때 본인 PIN 4자리를 확인합니다 (한 기기에서 12시간 유지). 5번 틀리면 15분 잠깁니다. PIN이 없는 작업자는 확인 없이 기록되니 모두 발급하세요. PIN은 발급할 때 한 번만 보입니다 — 본인에게 직접 전달하세요.</p>
+    <div style="overflow:auto"><table><thead><tr><th>코드</th><th>이름</th><th>조/팀</th><th>PIN</th><th></th></tr></thead><tbody>${ws.map(w => `<tr><td>${E(w.code)}</td><td><b>${E(w.name)}</b></td><td>${E(w.team || '')}</td>
+      <td>${has.has(w.code) ? `<span style="color:var(--ok);font-weight:700">발급됨</span> <span class="muted">${dt((M.pinAt || {})[w.code])}</span>` : '<span style="color:var(--bad);font-weight:700">없음</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn" onclick="pinIssue('${E(w.code)}')">${has.has(w.code) ? '🔁 새 PIN' : '🔑 PIN 발급'}</button>${has.has(w.code) ? ` <button class="btn" onclick="pinClear('${E(w.code)}')">삭제</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h2>PIN 확인 기록 <span class="muted">최근 300건</span></h2>${PINL.rows === null ? '<p class="muted">불러오는 중…</p>' : PINL.rows.length ? `<div style="overflow:auto"><table><thead><tr><th>시각</th><th>작업자</th><th>결과</th><th>기기</th></tr></thead><tbody>${PINL.rows.map(x => `<tr><td>${dt(x.at)}</td><td>${E(workName(x.worker_code))}</td><td><b style="color:${(ev[x.event] || ['', ''])[1]}">${(ev[x.event] || [x.event])[0]}</b></td><td class="muted">${E(x.device || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">아직 기록이 없습니다.</p>'}</div>`;
+}
+async function pinIssue(code){
+  const auto = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  const v = prompt(`${workName(code)} PIN 4자리 — 아래는 자동으로 만든 번호 (바꿔도 됨)\n같은 숫자 반복·1234 같은 쉬운 번호는 피하세요.`, auto); if (v === null) return;
+  const pin = v.trim(); if (!/^[0-9]{4}$/.test(pin)) { alert('숫자 4자리로 입력하세요.'); return; }
+  if (/^(\d)\1{3}$/.test(pin) || ['1234', '4321', '0123', '9876'].includes(pin)) { alert('너무 쉬운 PIN입니다. 다른 번호로 하세요.'); return; }
+  const r = await sb.rpc('set_worker_pin', {p_code: code, p_pin: pin}); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
+  await pinLoad(); render(); pinLogLoad();
+  alert(`✅ ${workName(code)} PIN: ${pin}\n\n이 창을 닫으면 다시 볼 수 없습니다. 본인에게 직접 전달하세요.`);
+}
+async function pinClear(code){ if (!confirm(`${workName(code)}의 PIN을 삭제할까요? 삭제하면 확인 없이 기록됩니다.`)) return; const r = await sb.rpc('set_worker_pin', {p_code: code, p_pin: null}); if (r.error) { alert('실패: ' + r.error.message); return; } await pinLoad(); render(); pinLogLoad(); }
 function adminView(){
   if (AD.t === 'route') return routeAdmin();
   if (AD.t === 'chkitem') return chkItemAdmin();
   if (AD.t === 'skill') return skillAdmin();
   if (AD.t === 'gauges' && M.erpGauge) return adminTabs() + qmErpNote('계측기 · 검교정') + gaugeCard();
   if (AD.t === 'c4') return c4Admin();
+  if (AD.t === 'pin') return pinAdmin();
   if (AD.t === 'wo') return adminTabs() + `<div class="card"><h2>ERP 작업지시 <span class="muted">${M.wo.filter(w => w.status !== '삭제됨').length}건 · 진행 ${activeWO().length}건${M.wo[0] ? ' · 받은 시각 ' + new Date(M.wo.map(w => w.synced_at).sort().pop()).toLocaleString('ko-KR') : ''}</span></h2>
     <div style="overflow:auto"><table><thead><tr><th>지시번호</th><th>품목</th><th>구분</th><th>LOT</th><th class="r">계획</th><th>마감일</th><th>상태</th></tr></thead><tbody>${M.wo.filter(w => inScope(w.code, w.name) && (AD.woDel || w.status !== '삭제됨')).map(w => `<tr style="${w.status === '완료' ? 'color:var(--sub)' : w.status === '삭제됨' ? 'color:var(--sub);text-decoration:line-through' : ''}"><td style="font-family:monospace">${E(w.order_no)}</td><td><b>${E(w.name)}</b><div class="muted">${E(w.code)}</div></td><td>${E(w.cat||'')}</td><td style="font-family:monospace">${E(w.lot||'')}</td><td class="r">${N(w.plan_qty)} ${E(w.unit||'')}</td><td>${E(w.due_date||'')}</td><td><span class="tag ${w.status === '진행중' ? 'm-run' : w.status === '완료' || w.status === '삭제됨' ? 'm-idle' : 'm-setup'}">${E(w.status)}</span></td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 받은 작업지시가 없습니다.</td></tr>'}</tbody></table></div>
     ${(n => n ? `<label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin-top:8px;cursor:pointer"><input type="checkbox" ${AD.woDel ? 'checked' : ''} onchange="AD.woDel=this.checked;render()"> ERP에서 삭제된 작업지시 ${n}건도 보기</label>` : '')(M.wo.filter(w => w.status === '삭제됨').length)}
@@ -1474,12 +1541,12 @@ function adminView(){
     <div class="card" style="margin-top:12px"><h2>계정 · 비밀번호</h2><div id="pw-users" class="muted">불러오는 중…</div></div>
     <div class="card" style="margin-top:12px"><h2>이 기기</h2><div class="muted">기기 이름: <b>${E(S.device)}</b> <button class="btn" style="padding:4px 10px" onclick="const n=prompt('기기 이름',S.device);if(n){S.device=n;LS.set('mes_device',n);render()}">바꾸기</button> · 로그인: ${E(ME.email)} (${E(ME.role)})</div></div>`;
 }
-function adminTabs(){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn ${AD.t === 'wo' ? 'pri' : ''}" onclick="AD.t='wo';render()">작업지시</button><button class="btn ${AD.t === 'route' ? 'pri' : ''}" onclick="AD.t='route';render()">공정 순서(품목별)</button><button class="btn ${AD.t === 'chkitem' ? 'pri' : ''}" onclick="AD.t='chkitem';render()">점검 항목</button><button class="btn ${AD.t === 'skill' ? 'pri' : ''}" onclick="AD.t='skill';render()">작업자 자격</button><button class="btn ${AD.t === 'c4' ? 'pri' : ''}" onclick="AD.t='c4';render()">4M 변경</button>${Object.entries(AD_DEF).map(([k, v]) => `<button class="btn ${AD.t === k ? 'pri' : ''}" onclick="AD.t='${k}';render()">${v.l}</button>`).join('')}<span style="flex:1"></span>
+function adminTabs(){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn ${AD.t === 'pin' ? 'pri' : ''}" onclick="AD.t='pin';render();pinLogLoad()">🔒 작업자 PIN</button><button class="btn ${AD.t === 'wo' ? 'pri' : ''}" onclick="AD.t='wo';render()">작업지시</button><button class="btn ${AD.t === 'route' ? 'pri' : ''}" onclick="AD.t='route';render()">공정 순서(품목별)</button><button class="btn ${AD.t === 'chkitem' ? 'pri' : ''}" onclick="AD.t='chkitem';render()">점검 항목</button><button class="btn ${AD.t === 'skill' ? 'pri' : ''}" onclick="AD.t='skill';render()">작업자 자격</button><button class="btn ${AD.t === 'c4' ? 'pri' : ''}" onclick="AD.t='c4';render()">4M 변경</button>${Object.entries(AD_DEF).map(([k, v]) => `<button class="btn ${AD.t === k ? 'pri' : ''}" onclick="AD.t='${k}';render()">${v.l}</button>`).join('')}<span style="flex:1"></span>
       ${bkBtn()}<button class="btn ok" onclick="syncWO(false).then(()=>{AD.t='wo';render()})">🔄 ERP 작업지시 받기</button></div>`; }
 // ── 📥 전체 백업: 모든 테이블을 엑셀 파일 하나로 내려받기 (회사 드라이브 + 보조 사본에 보관)
 const BK_TABLES = [['prod_records','실적','id'],['ncr','부적합','id'],['machine_checks','설비점검','id'],['patrol_checks','공정패트롤','id'],['machine_events','설비이벤트','id'],['gauges','계측기','code'],['gauge_cals','교정이력','id'],
   ['worker_skills','작업자자격','worker_code'],['changes_4m','4M변경','id'],['approvals','전자승인','id'],['audit_log','수정이력','id'],['work_orders','작업지시','wo_id'],['routings','공정순서','item_code'],
-  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email']];
+  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email'],['worker_pin_log','PIN확인기록','id']];
 function bkLast(){ try { return LS.get('mes_backup_at', ''); } catch (e) { return ''; } }
 function bkBtn(){ const t = bkLast(), d = t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null;
   return `<span class="muted" style="font-size:12px;${d === null || d > 7 ? 'color:var(--bad);font-weight:700' : ''}">${d === null ? '이 기기에서 백업한 적 없음' : '마지막 백업 ' + ymd(t) + (d ? ` (${d}일 전)` : ' (오늘)')}</span><button class="btn" id="bk-btn" onclick="mesBackup()">📥 전체 백업</button>`; }
