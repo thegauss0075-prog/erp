@@ -1558,6 +1558,10 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <div style="display:flex;gap:8px;margin-bottom:14px">
       <div class="sw"><span class="si">🔍</span><input id="lot-q" list="lot-list" placeholder="LOT 번호 (제품 또는 자재)" onkeydown="if(event.key==='Enter')runLotTrace()"><datalist id="lot-list"></datalist></div>
       <button onclick="runLotTrace()" style="padding:8px 18px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">추적 / Tra cứu</button>
+      <span style="flex:1"></span><span style="font-size:12px;color:#5D6977;align-self:center">📄 계통도·성적서</span>
+      <button onclick="lotReport('ko')" style="padding:8px 10px;border-radius:8px;border:1px solid #0f766e;background:#fff;color:#0f766e;font-weight:700;cursor:pointer">한국어</button>
+      <button onclick="lotReport('en')" style="padding:8px 10px;border-radius:8px;border:1px solid #0f766e;background:#fff;color:#0f766e;font-weight:700;cursor:pointer">English</button>
+      <button onclick="lotReport('vi')" style="padding:8px 10px;border-radius:8px;border:1px solid #0f766e;background:#fff;color:#0f766e;font-weight:700;cursor:pointer">Tiếng Việt</button>
     </div>
     <div id="lot-body"></div>
   </div>
@@ -17209,6 +17213,90 @@ function renderCapacity(){
         · 완제품은 반제품 재고에 더해, 반제품 자재로 더 만들 수 있는 수량까지 합쳐 계산합니다. 같은 자재를 여러 제품이 함께 사용하면 각 제품을 따로 계산한 값입니다(합계가 아님).
         ${noBom.length ? `<br>· BOM이 없어 계산할 수 없는 제품: ${esc(noBom.join(', '))}` : ''}</div>
     </div></div>`;
+}
+// ═══ 📄 [2026-12-01] LOT 계통도·검사 성적서 출력 (한국어 / English / Tiếng Việt) — SQ: 원재료 → 완제품 → 출하 계통도와 검사 성적서
+//    ERP(작업지시·투입 자재 LOT·수입/출하검사·출하) + MES(공정 이력·특성검사 결과, 이 브라우저에 MES 로그인이 있을 때)
+const LR_T = {
+  ko: {title: 'LOT 추적 계통도 및 검사 성적서', sub: 'LOT Traceability & Inspection Report', prod: '제품 정보', item: '품목', code: '품목코드', lot: 'LOT', wo: '작업지시', qty: '생산 수량', date: '생산일', cust: '고객',
+    flow: '계통도', raw: '원자재', proc: '공정', fin: '완제품', test: '특성검사', ship: '출하', mat: '원자재 LOT 및 수입검사', mName: '자재', mLot: '자재 LOT', mQty: '투입량', inc: '수입검사', insp: '검사자', idate: '검사일',
+    hist: '공정 이력', pName: '공정', when: '일시', worker: '작업자', mach: '설비', good: '양품', ng: '불량', lotsIn: '투입 LOT', tr: '특성검사 결과', cnt: '검사 수', ok: '합격', fail: '불합격', retest: '재검사',
+    sn: '시리얼 범위', param: '항목', min: '최소', max: '최대', avg: '평균', sd: '표준편차', oqc: '출하검사', result: '판정', sample: '시료', defect: '불량', shipH: '출하 이력', dest: '출하처', sign: '결재', made: '작성', chk: '검토', appr: '승인',
+    none: '기록 없음', noMes: 'MES 연결 없음 — 이 브라우저에서 MES에 로그인하면 공정 이력과 특성검사 결과가 포함됩니다', printed: '출력', pass: '합격', failR: '불합격', cond: '조건부', page: '본 문서는 ERP·MES 기록에서 자동 생성되었습니다.', sub2: '반제품'},
+  en: {title: 'LOT Traceability & Inspection Report', sub: '', prod: 'Product', item: 'Item', code: 'Part No.', lot: 'LOT', wo: 'Work Order', qty: 'Produced Qty', date: 'Production Date', cust: 'Customer',
+    flow: 'Genealogy', raw: 'Raw Material', proc: 'Process', fin: 'Finished Goods', test: 'Electrical Test', ship: 'Shipment', mat: 'Raw Material LOTs & Incoming Inspection', mName: 'Material', mLot: 'Material LOT', mQty: 'Qty Used', inc: 'Incoming Insp.', insp: 'Inspector', idate: 'Insp. Date',
+    hist: 'Process History', pName: 'Process', when: 'Date/Time', worker: 'Operator', mach: 'Machine', good: 'Good', ng: 'NG', lotsIn: 'Input LOT', tr: 'Electrical Test Results', cnt: 'Tested', ok: 'Pass', fail: 'Fail', retest: 'Retest',
+    sn: 'Serial Range', param: 'Parameter', min: 'Min', max: 'Max', avg: 'Mean', sd: 'Std Dev', oqc: 'Outgoing Inspection', result: 'Result', sample: 'Sample', defect: 'Defect', shipH: 'Shipment History', dest: 'Ship To', sign: 'Approval', made: 'Prepared', chk: 'Reviewed', appr: 'Approved',
+    none: 'No record', noMes: 'MES not connected — log in to MES in this browser to include process history and test results', printed: 'Printed', pass: 'Pass', failR: 'Fail', cond: 'Conditional', page: 'Generated automatically from ERP/MES records.', sub2: 'Semi-finished'},
+  vi: {title: 'Báo cáo truy xuất LOT và kết quả kiểm tra', sub: 'LOT Traceability & Inspection Report', prod: 'Thông tin sản phẩm', item: 'Sản phẩm', code: 'Mã hàng', lot: 'LOT', wo: 'Lệnh SX', qty: 'SL sản xuất', date: 'Ngày SX', cust: 'Khách hàng',
+    flow: 'Sơ đồ truy xuất', raw: 'Nguyên vật liệu', proc: 'Công đoạn', fin: 'Thành phẩm', test: 'Kiểm tra đặc tính', ship: 'Xuất hàng', mat: 'LOT nguyên vật liệu và kiểm tra đầu vào', mName: 'Vật tư', mLot: 'LOT vật tư', mQty: 'SL sử dụng', inc: 'KT đầu vào', insp: 'Người kiểm', idate: 'Ngày kiểm',
+    hist: 'Lịch sử công đoạn', pName: 'Công đoạn', when: 'Thời gian', worker: 'Công nhân', mach: 'Thiết bị', good: 'Đạt', ng: 'Lỗi', lotsIn: 'LOT đầu vào', tr: 'Kết quả kiểm tra đặc tính', cnt: 'Số kiểm', ok: 'Đạt', fail: 'Không đạt', retest: 'Kiểm lại',
+    sn: 'Dải số serial', param: 'Hạng mục', min: 'Nhỏ nhất', max: 'Lớn nhất', avg: 'Trung bình', sd: 'Độ lệch chuẩn', oqc: 'Kiểm tra xuất hàng', result: 'Kết quả', sample: 'Mẫu', defect: 'Lỗi', shipH: 'Lịch sử xuất hàng', dest: 'Nơi nhận', sign: 'Phê duyệt', made: 'Lập', chk: 'Kiểm tra', appr: 'Phê duyệt',
+    none: 'Không có', noMes: 'Chưa kết nối MES — đăng nhập MES trên trình duyệt này để có lịch sử công đoạn và kết quả kiểm tra', printed: 'In lúc', pass: 'Đạt', failR: 'Không đạt', cond: 'Có điều kiện', page: 'Tài liệu được tạo tự động từ dữ liệu ERP/MES.', sub2: 'Bán thành phẩm'}};
+function lrRes(t, v){ v = String(v || ''); if (!v) return ''; if (/불합격|NG|fail/i.test(v)) return t.failR; if (/조건/.test(v)) return t.cond; if (/합격|OK|pass/i.test(v)) return t.pass; return v; }
+async function lotReport(lang){
+  const raw = (document.getElementById('lot-q').value || '').trim(); if (!raw) { alert('LOT 번호를 먼저 입력하세요.'); return; }
+  const t = LR_T[lang] || LR_T.ko, L = lotNorm(raw), e = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const n = v => (+v || 0).toLocaleString(undefined, {maximumFractionDigits: 3}), d10 = x => lotFmtDt(x).slice(0, 10);
+  const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 있습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
+  w.document.write('<p style="font:14px sans-serif;padding:20px">⏳ ' + e(t.title) + '…</p>');
+  const tree = lotBuildTree(L, 0), ships = lotShipments(L), wo0 = (tree[0] || {}).wo || null;
+  const qcs = (QC || []).filter(q => lotNorm(q.lot) === L);
+  const prodIn = (txLog || []).filter(x => x.type === 'tp-in' && lotNorm(x.lot) === L);
+  // MES
+  let mes = null;
+  try { const sb = await qmSbLive(); if (sb) {
+      const [p, tr] = await Promise.all([sb.from('prod_records').select('*').eq('lot_out', L).neq('status', 'void').order('created_at').limit(2000),
+        (async () => { const rows = []; for (let i = 0; i < 30; i++) { const r = await sb.from('test_results').select('sn,end_time,result,vals').eq('lot', L).order('end_time').range(i * 1000, i * 1000 + 999); if (r.error) break; rows.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return rows; })()]);
+      const [pc, wk, mc] = await Promise.all([sb.from('processes').select('code,name,seq'), sb.from('workers').select('code,name'), sb.from('machines').select('code,name')]);
+      mes = {prod: p.data || [], tr, proc: pc.data || [], work: wk.data || [], mach: mc.data || []}; } } catch (x) { mes = null; }
+  const pn = c => ((mes && mes.proc.find(x => x.code === c)) || {}).name || c || '', wn = c => ((mes && mes.work.find(x => x.code === c)) || {}).name || c || '', mn = c => ((mes && mes.mach.find(x => x.code === c)) || {}).name || c || '';
+  // 원자재 (반제품 아래 자재까지 펼침)
+  const mats = []; const walk = (list, lvl) => list.forEach(m => { mats.push({...m, lvl}); (m.sub || []).forEach(s => walk(s.mats, lvl + 1)); });
+  tree.forEach(x => walk(x.mats, 0));
+  const incOf = m => (QC || []).find(q => lotNorm(q.lot) === lotNorm(m.lot) && (!q.code || q.code === m.code) && /수입/.test(q.inspType || '')) || (QC || []).find(q => lotNorm(q.lot) === lotNorm(m.lot) && (!q.code || q.code === m.code));
+  // 특성검사 통계
+  let trHtml = '';
+  if (mes && mes.tr.length) {
+    const tr = mes.tr, sns = [...new Set(tr.map(x => x.sn))].sort(), ok = tr.filter(x => String(x.result).toUpperCase() === 'OK').length;
+    const keys = []; tr.forEach(r => Object.keys(r.vals || {}).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const st = keys.map(k => { const v = tr.map(r => +((r.vals || {})[k])).filter(isFinite), c = v.length, a = c ? v.reduce((x, y) => x + y, 0) / c : 0, s = c > 1 ? Math.sqrt(v.reduce((x, y) => x + (y - a) ** 2, 0) / (c - 1)) : 0; return {k, c, min: Math.min(...v), max: Math.max(...v), a, s}; }).filter(x => x.c);
+    const f = v => { const b = Math.abs(v); return b >= 1000 ? Math.round(v).toLocaleString() : b >= 1 ? v.toFixed(3) : v.toPrecision(4); };
+    trHtml = `<table><tr><th>${t.cnt}</th><th>${t.ok} (OK)</th><th>${t.fail} (NG)</th><th>${t.retest}</th><th>${t.sn}</th></tr><tr><td class="r">${sns.length}</td><td class="r">${ok}</td><td class="r">${tr.length - ok}</td><td class="r">${tr.length - sns.length}</td><td>${e(sns[0] || '')} ~ ${e(sns[sns.length - 1] || '')}</td></tr></table>
+      <table style="margin-top:6px"><tr><th>${t.param}</th><th>n</th><th>${t.min}</th><th>${t.max}</th><th>${t.avg}</th><th>${t.sd}</th></tr>${st.map(x => `<tr><td>${e(x.k)}</td><td class="r">${x.c}</td><td class="r">${f(x.min)}</td><td class="r">${f(x.max)}</td><td class="r">${f(x.a)}</td><td class="r">${f(x.s)}</td></tr>`).join('')}</table>`;
+  } else trHtml = `<p class="mu">${mes ? t.none : t.noMes}</p>`;
+  const item = (wo0 && wo0.name) || (prodIn[0] || {}).name || (qcs[0] || {}).name || '', code = (wo0 && wo0.code) || (prodIn[0] || {}).code || (qcs[0] || {}).code || '';
+  const qty = prodIn.length ? prodIn.reduce((a, x) => a + (+x.qty || 0), 0) : (wo0 ? +wo0.producedQty || 0 : 0);
+  const pdate = prodIn[0] ? d10(prodIn[0]) : (mes && mes.prod[0] ? String(mes.prod[0].created_at).slice(0, 10) : '');
+  const custs = [...new Set(ships.map(s => destNorm(s.dest)).filter(Boolean))];
+  const oqc = qcs.filter(q => /출하|최종|OQC/i.test(q.inspType || ''));
+  const box = (h, s, c) => `<div class="bx" style="border-color:${c}"><div class="bh" style="background:${c}">${h}</div><div class="bs">${s}</div></div>`;
+  const arrow = '<div class="ar">➜</div>';
+  const procSteps = mes && mes.prod.length ? [...new Set(mes.prod.map(r => r.process_code))].map(c => pn(c)).join(' → ') : (wo0 ? `${t.wo} ${e(wo0.orderNo || '')}` : '');
+  const flow = `<div class="fl">${box(t.raw, `${mats.filter(m => String(m.cat || '').toUpperCase() !== 'BTP').length} LOT`, '#475569')}${arrow}${box(t.proc, e(procSteps) || '-', '#0369A1')}${arrow}${box(t.fin, e(L) + `<br>${n(qty)}`, '#15803D')}${arrow}${box(t.test, mes && mes.tr.length ? `${[...new Set(mes.tr.map(x => x.sn))].length} pcs` : '-', '#7C3AED')}${arrow}${box(t.ship, ships.length ? `${n(ships.reduce((a, s) => a + (+s.qty || 0), 0))} · ${e(custs.join(', '))}` : '-', '#B45309')}</div>`;
+  const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${e(t.title)} ${e(L)}</title><style>
+    @page{size:A4;margin:12mm} body{font-family:'Malgun Gothic','Noto Sans KR','Segoe UI',Arial,sans-serif;font-size:11px;color:#111;margin:0}
+    h1{font-size:18px;margin:0} .s{color:#555;font-size:11px} h2{font-size:12.5px;margin:14px 0 5px;border-left:4px solid #0f766e;padding-left:6px}
+    table{border-collapse:collapse;width:100%} th,td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top} th{background:#eef2f6;font-weight:700} td.r{text-align:right}
+    .mu{color:#666} .fl{display:flex;align-items:stretch;gap:4px;margin:6px 0} .bx{flex:1;border:2px solid;border-radius:6px;overflow:hidden;min-width:0} .bh{color:#fff;font-weight:700;padding:3px 6px;font-size:11px} .bs{padding:5px 6px;font-size:10.5px;word-break:break-all}
+    .ar{align-self:center;font-size:16px;color:#64748b} .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:6px}
+    .sg td{height:44px;width:80px;text-align:center} .sg th{text-align:center} .ft{margin-top:12px;color:#666;font-size:10px;display:flex;justify-content:space-between}
+    @media print{.np{display:none}}</style></head><body>
+    <div class="np" style="padding:6px 0"><button onclick="print()">🖨 Print</button></div>
+    <div class="hd"><div><div class="s">THE GAUSS VINA CO., LTD</div><h1>${e(t.title)}</h1>${t.sub ? `<div class="s">${e(t.sub)}</div>` : ''}</div>
+      <table class="sg" style="width:auto"><tr><th colspan="3">${t.sign}</th></tr><tr><th>${t.made}</th><th>${t.chk}</th><th>${t.appr}</th></tr><tr><td></td><td></td><td></td></tr></table></div>
+    <h2>1. ${t.prod}</h2><table><tr><th>${t.item}</th><td>${e(item)}</td><th>${t.code}</th><td>${e(code)}</td></tr>
+      <tr><th>${t.lot}</th><td><b>${e(L)}</b></td><th>${t.wo}</th><td>${e(tree.map(x => x.wo.orderNo || x.wo.id).join(', '))}</td></tr>
+      <tr><th>${t.qty}</th><td>${n(qty)}</td><th>${t.date}</th><td>${e(pdate)}</td></tr><tr><th>${t.cust}</th><td colspan="3">${e(custs.join(', ')) || '-'}</td></tr></table>
+    <h2>2. ${t.flow}</h2>${flow}
+    <h2>3. ${t.mat}</h2>${mats.length ? `<table><tr><th>${t.mName}</th><th>${t.code}</th><th>${t.mLot}</th><th class="r">${t.mQty}</th><th>${t.inc}</th><th>${t.idate}</th><th>${t.insp}</th></tr>${mats.map(m => { const isB = String(m.cat || '').toUpperCase() === 'BTP', q = isB ? null : incOf(m);
+        return `<tr><td style="padding-left:${5 + m.lvl * 14}px">${m.lvl ? '↳ ' : ''}${e(m.name || '')}${isB ? ` <span class="mu">(${t.sub2})</span>` : ''}</td><td>${e(m.code || '')}</td><td>${e(m.lot || '-')}</td><td class="r">${n(m.qty)} ${e(m.unit || '')}</td><td>${isB ? '' : q ? e(lrRes(t, q.result)) : `<span class="mu">${t.none}</span>`}</td><td>${q ? e(String(q.inspDate || q.createdAt || '').slice(0, 10)) : ''}</td><td>${q ? e(q.inspector || '') : ''}</td></tr>`; }).join('')}</table>` : `<p class="mu">${t.none}</p>`}
+    <h2>4. ${t.hist}</h2>${mes && mes.prod.length ? `<table><tr><th>${t.pName}</th><th>${t.when}</th><th>${t.worker}</th><th>${t.mach}</th><th class="r">${t.good}</th><th class="r">${t.ng}</th><th>${t.lotsIn}</th></tr>${mes.prod.map(r => `<tr><td>${e(pn(r.process_code))}</td><td>${e(String(r.start_at || r.created_at).slice(0, 16).replace('T', ' '))}</td><td>${e(wn(r.worker_code))}</td><td>${e(r.machine_code ? mn(r.machine_code) : '')}</td><td class="r">${n(r.good_qty)}</td><td class="r">${n(r.ng_qty)}</td><td>${e((r.lots_in || []).map(x => x.lot || x).join(', '))}</td></tr>`).join('')}</table>` : `<p class="mu">${mes ? t.none : t.noMes}</p>`}
+    <h2>5. ${t.tr}</h2>${trHtml}
+    <h2>6. ${t.oqc}</h2>${oqc.length ? `<table><tr><th>${t.idate}</th><th class="r">${t.sample}</th><th class="r">${t.defect}</th><th>${t.result}</th><th>${t.insp}</th></tr>${oqc.map(q => `<tr><td>${e(String(q.inspDate || q.createdAt || '').slice(0, 10))}</td><td class="r">${n(q.sampleQty)}</td><td class="r">${n(q.defectQty)}</td><td><b>${e(lrRes(t, q.result))}</b></td><td>${e(q.inspector || '')}</td></tr>`).join('')}</table>` : `<p class="mu">${t.none}</p>`}
+    <h2>7. ${t.shipH}</h2>${ships.length ? `<table><tr><th>${t.when}</th><th>${t.item}</th><th class="r">${t.qty}</th><th>${t.dest}</th></tr>${ships.map(s => `<tr><td>${e(lotFmtDt(s))}</td><td>${e(s.name || s.code)}</td><td class="r">${n(s.qty)} ${e(s.unit || '')}</td><td>${e(destNorm(s.dest) || '-')}</td></tr>`).join('')}</table>` : `<p class="mu">${t.none}</p>`}
+    <div class="ft"><span>${t.page}</span><span>${t.printed}: ${now} · ${e(CURRENT_USER || '')}</span></div></body></html>`;
+  w.document.open(); w.document.write(html); w.document.close();
 }
 function openLotTrace(lot){
   document.getElementById('lot-ov').classList.add('show');

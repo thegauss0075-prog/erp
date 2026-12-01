@@ -192,3 +192,4 @@ alter table routings add column if not exists unit_name text, add column if not 
 --    audit_trg: 동기화 시각(synced_at·updated_at·erp_sent_at)만 바뀐 수정은 기록하지 않음, row_key에 wo_id·email·item_code|process_code 추가 (Supabase에 적용해 둠)
 -- ── [2026-12-01] 작업자 PIN: worker_pins(해시만, 직접 접근 불가) · worker_pin_log · verify_worker_pin / set_worker_pin(관리자) / worker_pin_status
 --    require_pin 트리거(prod_records·machine_checks·patrol_checks·pm_records insert): PIN 있는 작업자는 같은 로그인에서 14시간 안 PIN 확인 필요 (관리자·system 예외) (Supabase에 적용해 둠)
+-- ── [2026-12-01] sw_versions: 설비·검사장비 펌웨어·검사 프로그램·정보시스템 버전 대장 (이전→변경, 사유, 변경 후 검증, 승인, 4M 연결). 읽기 전원, 쓰기 관리자, audit 트리거 (Supabase에 적용해 둠)

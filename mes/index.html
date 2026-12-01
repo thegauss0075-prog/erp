@@ -1488,6 +1488,56 @@ async function rtDel(i){
   const r = await sb.from('routings').delete().match({item_code: code, cat, process_code: r0.process_code}); if (r.error) { alert('실패: ' + r.error.message); return; }
   await loadMaster(); render();
 }
+// ── 💾 [2026-12-01] SW·펌웨어·검사 프로그램 버전 대장 (SQ: 소프트웨어 변경 이력) — 설비·검사장비별 현재 버전과 변경 이력, 변경 후 검증, 4M 연결
+const SWV = {rows: null, q: ''};
+const SW_TYPES = ['설비', '계측기·검사장비', '검사 프로그램', '정보시스템'];
+async function swLoad(){ const r = await sb.from('sw_versions').select('*').order('change_date', {ascending: false}).order('id', {ascending: false}).limit(2000); SWV.rows = r.error ? [] : (r.data || []); SWV.err = r.error ? r.error.message : ''; if (AD.t === 'sw' && S.view === 'admin') render(); }
+function swAdmin(){
+  if (SWV.rows === null) return adminTabs() + '<div class="card"><p class="muted">불러오는 중…</p></div>';
+  const key = x => x.target_type + '|' + (x.target_code || x.target_name) + '|' + x.sw_name, cur = {}; SWV.rows.forEach(x => { if (!cur[key(x)]) cur[key(x)] = x; });
+  const q = SWV.q.toLowerCase(), hit = x => !q || [x.target_name, x.target_code, x.sw_name, x.version, x.reason].join(' ').toLowerCase().includes(q);
+  const res = v => `<b style="color:${v === '부적합' ? 'var(--bad)' : v === '검증 중' ? '#b45309' : 'var(--ok)'}">${E(v)}</b>`;
+  return adminTabs() + `<div class="card"><h2>💾 SW·펌웨어·검사 프로그램 버전 <span class="muted">현재 ${Object.keys(cur).length}건 · 변경 이력 ${SWV.rows.length}건</span></h2>
+    <p class="muted" style="margin:0 0 8px">설비·검사장비의 펌웨어, 특성검사기·LCR 미터의 검사 프로그램(레시피), ERP·MES 같은 시스템의 버전을 관리합니다. 버전을 바꾸면 이전 버전·변경 사유·변경 후 검증 결과를 함께 등록하세요. 제품 품질에 영향이 있으면 4M 변경으로도 등록합니다.</p>
+    ${SWV.err ? `<p style="color:var(--bad)">${E(SWV.err)}</p>` : ''}
+    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">${ME.role === 'admin' ? '<button class="btn pri" onclick="swEdit()">➕ 버전 등록·변경</button>' : ''}<input placeholder="검색" value="${E(SWV.q)}" oninput="SWV.q=this.value;clearTimeout(SWV._t);SWV._t=setTimeout(()=>{render();const i=document.querySelector('#sw-q');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)" id="sw-q" class="btn" style="padding:8px;min-width:200px"></div>
+    <h3 style="font-size:14px">현재 버전</h3><div style="overflow:auto"><table><thead><tr><th>구분</th><th>대상</th><th>SW·프로그램</th><th>현재 버전</th><th>적용일</th><th>검증</th><th></th></tr></thead><tbody>${Object.values(cur).filter(hit).map(x => `<tr><td>${E(x.target_type)}</td><td><b>${E(x.target_name)}</b> <span class="muted">${E(x.target_code || '')}</span></td><td>${E(x.sw_name)}</td><td style="font-family:monospace;font-weight:700">${E(x.version)}</td><td>${E(x.change_date)}</td><td>${res(x.result)}</td>
+      <td>${ME.role === 'admin' ? `<button class="btn" onclick="swEdit(${x.id},true)">버전 변경</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">등록된 버전이 없습니다.</td></tr>'}</tbody></table></div>
+    <h3 style="font-size:14px;margin-top:14px">변경 이력 <a href="#" style="font-size:12px;font-weight:400" onclick="event.preventDefault();auditView('sw_versions')">수정 이력 보기</a></h3><div style="overflow:auto"><table><thead><tr><th>변경일</th><th>대상</th><th>SW·프로그램</th><th>이전 → 변경</th><th>사유</th><th>변경 후 검증</th><th>결과</th><th>승인</th><th>4M</th></tr></thead><tbody>${SWV.rows.filter(hit).map(x => `<tr><td>${E(x.change_date)}</td><td>${E(x.target_name)}</td><td>${E(x.sw_name)}</td><td style="font-family:monospace">${E(x.prev_version || '(최초)')} → <b>${E(x.version)}</b></td><td>${E(x.reason || '')}</td><td>${E(x.validation || '')}</td><td>${res(x.result)}</td><td>${E(x.approved_by || '')}</td><td>${x.c4_id ? '#' + x.c4_id : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">없음</td></tr>'}</tbody></table></div></div>`;
+}
+function swEdit(id, change){
+  const base = id ? SWV.rows.find(x => x.id === id) : null, r = base ? {...base} : {target_type: '계측기·검사장비', change_date: ymd(new Date()), result: '적합'};
+  const ov = document.createElement('div'); ov.className = 'ov'; document.body.appendChild(ov);
+  const tgtOpts = t => t === '설비' ? M.mach.map(m => [m.code, m.name]) : t === '계측기·검사장비' ? (M.gauge || []).map(g => [g.code, g.name]) : [];
+  const draw = () => { const opts = tgtOpts(r.target_type);
+    ov.innerHTML = `<div class="box" style="max-width:620px"><h2>${change ? '🔁 버전 변경 — ' + E(base.target_name) + ' · ' + E(base.sw_name) : '➕ SW·펌웨어 버전 등록'}</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <label class="field"><span>구분</span><select id="sw-t" ${change ? 'disabled' : ''}>${SW_TYPES.map(t => `<option ${r.target_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="field"><span>대상</span>${opts.length ? `<select id="sw-c" ${change ? 'disabled' : ''}><option value="">— 선택 —</option>${opts.map(([c, nm]) => `<option value="${E(c)}" ${r.target_code === c ? 'selected' : ''}>${E(nm)} (${E(c)})</option>`).join('')}</select>` : `<input id="sw-n" value="${E(r.target_name || '')}" ${change ? 'disabled' : ''} placeholder="예: ERP, MES, 특성검사기">`}</label>
+        <label class="field"><span>SW·프로그램 이름</span><input id="sw-s" value="${E(r.sw_name || '')}" ${change ? 'disabled' : ''} placeholder="예: 펌웨어, PCDU 검사 레시피"></label>
+        <label class="field"><span>${change ? '새 버전' : '버전'}</span><input id="sw-v" value="${change ? '' : E(r.version || '')}" placeholder="예: V2.1.0"></label>
+        <label class="field"><span>${change ? '변경일' : '적용일'}</span><input id="sw-d" type="date" value="${E(change ? ymd(new Date()) : r.change_date)}"></label>
+        <label class="field"><span>검증 결과</span><select id="sw-r">${['적합', '검증 중', '부적합'].map(v => `<option ${r.result === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="field" style="grid-column:1/-1"><span>${change ? '변경 사유' : '비고·사유'}</span><input id="sw-why" value="${change ? '' : E(r.reason || '')}" placeholder="예: 제조사 버그 수정 펌웨어, 측정 항목 추가"></label>
+        <label class="field" style="grid-column:1/-1"><span>변경 후 검증 내용</span><input id="sw-val" value="${change ? '' : E(r.validation || '')}" placeholder="예: 마스터 샘플 3개 측정, 변경 전과 차이 0.2% 이내"></label>
+        <label class="field"><span>승인자</span><input id="sw-ap" value="${E(change ? '' : r.approved_by || ME.name || '')}"></label>
+        <label class="field"><span>관련 4M 변경</span><select id="sw-4m"><option value="">없음</option>${(M.c4 || []).slice(0, 200).map(c => `<option value="${c.id}" ${r.c4_id === c.id ? 'selected' : ''}>#${c.id} ${E(c.title || '')}</option>`).join('')}</select></label>
+      </div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="1">닫기</button><button class="btn pri" data-go="1">저장</button></div></div>`; };
+  draw();
+  ov.onchange = e => { if (e.target.id === 'sw-t') { r.target_type = e.target.value; r.target_code = ''; draw(); } };
+  ov.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x) { ov.remove(); return; }
+    if (!b.dataset.go) return; const v = id => (($(id) || {}).value || '').trim();
+    const c = v('sw-c'), opts = tgtOpts(r.target_type), nm = c ? (opts.find(o => o[0] === c) || [])[1] : v('sw-n');
+    const row = change ? {target_type: base.target_type, target_code: base.target_code, target_name: base.target_name, sw_name: base.sw_name, prev_version: base.version}
+      : {target_type: v('sw-t'), target_code: c || null, target_name: nm || '', sw_name: v('sw-s'), prev_version: null};
+    Object.assign(row, {version: v('sw-v'), change_date: v('sw-d'), result: v('sw-r'), reason: v('sw-why') || null, validation: v('sw-val') || null, approved_by: v('sw-ap') || null, c4_id: v('sw-4m') ? +v('sw-4m') : null});
+    if (!row.target_name || !row.sw_name || !row.version) { alert('대상, SW 이름, 버전을 입력하세요.'); return; }
+    if (change && row.version === base.version) { alert('새 버전이 지금 버전과 같습니다.'); return; }
+    if (change && (!row.reason || !row.validation)) { alert('버전 변경은 변경 사유와 변경 후 검증 내용을 입력해야 합니다.'); return; }
+    b.disabled = true; const res = await sb.from('sw_versions').insert(row); b.disabled = false;
+    if (res.error) { alert('저장 실패: ' + res.error.message); return; }
+    ov.remove(); toast('저장했습니다'); swLoad(); };
+}
 // ── 🔒 작업자 PIN 발급·초기화 (관리자) + 확인 기록
 const PINL = {rows: null};
 async function pinLogLoad(){ const r = await sb.from('worker_pin_log').select('*').order('at', {ascending: false}).limit(300); PINL.rows = r.error ? [] : (r.data || []); if (AD.t === 'pin' && S.view === 'admin') render(); }
@@ -1518,6 +1568,7 @@ function adminView(){
   if (AD.t === 'gauges' && M.erpGauge) return adminTabs() + qmErpNote('계측기 · 검교정') + gaugeCard();
   if (AD.t === 'c4') return c4Admin();
   if (AD.t === 'pin') return pinAdmin();
+  if (AD.t === 'sw') return swAdmin();
   if (AD.t === 'wo') return adminTabs() + `<div class="card"><h2>ERP 작업지시 <span class="muted">${M.wo.filter(w => w.status !== '삭제됨').length}건 · 진행 ${activeWO().length}건${M.wo[0] ? ' · 받은 시각 ' + new Date(M.wo.map(w => w.synced_at).sort().pop()).toLocaleString('ko-KR') : ''}</span></h2>
     <div style="overflow:auto"><table><thead><tr><th>지시번호</th><th>품목</th><th>구분</th><th>LOT</th><th class="r">계획</th><th>마감일</th><th>상태</th></tr></thead><tbody>${M.wo.filter(w => inScope(w.code, w.name) && (AD.woDel || w.status !== '삭제됨')).map(w => `<tr style="${w.status === '완료' ? 'color:var(--sub)' : w.status === '삭제됨' ? 'color:var(--sub);text-decoration:line-through' : ''}"><td style="font-family:monospace">${E(w.order_no)}</td><td><b>${E(w.name)}</b><div class="muted">${E(w.code)}</div></td><td>${E(w.cat||'')}</td><td style="font-family:monospace">${E(w.lot||'')}</td><td class="r">${N(w.plan_qty)} ${E(w.unit||'')}</td><td>${E(w.due_date||'')}</td><td><span class="tag ${w.status === '진행중' ? 'm-run' : w.status === '완료' || w.status === '삭제됨' ? 'm-idle' : 'm-setup'}">${E(w.status)}</span></td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 받은 작업지시가 없습니다.</td></tr>'}</tbody></table></div>
     ${(n => n ? `<label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin-top:8px;cursor:pointer"><input type="checkbox" ${AD.woDel ? 'checked' : ''} onchange="AD.woDel=this.checked;render()"> ERP에서 삭제된 작업지시 ${n}건도 보기</label>` : '')(M.wo.filter(w => w.status === '삭제됨').length)}
@@ -1541,12 +1592,12 @@ function adminView(){
     <div class="card" style="margin-top:12px"><h2>계정 · 비밀번호</h2><div id="pw-users" class="muted">불러오는 중…</div></div>
     <div class="card" style="margin-top:12px"><h2>이 기기</h2><div class="muted">기기 이름: <b>${E(S.device)}</b> <button class="btn" style="padding:4px 10px" onclick="const n=prompt('기기 이름',S.device);if(n){S.device=n;LS.set('mes_device',n);render()}">바꾸기</button> · 로그인: ${E(ME.email)} (${E(ME.role)})</div></div>`;
 }
-function adminTabs(){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn ${AD.t === 'pin' ? 'pri' : ''}" onclick="AD.t='pin';render();pinLogLoad()">🔒 작업자 PIN</button><button class="btn ${AD.t === 'wo' ? 'pri' : ''}" onclick="AD.t='wo';render()">작업지시</button><button class="btn ${AD.t === 'route' ? 'pri' : ''}" onclick="AD.t='route';render()">공정 순서(품목별)</button><button class="btn ${AD.t === 'chkitem' ? 'pri' : ''}" onclick="AD.t='chkitem';render()">점검 항목</button><button class="btn ${AD.t === 'skill' ? 'pri' : ''}" onclick="AD.t='skill';render()">작업자 자격</button><button class="btn ${AD.t === 'c4' ? 'pri' : ''}" onclick="AD.t='c4';render()">4M 변경</button>${Object.entries(AD_DEF).map(([k, v]) => `<button class="btn ${AD.t === k ? 'pri' : ''}" onclick="AD.t='${k}';render()">${v.l}</button>`).join('')}<span style="flex:1"></span>
+function adminTabs(){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn ${AD.t === 'pin' ? 'pri' : ''}" onclick="AD.t='pin';render();pinLogLoad()">🔒 작업자 PIN</button><button class="btn ${AD.t === 'sw' ? 'pri' : ''}" onclick="AD.t='sw';render();swLoad()">💾 SW·펌웨어 버전</button><button class="btn ${AD.t === 'wo' ? 'pri' : ''}" onclick="AD.t='wo';render()">작업지시</button><button class="btn ${AD.t === 'route' ? 'pri' : ''}" onclick="AD.t='route';render()">공정 순서(품목별)</button><button class="btn ${AD.t === 'chkitem' ? 'pri' : ''}" onclick="AD.t='chkitem';render()">점검 항목</button><button class="btn ${AD.t === 'skill' ? 'pri' : ''}" onclick="AD.t='skill';render()">작업자 자격</button><button class="btn ${AD.t === 'c4' ? 'pri' : ''}" onclick="AD.t='c4';render()">4M 변경</button>${Object.entries(AD_DEF).map(([k, v]) => `<button class="btn ${AD.t === k ? 'pri' : ''}" onclick="AD.t='${k}';render()">${v.l}</button>`).join('')}<span style="flex:1"></span>
       ${bkBtn()}<button class="btn ok" onclick="syncWO(false).then(()=>{AD.t='wo';render()})">🔄 ERP 작업지시 받기</button></div>`; }
 // ── 📥 전체 백업: 모든 테이블을 엑셀 파일 하나로 내려받기 (회사 드라이브 + 보조 사본에 보관)
 const BK_TABLES = [['prod_records','실적','id'],['ncr','부적합','id'],['machine_checks','설비점검','id'],['patrol_checks','공정패트롤','id'],['machine_events','설비이벤트','id'],['gauges','계측기','code'],['gauge_cals','교정이력','id'],
   ['worker_skills','작업자자격','worker_code'],['changes_4m','4M변경','id'],['approvals','전자승인','id'],['audit_log','수정이력','id'],['work_orders','작업지시','wo_id'],['routings','공정순서','item_code'],
-  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email'],['worker_pin_log','PIN확인기록','id'],['test_results','특성검사결과','id'],['patrol_items','패트롤항목','id'],['pm_items','예방보전항목','id'],['pm_records','예방보전실적','id'],['assignments','작업배치','id']];
+  ['processes','공정','code'],['machines','설비','code'],['workers','작업자','code'],['check_items','점검항목','id'],['stop_reasons','비가동사유','code'],['app_users','계정','email'],['worker_pin_log','PIN확인기록','id'],['test_results','특성검사결과','id'],['patrol_items','패트롤항목','id'],['pm_items','예방보전항목','id'],['pm_records','예방보전실적','id'],['assignments','작업배치','id'],['sw_versions','SW펌웨어버전','id']];
 function bkLast(){ try { return LS.get('mes_backup_at', ''); } catch (e) { return ''; } }
 function bkBtn(){ const t = bkLast(), d = t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null;
   return `<span class="muted" style="font-size:12px;${d === null || d > 7 ? 'color:var(--bad);font-weight:700' : ''}">${d === null ? '이 기기에서 백업한 적 없음' : '마지막 백업 ' + ymd(t) + (d ? ` (${d}일 전)` : ' (오늘)')}</span><button class="btn" id="bk-btn" onclick="mesBackup()">📥 전체 백업</button>`; }
