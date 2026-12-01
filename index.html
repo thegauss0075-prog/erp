@@ -10807,6 +10807,11 @@ async function loginVN() {
   try { vn = await api('vnLogin', {id: name, password: pw}); if (vn && !vn.ok && vn.error === '네트워크 오류') vn = await api('vnLogin', {id: name, password: pw}); } catch (e) {}
   if (vn && vn.ok && vn.token) { guard.release(); vnLoginDone(vn); return; }
   if (vn && !vn.ok && !vn.nouser && vn.error && !/unknown action/i.test(vn.error)) { guard.release(); errEl.textContent = vn.error; errEl.style.display = 'block'; document.getElementById('vn-pw-input').value = ''; return; }
+  // 👑 공용 로그인을 꺼도 마스터(법인장)는 이름 + 마스터 비밀번호로 들어올 수 있어야 한다
+  if (vn && vn.nouser && vn.shared === false) { const m = await api('adminLogin', {password: pw}).catch(() => null);
+    if (m && m.ok && m.token && m.role === 'master') { guard.release(); CURRENT_USER = name; USER_ROLE = 'admin'; ADMIN_TOKEN = m.token; setMaster(true);
+      try { safeLSSet('_adm', m.token); if (m.staffToken) safeLSSet('_stf', m.staffToken); safeLSSet('erp_username', name); safeLSSet('erp_role', 'admin'); } catch (e) {}
+      closeLoginModal(); applyRoleUI(); startAutoSync(); return; } }
   if (vn && vn.nouser && vn.shared === false) { guard.release(); errEl.textContent = vn.error || '아이디 또는 비밀번호가 틀렸습니다.'; errEl.style.display = 'block'; document.getElementById('vn-pw-input').value = ''; return; }
   try { safeLSRemove('erp_vnid'); } catch (e) {}
   try {
