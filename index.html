@@ -19115,10 +19115,11 @@ async function qmLoad(force){
 function qmCacheKey(){ return 'qm_cache|' + (USER_ROLE || '') + '|' + (CURRENT_USER || ''); }
 async function qmFetch(){
   let got = null;
-  const b = await api('getHQStores', {stores: QM_STORES}).catch(() => null);
+  // 화면은 localStorage 사본으로 먼저 그리므로 여기서는 항상 서버에서 새로 받는다 (SWR 캐시를 거치면 옛 내용이 남음)
+  const b = await apiNet('getHQStores', {stores: QM_STORES}).catch(() => null);
   if (b && b.ok && b.stores) got = b.stores;
   else {   // 서버가 옛 버전이면 하나씩
-    const rs = await Promise.all(QM_STORES.map(k => api('getHQStore', {store: k}).catch(() => null)));
+    const rs = await Promise.all(QM_STORES.map(k => apiNet('getHQStore', {store: k}).catch(() => null)));
     QM.noServer = rs.some(r => r && !r.ok && /unknown|store|저장소/i.test(r.error || ''));
     got = {}; QM_STORES.forEach((k, i) => { if (rs[i] && rs[i].ok) got[k] = rs[i].data || []; });
   }
