@@ -19081,7 +19081,12 @@ function qmAuditView(){
   const rows = AUD.data.filter(x => (!AUD.target || x.target === AUD.target) && (!q || [x.by, x.id, x.reason, x.before, x.after, AUD_TGT[x.target] || x.target].join(' ').toLowerCase().includes(q)));
   const tg = [...new Set(AUD.data.map(x => x.target))];
   const fmt = t => { const d = new Date(t); return isNaN(d) ? String(t) : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
-  const body = rows.slice(0, 500).map((x, i) => { const a = AUD_ACT[x.action] || [x.action, '#475569'], d = audDiff(x), op = AUD.open === i;
+  const body = rows.slice(0, 500).map((x, i) => { const d = audDiff(x), op = AUD.open === i;
+    // 비어 있던 칸만 처음 채운 수정(예: 등록만 해 둔 문서에 파일 첨부)은 '최초 입력'으로 표시
+    const firstFill = x.action === 'update' && (() => { const A = audParse(x.before) || {}, B = audParse(x.after) || {}, skip = {updatedAt: 1, updatedBy: 1, editReason: 1};
+      const ch = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => !skip[k] && JSON.stringify(A[k] ?? '') !== JSON.stringify(B[k] ?? ''));
+      return ch.length > 0 && ch.every(k => A[k] == null || A[k] === ''); })();
+    const a = firstFill ? ['최초 입력', '#15803D'] : (AUD_ACT[x.action] || [x.action, '#475569']);
     return `<tr style="cursor:pointer" onclick="AUD.open=${op ? 'null' : i};qmRender()"><td style="white-space:nowrap;font-size:12px">${hqE(fmt(x.at))}</td><td style="font-size:12.5px">${hqE(x.by || '-')}</td>
       <td><b style="color:${a[1]}">${a[0]}</b></td><td>${hqE(AUD_TGT[x.target] || x.target)}</td><td style="font-family:monospace;font-size:11.5px">${hqE(x.id)}</td>
       <td style="font-size:12.5px">${x.reason ? hqE(x.reason) : (x.action === 'create' ? '' : '<span style="color:#94A3B8">-</span>')}</td>
