@@ -187,3 +187,6 @@ alter table routings add column if not exists unit_name text, add column if not 
 -- ── [2026-11-07] machines.seq (공정 안 설비 순서)
 -- ── [2026-11-07] 부적합 대장(ncr): prod_records 불량 → ncr_sync 트리거로 자동 등록, ncr_guard(승인은 관리자만), audit 트리거, realtime
 -- ── [2026-11-07] test_results: ERP 출하검사 첨부 특성 데이터(xlsx/csv)를 Apps Script(MesTestData.gs)가 15분마다 읽어 넣음. insert는 system/admin 역할만
+-- ── [2026-12-01] SQ 기록 신뢰성: test_results 삭제 정책(admin_del) 제거 → 검사 결과는 누구도 삭제 불가.
+--    audit 트리거를 test_results·work_orders·workers·processes·machines·stop_reasons·app_users·machine_events에도 추가.
+--    audit_trg: 동기화 시각(synced_at·updated_at·erp_sent_at)만 바뀐 수정은 기록하지 않음, row_key에 wo_id·email·item_code|process_code 추가 (Supabase에 적용해 둠)
