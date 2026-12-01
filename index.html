@@ -535,6 +535,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
   <button class="tb tb-hq" id="tb-hq-sales" onclick="hqTop('sales')" style="display:none">💼 영업<span class="vi">본사</span></button>
   <button class="tb tb-hq" id="tb-hq-buy" onclick="hqTop('buy')" style="display:none">🛒 구매<span class="vi">본사</span></button>
   <button class="tb tb-hq" id="tb-hq-qa" onclick="hqTop('qa')" style="display:none">🔬 품질<span class="vi">본사</span></button>
+  <button class="tb tb-hq" id="tb-hq-dev" onclick="hqTop('dev')" style="display:none">📐 개발<span class="vi">본사</span></button>
   <button class="tb tb-hq" id="tb-hq-rep" onclick="hqTop('rep')" style="display:none">📑 출력물<span class="vi">본사</span></button>
   <button class="tb tb-hq" id="tb-hq-users" onclick="hqTop('users')" style="display:none">👥 사용자<span class="vi">본사</span></button>
 </div>
@@ -10243,7 +10244,7 @@ function applyCostTabUI() {
   const hs = document.getElementById('tab-hq');
   const hqOK = isMaster || USER_ROLE === 'hq';
   const vis = hqOK ? hqDeptsVisible().map(x => x.k) : [];
-  ['exec','sales','buy','qa','rep','users'].forEach(k => { const b = document.getElementById('tb-hq-' + k); if (b) b.style.display = vis.includes(k) ? '' : 'none'; });
+  ['exec','sales','buy','qa','dev','rep','users'].forEach(k => { const b = document.getElementById('tb-hq-' + k); if (b) b.style.display = vis.includes(k) ? '' : 'none'; });
   const kb = document.getElementById('hq-mypw'); if (kb) kb.style.display = USER_ROLE === 'hq' ? '' : 'none';
   if (!hqOK && hs && hs.classList.contains('on')) go('dashboard');
 }
@@ -13801,21 +13802,21 @@ function hqCanWrite(){
 }
 // 입력 권한이 없는 메뉴에서는 입력·저장 버튼을 숨긴다 (서버도 막는다)
 function hqApplyRO(root){
-  if (!root || hqCan(hqAreaOf(HQ.dept), 'W')) return;
+  if (!root || HQ.dept === 'dev' || hqCan(hqAreaOf(HQ.dept), 'W')) return;   // 개발: 버튼을 화면에서 권한대로 따로 그린다
   root.querySelectorAll('button').forEach(b => { const t = (b.textContent || '').trim();
     if (b.dataset.keep) return;   // 승인·반려 버튼은 '구매 승인' 권한으로 따로 정한다
     if (/^(➕|💾|📝 선택한|🚢 공급사 발주|📋 발주에서|📦 출고에서|발주 등록|선택한 )/.test(t) || /요청 올리기|저장/.test(t)) b.style.display = 'none'; });
 }
-const HQ_PERM_AREAS = [['sales','💼 영업'],['buy','🛒 구매'],['qa','🔬 품질'],['cost','💰 원가'],['vn','🏭 법인 현황']];
+const HQ_PERM_AREAS = [['sales','💼 영업'],['buy','🛒 구매'],['qa','🔬 품질'],['cost','💰 원가'],['vn','🏭 법인 현황'],['dev','📐 개발']];
 const HQ_PERM_OPTS = [['','없음'],['R','읽기'],['RW','읽기+수정'],['RWD','+삭제']];
 // 조직도 기준 권한 묶음 (계정 만들 때 고르면 칸이 채워진다)
 const HQ_PERM_PRESETS = {
-  '대표이사·부사장': {sales:'R', buy:'R', qa:'R', cost:'R', vn:'R', approve:true, exec:true},
-  '경영지원': {sales:'RW', buy:'RW', qa:'R', cost:'', vn:'R'},
-  '구매': {sales:'R', buy:'RWD', qa:'R', cost:'', vn:'R'},
-  '기술연구소 수석': {sales:'R', buy:'R', qa:'R', cost:'', vn:'R'},
-  '제조기술·개발구매·원가': {sales:'R', buy:'RW', qa:'R', cost:'', vn:'R'},
-  '개발팀': {sales:'', buy:'R', qa:'R', cost:'', vn:'R'},
+  '대표이사·부사장': {sales:'R', buy:'R', qa:'R', cost:'R', vn:'R', dev:'R',  approve:true, exec:true},
+  '경영지원': {sales:'RW', buy:'RW', qa:'R', cost:'', vn:'R', dev:'R'},
+  '구매': {sales:'R', buy:'RWD', qa:'R', cost:'', vn:'R', dev:'R'},
+  '기술연구소 수석': {sales:'R', buy:'R', qa:'R', cost:'', vn:'R', dev:'RWD'},
+  '제조기술·개발구매·원가': {sales:'R', buy:'RW', qa:'R', cost:'', vn:'R', dev:'RW'},
+  '개발팀': {sales:'', buy:'R', qa:'R', cost:'', vn:'R', dev:'RW'},
   '개발품질': {sales:'', buy:'R', qa:'RWD', cost:'', vn:'R'},
   '과제기획': {sales:'R', buy:'R', qa:'R', cost:'', vn:'R'},
   '개발영업·영업관리': {sales:'RWD', buy:'R', qa:'R', cost:'', vn:'R'},
@@ -13941,6 +13942,7 @@ const HQ_DEPTS = [
   {k:'sales', l:'💼 영업', vi:'Kinh doanh', col:'#5b21b6', tabs:[['quote','📝 견적서'],['cpo','📥 주문서 (고객 PO)'],['sale','🧾 판매'],['ar','💰 수금·채권'],['cust','🏷️ 거래처']]},
   {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
   {k:'qa',    l:'🔬 품질', vi:'Chất lượng', col:'#0f766e', tabs:[['qain','📥 본사 수입검사'],['qadr','📈 월별 불량률'],['qa','📊 검사 현황'],['qang','❌ 불합격·조건부']]},
+  {k:'dev',   l:'📐 개발', vi:'', col:'#1D4ED8', tabs:[['dev','📐 제품 개발 현황']]},
   {k:'rep',   l:'📑 출력물', vi:'Báo cáo',    col:'#334155', tabs:[['rep','📑 출력물']]},
   {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 사용자·권한']]}];
 // 이 사람이 볼 수 있는 부서 버튼 (본사 개인 계정은 권한이 '없음'인 부서를 숨김, 사용자 관리는 마스터만)
@@ -14103,10 +14105,222 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  el.innerHTML = warn + (HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
+  if (HQ.tab === 'dev' && (!DEV.loaded || (opts && opts.reload))) { el.innerHTML = '<div class="empty">⏳ 개발 현황 불러오는 중…</div>'; await devLoad(); }
+  el.innerHTML = warn + (HQ.tab === 'dev' ? devView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
 function hqSetTab(k){ HQ.tab = k; const d = HQ_DEPTS.find(x => x.tabs.some(t => t[0] === k)); if (d) HQ.dept = d.k; HQ.q = ''; HQ.st = ''; renderHQ(); }
+// ═══ 📐 [2026-12-01] 제품 개발 현황 — 본사 '개발' 권한. 개발 건별 APQP 단계(편집 가능)·계획/실적·담당자·첨부·이력.
+//     권한: 마스터·개발 수정 권한자·개발 건 책임자 = 전체 / 단계 담당자 = 자기 단계만 (서버가 다시 확인)
+//     알림: 서버가 책임자에게 이메일 (계획일 3일 전·지남·단계 완료)
+const DEV = {list: [], users: [], loaded: false, open: null, q: '', st: '진행', showHist: false};
+const DEV_TPL = ['개발 의뢰·사양 검토', '설계·시제품', '시제품 평가', '고객 승인 (PPAP/SQ)', '설비·지그', '초도 양산'];
+const DEV_ST_COL = {'완료': ['#15803D', '#DCFCE7'], '진행': ['#1D4ED8', '#DBEAFE'], '지연': ['#B91C1C', '#FEE2E2'], '대기': ['#64748B', '#F1F5F9'], '보류': ['#B45309', '#FEF3C7']};
+async function devLoad(){
+  const [a, u] = await Promise.all([api('getHQStore', {store: 'dev'}), api('hqUserNames', {}).catch(() => null)]);
+  if (a && a.ok) { DEV.list = a.data || []; DEV.err = ''; } else DEV.err = (a && a.error) || '불러오기 실패';
+  if (u && u.ok) DEV.users = u.data || [];
+  else if (isMaster) { try { if (!HQU.loaded) await hqUsersLoad(); DEV.users = (HQU.list || []).filter(x => x.active).map(x => ({email: x.email, name: x.name, title: x.title})); } catch (e) {} }
+  DEV.loaded = true;
+}
+function devMe(){ return USER_ROLE === 'hq' && HQ_ME ? String(HQ_ME.email || HQ_ME.id || '').toLowerCase() : ''; }
+function devFull(p){ return isMaster || hqCan('dev', 'W') || (!!devMe() && String((p && p.owner) || '').toLowerCase() === devMe()); }
+function devCanStage(p, s){ return devFull(p) || (!!devMe() && String(s.assignee || '').toLowerCase() === devMe()); }
+function devUName(email, fb){ const u = DEV.users.find(x => String(x.email).toLowerCase() === String(email || '').toLowerCase()); return u ? u.name : (fb || email || ''); }
+function devSS(s){ if (s.status === '완료') return '완료'; if (s.status === '보류') return '보류'; if (s.plan && s.plan < hqToday()) return '지연'; return s.status || '대기'; }
+function devChip(st, txt){ const c = DEV_ST_COL[st] || DEV_ST_COL['대기']; return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:${c[0]};background:${c[1]}">${hqE(txt || st)}</span>`; }
+function devDD(d){ if (!d) return ''; const n = Math.round((new Date(d) - new Date(hqToday())) / 864e5); return n === 0 ? 'D-day' : n > 0 ? 'D-' + n : 'D+' + (-n); }
+function devProg(p){ const ss = p.stages || [], done = ss.filter(s => s.status === '완료').length; return {done, n: ss.length, pct: ss.length ? Math.round(done / ss.length * 100) : 0,
+  cur: ss.find(s => s.status !== '완료' && s.status !== '보류'), late: ss.filter(s => devSS(s) === '지연')}; }
+function devUserOpts(sel, blank){ const list = DEV.users.slice(); if (sel && !list.some(u => String(u.email).toLowerCase() === String(sel).toLowerCase())) list.push({email: sel, name: sel + ' (계정 없음)'});
+  return (blank ? `<option value="">${blank}</option>` : '') + list.map(u => `<option value="${hqE(u.email)}" ${String(u.email).toLowerCase() === String(sel || '').toLowerCase() ? 'selected' : ''}>${hqE(u.name)}${u.title ? ' · ' + hqE(u.title) : ''}</option>`).join(''); }
+function devView(){
+  if (DEV.err) return `<div class="empty">불러오기 실패: ${hqE(DEV.err)}${/bad store|unknown/i.test(DEV.err) ? ' — 서버(Code.gs)를 새 버전으로 배포해야 합니다.' : ''}</div>`;
+  if (DEV.open) { const p = DEV.list.find(x => x.id === DEV.open); if (p) return devDetail(p); DEV.open = null; }
+  const today = hqToday(), wk = hqAddDays(today, 7), q = DEV.q.toLowerCase();
+  const act = DEV.list.filter(p => !['완료', '중단'].includes(p.status));
+  const lateN = act.filter(p => devProg(p).late.length).length;
+  const soon = []; act.forEach(p => (p.stages || []).forEach(s => { if (s.status !== '완료' && s.status !== '보류' && s.plan && s.plan >= today && s.plan <= wk) soon.push([p, s]); }));
+  const rows = DEV.list.filter(p => (!DEV.st || (DEV.st === '진행' ? !['완료', '중단'].includes(p.status) : p.status === DEV.st)) && (!q || [p.name, p.customer, p.ownerName, devUName(p.owner)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (devProg(b).late.length > 0) - (devProg(a).late.length > 0) || String(a.target || '9').localeCompare(String(b.target || '9')));
+  const card = (t, v, c, bg, sub) => `<div style="flex:1;min-width:150px;background:${bg};border:1px solid #E2E8F0;border-radius:12px;padding:10px 14px"><div style="font-size:12.5px;color:#475569">${t}</div><div style="font-size:24px;font-weight:800;color:${c}">${v}</div>${sub ? `<div style="font-size:11.5px;color:#64748B">${sub}</div>` : ''}</div>`;
+  const fBtn = (v, l) => `<button class="period-btn ${DEV.st === v ? 'on' : ''}" onclick="DEV.st='${v}';renderHQ()">${l}</button>`;
+  const list = rows.map(p => { const g = devProg(p), late = g.late.length;
+    const chips = (p.stages || []).map((s, i) => { const st = devSS(s), c = DEV_ST_COL[st]; return `<div title="${hqE(s.name)} · ${st}${s.plan ? ' · 계획 ' + s.plan : ''}${s.actual ? ' · 실적 ' + s.actual : ''}" style="flex:1;min-width:0;height:8px;border-radius:3px;background:${st === '대기' ? '#E2E8F0' : c[0]}"></div>`; }).join('');
+    return `<div onclick="DEV.open='${hqE(p.id)}';DEV.showHist=false;renderHQ()" style="cursor:pointer;background:#fff;border:1px solid ${late ? '#FCA5A5' : '#E2E8F0'};border-left:5px solid ${late ? '#DC2626' : p.status === '완료' ? '#16A34A' : p.status === '보류' || p.status === '중단' ? '#D97706' : '#1D4ED8'};border-radius:10px;padding:11px 14px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline">
+        <div><b style="font-size:15px">${hqE(p.name)}</b> <span style="color:#64748B;font-size:13px">${hqE(p.customer || '')}</span> ${p.status && p.status !== '진행' ? devChip(p.status === '완료' ? '완료' : '보류', p.status) : ''} ${late ? devChip('지연', '지연 ' + late + '단계') : ''}</div>
+        <div style="font-size:12.5px;color:#475569">책임자 <b>${hqE(devUName(p.owner, p.ownerName) || '-')}</b> · 목표 양산 <b>${hqE(p.target || '-')}</b> ${p.target && p.status !== '완료' ? `<span style="color:${p.target < today ? '#B91C1C' : '#64748B'}">(${devDD(p.target)})</span>` : ''}</div></div>
+      <div style="display:flex;gap:3px;margin:8px 0 5px">${chips}</div>
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#475569;flex-wrap:wrap;gap:6px"><span>${g.done}/${g.n} 단계 완료 (${g.pct}%)${g.cur ? ` · 현재: <b>${hqE(g.cur.name)}</b>${g.cur.assignee ? ' (' + hqE(devUName(g.cur.assignee, g.cur.assigneeName)) + ')' : ''}${g.cur.plan ? ' · 계획 ' + hqE(g.cur.plan) + ' ' + devDD(g.cur.plan) : ''}` : ''}</span>
+        <span style="color:#94A3B8">${p.updatedAt ? '최근 수정 ' + hqE(String(p.updatedAt).slice(0, 10)) + ' ' + hqE(p.updatedBy || '') : ''}</span></div></div>`; }).join('');
+  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div><div style="font-size:20px;font-weight:800">📐 제품 개발 현황</div><div style="font-size:12.5px;color:#64748B">개발 건별 단계 진행 · 단계 담당자가 직접 입력 · 책임자에게 이메일 알림 (계획일 3일 전 · 계획일 지남 · 단계 완료)</div></div>
+      ${isMaster || hqCan('dev', 'W') ? `<button onclick="devProjEdit(null)" style="padding:8px 16px;border-radius:8px;border:none;background:#1D4ED8;color:#fff;font-weight:700;cursor:pointer">➕ 개발 건 등록</button>` : ''}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      ${card('진행 중인 개발 건', act.length, '#1D4ED8', '#EFF6FF')}
+      ${card('지연 단계가 있는 건', lateN, lateN ? '#B91C1C' : '#15803D', lateN ? '#FEF2F2' : '#F0FDF4', '계획일이 지났는데 완료되지 않은 단계')}
+      ${card('7일 안 계획일', soon.length + '단계', '#B45309', '#FFFBEB', soon.slice(0, 3).map(([p, s]) => hqE(p.name) + ' · ' + hqE(s.name)).join('<br>'))}
+      ${card('완료된 개발 건', DEV.list.filter(p => p.status === '완료').length, '#15803D', '#F0FDF4')}</div>
+    <div class="toolbar" style="gap:6px;margin-bottom:8px">${fBtn('진행', '진행 중')}${fBtn('', '전체')}${fBtn('완료', '완료')}${fBtn('보류', '보류')}${fBtn('중단', '중단')}
+      <input placeholder="제품명·고객·책임자 검색" value="${hqE(DEV.q)}" oninput="DEV.q=this.value;clearTimeout(DEV._t);DEV._t=setTimeout(()=>{renderHQ();const e=document.getElementById('dev-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250)" id="dev-q" style="${HQ_IN};max-width:260px">
+      <span style="font-size:12px;color:#64748B;display:flex;gap:6px;align-items:center">${Object.keys(DEV_ST_COL).map(k => devChip(k)).join('')}</span></div>
+    ${list || `<div class="empty">${DEV.list.length ? '조건에 맞는 개발 건이 없습니다.' : '아직 등록된 개발 건이 없습니다.' + (isMaster || hqCan('dev', 'W') ? ' ➕ 개발 건 등록으로 시작하세요.' : '')}</div>`}`;
+}
+function devTimeline(p){
+  const ss = p.stages || [], ds = [];
+  ss.forEach(s => { if (s.plan) ds.push(s.plan); if (s.actual) ds.push(s.actual); }); if (p.target) ds.push(p.target); ds.push(hqToday());
+  const st0 = String(p.createdAt || '').slice(0, 10); if (st0) ds.push(st0);
+  if (ds.length < 2) return '';
+  const t = d => new Date(d).getTime(), mn = Math.min(...ds.map(t)) - 5 * 864e5, mx = Math.max(...ds.map(t)) + 5 * 864e5;
+  const W = 900, L = 170, R = 20, rowH = 26, H = ss.length * rowH + 34, X = d => L + (t(d) - mn) / (mx - mn) * (W - L - R);
+  let ticks = ''; const d0 = new Date(mn); d0.setDate(1);
+  for (let d = new Date(d0); d.getTime() <= mx; d.setMonth(d.getMonth() + 1)) { if (d.getTime() < mn) continue; const x = L + (d.getTime() - mn) / (mx - mn) * (W - L - R);
+    ticks += `<line x1="${x}" y1="18" x2="${x}" y2="${H - 6}" stroke="#EEF2F6"/><text x="${x + 3}" y="13" font-size="10.5" fill="#94A3B8">${d.getFullYear() % 100}.${d.getMonth() + 1}</text>`; }
+  let prev = st0 || null;
+  const bars = ss.map((s, i) => { const y = 24 + i * rowH, st = devSS(s), c = DEV_ST_COL[st][0];
+    let g = `<text x="${L - 8}" y="${y + 13}" font-size="12" text-anchor="end" fill="#334155">${hqE(s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name)}</text>`;
+    if (s.plan) { const x1 = prev ? X(prev) : X(s.plan) - 6, x2 = X(s.plan);
+      g += `<rect x="${Math.min(x1, x2)}" y="${y + 4}" width="${Math.max(4, Math.abs(x2 - x1))}" height="12" rx="3" fill="${st === '대기' ? '#E2E8F0' : DEV_ST_COL[st][1]}" stroke="${st === '대기' ? '#CBD5E1' : c}" stroke-width="1"><title>${hqE(s.name)} 계획 ${s.plan}</title></rect>`;
+      g += `<path d="M${x2} ${y + 2}l6 8-6 8-6-8z" fill="#fff" stroke="${c}" stroke-width="1.6"><title>계획 ${s.plan}</title></path>`; prev = s.plan; }
+    if (s.actual) g += `<circle cx="${X(s.actual)}" cy="${y + 10}" r="5.5" fill="${s.plan && s.actual > s.plan ? '#DC2626' : '#16A34A'}"><title>실적 ${s.actual}</title></circle>`;
+    return g; }).join('');
+  const tx = X(hqToday()), gx = p.target ? X(p.target) : null;
+  return `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:12px;overflow-x:auto">
+    <div style="font-weight:700;margin-bottom:2px">일정 (계획 ◇ · 실적 ●  — 빨간 ●은 계획보다 늦게 완료)</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:640px;height:auto">${ticks}${bars}
+      <line x1="${tx}" y1="16" x2="${tx}" y2="${H - 4}" stroke="#2563EB" stroke-dasharray="4 3"/><text x="${tx + 3}" y="${H - 6}" font-size="10.5" fill="#2563EB">오늘</text>
+      ${gx != null ? `<line x1="${gx}" y1="16" x2="${gx}" y2="${H - 4}" stroke="#7C3AED" stroke-width="1.5"/><text x="${gx - 3}" y="${H - 6}" font-size="10.5" fill="#7C3AED" text-anchor="end">목표 양산</text>` : ''}</svg></div>`;
+}
+function devDetail(p){
+  const g = devProg(p), full = devFull(p);
+  const rows = (p.stages || []).map((s, i) => { const st = devSS(s), can = devCanStage(p, s);
+    return `<tr style="${st === '지연' ? 'background:#FEF2F2' : ''}"><td style="color:#94A3B8">${i + 1}</td><td style="font-weight:600">${hqE(s.name)}</td>
+      <td>${hqE(devUName(s.assignee, s.assigneeName) || '-')}</td><td style="white-space:nowrap">${hqE(s.plan || '-')} ${s.plan && s.status !== '완료' ? `<span style="font-size:11px;color:${st === '지연' ? '#B91C1C' : '#64748B'}">${devDD(s.plan)}</span>` : ''}</td>
+      <td style="white-space:nowrap">${hqE(s.actual || '')}${s.actual && s.plan && s.actual > s.plan ? ` <span style="font-size:11px;color:#B91C1C">+${Math.round((new Date(s.actual) - new Date(s.plan)) / 864e5)}일</span>` : ''}</td>
+      <td>${devChip(st)}</td><td style="font-size:12.5px;white-space:pre-wrap;max-width:320px">${hqE(s.memo || '')}</td>
+      <td style="font-size:12px">${(s.files || []).map(f => `<div><a href="${hqE(f.url)}" target="_blank" rel="noopener">📎 ${hqE(f.name)}</a></div>`).join('')}</td>
+      <td style="font-size:11.5px;color:#94A3B8;white-space:nowrap">${s.updatedAt ? hqE(String(s.updatedAt).slice(0, 10)) + '<br>' + hqE(s.updatedBy || '') : ''}</td>
+      <td>${can ? `<button class="edit-btn" data-keep="1" title="진행 입력" onclick="devStageEdit('${hqE(s.id)}')">✏️</button>` : ''}</td></tr>`; }).join('');
+  const hist = (p.history || []).slice().reverse();
+  return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <div><button class="period-btn" onclick="DEV.open=null;renderHQ()">◀ 목록</button>
+        <div style="font-size:20px;font-weight:800;margin-top:6px">${hqE(p.name)} ${p.status && p.status !== '진행' ? devChip(p.status === '완료' ? '완료' : '보류', p.status) : ''}</div>
+        <div style="font-size:13px;color:#475569;margin-top:2px">고객 <b>${hqE(p.customer || '-')}</b> · 책임자 <b>${hqE(devUName(p.owner, p.ownerName) || '-')}</b> · 목표 양산 <b>${hqE(p.target || '-')}</b> ${p.target && p.status !== '완료' ? devDD(p.target) : ''} · ${g.done}/${g.n} 단계 완료 (${g.pct}%)</div>
+        ${p.memo ? `<div style="font-size:12.5px;color:#64748B;margin-top:4px;white-space:pre-wrap">${hqE(p.memo)}</div>` : ''}</div>
+      <div style="display:flex;gap:6px">${full ? `<button data-keep="1" onclick="devProjEdit('${hqE(p.id)}')" style="padding:7px 14px;border-radius:8px;border:1px solid #1D4ED8;background:#fff;color:#1D4ED8;font-weight:600;cursor:pointer">⚙️ 기본 정보·단계 구성</button>` : ''}</div></div>
+    <div style="height:10px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin-bottom:12px"><div style="height:100%;width:${g.pct}%;background:#16A34A"></div></div>
+    ${devTimeline(p)}
+    <div class="tw"><table><thead><tr><th>#</th><th>단계</th><th>담당자</th><th>계획일</th><th>실적일</th><th>상태</th><th>이슈·메모</th><th>첨부</th><th>수정</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="empty">단계가 없습니다.</td></tr>'}</tbody></table></div>
+    <div style="font-size:11.5px;color:#8A95A3;margin-top:6px">✏️는 그 단계 담당자·개발 건 책임자·개발 수정 권한자에게만 보입니다. 계획일이 지나고 완료되지 않으면 자동으로 '지연'으로 표시됩니다.</div>
+    <div style="margin-top:12px"><button class="period-btn" onclick="DEV.showHist=!DEV.showHist;renderHQ()">${DEV.showHist ? '▲' : '▼'} 변경 이력 (${hist.length})</button>
+      ${DEV.showHist ? `<div class="tw" style="margin-top:6px"><table><tbody>${hist.map(h => `<tr><td style="font-size:12px;white-space:nowrap;color:#64748B">${hqE(String(h.at || '').slice(0, 16).replace('T', ' '))}</td><td style="font-size:12px">${hqE(h.by || '')}</td><td style="font-size:12.5px">${hqE(h.what || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
+// ── 개발 건 등록·수정 (기본 정보 + 단계 구성)
+function devProjEdit(id){
+  const p = id ? DEV.list.find(x => x.id === id) : null;
+  DEV.ed = p ? JSON.parse(JSON.stringify(p)) : {id: 'D' + Date.now().toString(36), name: '', customer: '', owner: devMe(), target: '', status: '진행', memo: '',
+    stages: DEV_TPL.map((n, i) => ({id: 'S' + Date.now().toString(36) + i, name: n, plan: '', actual: '', assignee: '', status: '대기', memo: ''}))};
+  devProjModal(!p);
+}
+function devProjModal(isNew){
+  const r = DEV.ed;
+  const stRows = r.stages.map((s, i) => `<tr><td style="color:#94A3B8">${i + 1}</td>
+      <td><input value="${hqE(s.name)}" oninput="DEV.ed.stages[${i}].name=this.value" style="${HQ_IN}"></td>
+      <td><select onchange="DEV.ed.stages[${i}].assignee=this.value" style="${HQ_IN}">${devUserOpts(s.assignee, '— 미정 —')}</select></td>
+      <td><input type="date" value="${hqE(s.plan || '')}" onchange="DEV.ed.stages[${i}].plan=this.value" style="${HQ_IN}"></td>
+      <td style="white-space:nowrap"><button class="period-btn" ${i ? '' : 'disabled'} onclick="devStMove(${i},-1)">↑</button><button class="period-btn" ${i < r.stages.length - 1 ? '' : 'disabled'} onclick="devStMove(${i},1)">↓</button>
+        <button class="period-btn" title="단계 삭제" onclick="devStDel(${i})" style="color:#B91C1C">✕</button></td></tr>`).join('');
+  hqModal('dev-proj', `<h3 style="margin:0 0 10px;font-size:16px">${isNew ? '➕ 개발 건 등록' : '⚙️ ' + hqE(r.name)}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+      ${hqFld('제품명 *', '', `<input id="dvp-name" value="${hqE(r.name)}" placeholder="예: 200kW PCDU 인덕터" style="${HQ_IN}">`)}
+      ${hqFld('고객', '', `<input id="dvp-cust" value="${hqE(r.customer)}" style="${HQ_IN}">`)}
+      ${hqFld('책임자 (이메일 알림 받음)', '', `<select id="dvp-owner" style="${HQ_IN}">${devUserOpts(r.owner, '— 선택 —')}</select>`)}
+      ${hqFld('목표 양산일', '', `<input id="dvp-target" type="date" value="${hqE(r.target || '')}" style="${HQ_IN}">`)}
+      ${hqFld('상태', '', `<select id="dvp-status" style="${HQ_IN}">${['진행', '보류', '완료', '중단'].map(v => `<option ${r.status === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
+      ${hqFld('메모', '', `<textarea id="dvp-memo" rows="2" style="${HQ_IN}">${hqE(r.memo || '')}</textarea>`, true)}</div>
+    <div style="font-weight:700;margin:14px 0 6px">단계 구성 <span style="font-weight:400;font-size:12px;color:#64748B">— 기본 6단계(APQP). 이름 바꾸기·추가·삭제·순서 변경 가능. 실적·메모·첨부는 각 단계 ✏️에서 입력</span></div>
+    <div class="tw"><table><thead><tr><th>#</th><th>단계명</th><th>담당자</th><th>계획일</th><th></th></tr></thead><tbody id="dvp-st">${stRows}</tbody></table></div>
+    <button class="period-btn" onclick="devStAdd()" style="margin-top:6px">➕ 단계 추가</button>
+    <div id="dvp-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+    <div style="display:flex;justify-content:space-between;gap:6px;margin-top:12px"><div>${!isNew && (isMaster || hqCan('dev', 'D')) ? `<button onclick="devProjDel('${hqE(r.id)}')" style="padding:7px 12px;border-radius:8px;border:1px solid #B91C1C;background:#fff;color:#B91C1C;cursor:pointer">🗑 개발 건 삭제</button>` : ''}</div>
+      <div style="display:flex;gap:6px"><button onclick="hqClose('dev-proj')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기</button>
+      <button id="dvp-go" onclick="devProjSave(${isNew})" style="padding:7px 16px;border-radius:8px;border:none;background:#1D4ED8;color:#fff;font-weight:600;cursor:pointer">💾 ${isNew ? '등록' : '저장'}</button></div></div>`, 860);
+}
+function devKeepTop(){ const v = id => (document.getElementById(id) || {}).value; const r = DEV.ed;
+  if (document.getElementById('dvp-name')) { r.name = v('dvp-name'); r.customer = v('dvp-cust'); r.owner = v('dvp-owner'); r.target = v('dvp-target'); r.status = v('dvp-status'); r.memo = v('dvp-memo'); } }
+function devStMove(i, d){ devKeepTop(); const a = DEV.ed.stages, j = i + d; [a[i], a[j]] = [a[j], a[i]]; hqClose('dev-proj'); devProjModal(!DEV.list.some(x => x.id === DEV.ed.id)); }
+function devStDel(i){ const s = DEV.ed.stages[i]; if ((s.actual || (s.files || []).length || s.memo) && !confirm(`'${s.name}' 단계에 실적·메모·첨부가 있습니다. 삭제할까요? (저장해야 반영)`)) return;
+  devKeepTop(); DEV.ed.stages.splice(i, 1); hqClose('dev-proj'); devProjModal(!DEV.list.some(x => x.id === DEV.ed.id)); }
+function devStAdd(){ devKeepTop(); DEV.ed.stages.push({id: 'S' + Date.now().toString(36), name: '새 단계', plan: '', actual: '', assignee: '', status: '대기', memo: ''}); hqClose('dev-proj'); devProjModal(!DEV.list.some(x => x.id === DEV.ed.id)); }
+async function devProjSave(isNew){
+  devKeepTop(); const r = DEV.ed, err = document.getElementById('dvp-err'), btn = document.getElementById('dvp-go');
+  r.name = String(r.name || '').trim(); if (!r.name) { err.textContent = '제품명을 입력하세요.'; return; }
+  if (!r.owner) { err.textContent = '책임자를 고르세요 (이메일 알림을 받을 사람).'; return; }
+  r.stages = r.stages.filter(s => String(s.name || '').trim()); if (!r.stages.length) { err.textContent = '단계가 하나 이상 있어야 합니다.'; return; }
+  btn.disabled = true; btn.textContent = '저장 중…';
+  const res = await apiAuto('saveDevProj', {rec: r});
+  if (!res || !res.ok) { btn.disabled = false; btn.textContent = '💾 저장'; err.textContent = (res && res.error) || '저장 실패'; return; }
+  DEV.list = DEV.list.filter(x => x.id !== r.id).concat([res.rec]); hqClose('dev-proj'); DEV.open = r.id; renderHQ();
+}
+async function devProjDel(id){
+  const p = DEV.list.find(x => x.id === id); if (!p) return;
+  const t = prompt(`'${p.name}' 개발 건을 삭제합니다. 단계·이력이 모두 지워지고 되돌릴 수 없습니다 (Drive 첨부파일은 남습니다).\n삭제하려면 제품명을 그대로 입력하세요.`);
+  if (t === null) return; if (t.trim() !== p.name) { alert('제품명이 일치하지 않아 삭제하지 않았습니다.'); return; }
+  const r = await api('deleteDevProj', {id}); if (!r || !r.ok) { alert((r && r.error) || '삭제 실패'); return; }
+  DEV.list = DEV.list.filter(x => x.id !== id); DEV.open = null; hqClose('dev-proj'); renderHQ();
+}
+// ── 단계 진행 입력 (담당자)
+function devStageEdit(sid){
+  const p = DEV.list.find(x => x.id === DEV.open); if (!p) return; const s = (p.stages || []).find(x => x.id === sid); if (!s) return;
+  const full = devFull(p);
+  hqModal('dev-st', `<h3 style="margin:0 0 4px;font-size:16px">✏️ ${hqE(s.name)}</h3><div style="font-size:12.5px;color:#64748B;margin-bottom:10px">${hqE(p.name)} · 담당 ${hqE(devUName(s.assignee, s.assigneeName) || '미정')}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+      ${hqFld('상태', '', `<select id="dvs-status" style="${HQ_IN}">${['대기', '진행', '완료', '보류'].map(v => `<option ${(s.status || '대기') === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
+      ${hqFld('계획일', '', `<input id="dvs-plan" type="date" value="${hqE(s.plan || '')}" style="${HQ_IN}">`)}
+      ${hqFld('실적일 (완료일)', '', `<input id="dvs-actual" type="date" value="${hqE(s.actual || '')}" style="${HQ_IN}">`)}
+      ${full ? hqFld('담당자', '', `<select id="dvs-asg" style="${HQ_IN}">${devUserOpts(s.assignee, '— 미정 —')}</select>`) : ''}
+      ${hqFld('이슈·메모', '', `<textarea id="dvs-memo" rows="4" placeholder="진행 내용, 문제점, 고객 요청 사항 등" style="${HQ_IN}">${hqE(s.memo || '')}</textarea>`, true)}</div>
+    <div style="font-size:12px;color:#64748B;margin-top:4px">'완료'로 저장하면 실적일이 비어 있을 때 오늘 날짜가 들어가고, 책임자에게 완료 메일이 갑니다. 계획일을 바꾸면 일정 알림이 새 날짜 기준으로 다시 나갑니다.</div>
+    <div style="font-weight:700;margin:12px 0 4px">첨부 (Drive '개발자료/${hqE(p.name)}' 폴더)</div>
+    <div id="dvs-files">${devFileList(p, s)}</div>
+    <label style="display:inline-block;margin-top:6px;padding:6px 12px;border:1px dashed #94A3B8;border-radius:8px;cursor:pointer;font-size:13px">📎 파일 올리기 (20MB 이하)<input type="file" multiple style="display:none" onchange="devUpload('${hqE(s.id)}',this)"></label> <span id="dvs-up" style="font-size:12px;color:#64748B"></span>
+    <div id="dvs-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button onclick="hqClose('dev-st')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기</button>
+      <button id="dvs-go" onclick="devStageSave('${hqE(s.id)}')" style="padding:7px 16px;border-radius:8px;border:none;background:#1D4ED8;color:#fff;font-weight:600;cursor:pointer">💾 저장</button></div>`, 640);
+}
+function devFileList(p, s){ return (s.files || []).length ? (s.files || []).map(f => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0;border-bottom:1px solid #F1F5F9"><a href="${hqE(f.url)}" target="_blank" rel="noopener">📎 ${hqE(f.name)}</a>
+    <span style="color:#94A3B8;font-size:11.5px">${hqE(String(f.at || '').slice(0, 10))} ${hqE(f.by || '')} <button class="period-btn" style="color:#B91C1C" onclick="devFileDel('${hqE(s.id)}','${hqE(f.url)}')">✕</button></span></div>`).join('') : '<div style="font-size:12.5px;color:#94A3B8">첨부 없음</div>'; }
+async function devStageSave(sid){
+  const v = id => (document.getElementById(id) || {}).value, err = document.getElementById('dvs-err'), btn = document.getElementById('dvs-go');
+  const stage = {id: sid, status: v('dvs-status'), plan: v('dvs-plan') || '', actual: v('dvs-actual') || '', memo: v('dvs-memo') || ''};
+  if (document.getElementById('dvs-asg')) stage.assignee = v('dvs-asg');
+  if (stage.actual && stage.status !== '완료' && !confirm('실적일이 있는데 상태가 완료가 아닙니다. 그대로 저장할까요?')) return;
+  btn.disabled = true; btn.textContent = '저장 중…';
+  const r = await apiAuto('saveDevStage', {projId: DEV.open, stage});
+  if (!r || !r.ok) { btn.disabled = false; btn.textContent = '💾 저장'; err.textContent = (r && r.error) || '저장 실패'; return; }
+  DEV.list = DEV.list.map(x => x.id === r.rec.id ? r.rec : x); hqClose('dev-st'); renderHQ();
+  if (r.mailed) setTimeout(() => alert('단계 완료 — 책임자에게 알림 메일을 보냈습니다.'), 50);
+}
+async function devUpload(sid, inp){
+  const files = [...(inp.files || [])], msg = document.getElementById('dvs-up'); if (!files.length) return;
+  for (const f of files) {
+    if (f.size > 20 * 1024 * 1024) { alert(`${f.name}: 20MB를 넘어 올릴 수 없습니다. Drive에 직접 올리고 메모에 링크를 적어 주세요.`); continue; }
+    msg.textContent = `⏳ ${f.name} 올리는 중…`;
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
+    const r = await apiPost('saveDevFile', {projId: DEV.open, stageId: sid, base64: b64, mime: f.type || 'application/octet-stream', name: f.name});
+    if (!r || !r.ok) { msg.textContent = ''; alert(`${f.name}: ${(r && r.error) || '업로드 실패'}`); continue; }
+    DEV.list = DEV.list.map(x => x.id === r.rec.id ? r.rec : x);
+  }
+  msg.textContent = ''; inp.value = '';
+  const p = DEV.list.find(x => x.id === DEV.open), s = p && p.stages.find(x => x.id === sid), el = document.getElementById('dvs-files'); if (el && s) el.innerHTML = devFileList(p, s);
+}
+async function devFileDel(sid, url){
+  if (!confirm('이 첨부를 목록에서 뺄까요? (Drive 파일 자체는 남습니다)')) return;
+  const r = await api('saveDevFile', {projId: DEV.open, stageId: sid, removeUrl: url}); if (!r || !r.ok) { alert((r && r.error) || '실패'); return; }
+  DEV.list = DEV.list.map(x => x.id === r.rec.id ? r.rec : x);
+  const p = DEV.list.find(x => x.id === DEV.open), s = p && p.stages.find(x => x.id === sid), el = document.getElementById('dvs-files'); if (el && s) el.innerHTML = devFileList(p, s);
+}
 
 // ── ① 고객 PO ──────────────────────────────────────────────
 // 완제품 출고(otp, 불량 이동 제외)를 같은 품목의 확정 PO 라인에 접수일 순으로 채운다. 라인에 수동 출하 수량이 있으면 그 값을 쓴다.
