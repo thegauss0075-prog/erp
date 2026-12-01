@@ -13923,6 +13923,7 @@ function hqRoLock(sec){
   if (!sec || USER_ROLE !== 'hq') return;
   sec.querySelectorAll('button, a[onclick], span[onclick], td[onclick]').forEach(b => { if (b.dataset.hqro) return;
     const h = b.getAttribute('onclick') || '', t = (b.textContent || '').trim();
+    if (/^\s*(print|openWOTrace|openTrace|openLotTrace|lotReport|export|openNGHist)/.test(h)) { b.style.display = ''; b.dataset.hqro = 'ok'; return; }   // 보기·추적·인쇄는 그대로
     if (b.matches('.edit-btn,.del-btn,.ov-del-btn') || HQ_RO_BTN.test(h) || /^(➕|💾|✏️|🗑|✕)/.test(t) || /추가|등록|저장|삭제|수정|확정|승인|업로드/.test(t)) { b.style.display = 'none'; b.dataset.hqro = '1'; } });
   sec.querySelectorAll('input, select, textarea').forEach(i => { if (i.dataset.hqro) return;
     const h = (i.getAttribute('onchange') || '') + (i.getAttribute('oninput') || '') + (i.getAttribute('onblur') || '') + (i.getAttribute('onkeydown') || '');
