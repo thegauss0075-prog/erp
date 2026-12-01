@@ -14045,6 +14045,7 @@ function bkpView(){
 //    GitHub 커밋(화면 프로그램 변경)을 불러와 아직 등록 안 된 변경을 보여 주고, 변경마다 사유·영향 평가·검증·승인·배포를 기록한다.
 //    서버(Code.gs) 변경은 Apps Script '배포 관리'의 버전 번호를 함께 적는다.
 const SC = {list: null, commits: null, err: '', cErr: '', q: ''};
+const SC_SINCE = '2026-12-01';   // 변경관리 절차서(TGVN-QP-QA-261201-2) 제정일
 const SC_SYS = ['ERP 화면', 'ERP 서버 (Code.gs)', 'MES 화면', 'MES 데이터베이스', '백업·연동 스크립트'];
 async function scLoad(){
   const [a] = await Promise.all([api('getHQStore', {store: 'syschg'}), scCommits()]);
@@ -14061,7 +14062,8 @@ function scView(){
   if (SC.list === null) { scLoad(); return '<div class="empty">⏳ 불러오는 중…</div>'; }
   const fmt = t => { const d = new Date(t); return isNaN(d) ? String(t || '') : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
   const reg = new Set(); SC.list.forEach(x => String(x.commits || '').split(/[\s,]+/).filter(Boolean).forEach(s => reg.add(s.slice(0, 7))));
-  const todo = (SC.commits || []).filter(c => !reg.has(c.sha.slice(0, 7)) && !/^Merge /.test(c.msg));
+  // 변경관리 절차 제정일(2026-12-01) 이전 변경은 GitHub 이력으로 갈음 — 목록에서 뺀다
+  const todo = (SC.commits || []).filter(c => !reg.has(c.sha.slice(0, 7)) && !/^Merge /.test(c.msg) && new Date(new Date(c.at).getTime() + 7 * 3600e3).toISOString().slice(0, 10) >= SC_SINCE);
   const rows = SC.list.slice().sort((a, b) => String(b.no).localeCompare(String(a.no)));
   const st = x => x.result === '부적합' ? ['부적합', '#B91C1C'] : x.deployedAt ? ['배포 완료', '#15803D'] : x.result ? ['검증 완료', '#1D4ED8'] : x.approvedBy ? ['승인', '#7C3AED'] : ['요청', '#B45309'];
   return `<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:10px">
@@ -14069,7 +14071,7 @@ function scView(){
       <button onclick="scEdit(null)" style="padding:8px 16px;border-radius:8px;border:none;background:#334155;color:#fff;font-weight:700;cursor:pointer">➕ 변경 등록</button></div>
     ${SC.err ? `<div style="color:#b91c1c;margin-bottom:8px">${hqE(SC.err)}${/bad store|unknown/i.test(SC.err) ? ' — 서버(Code.gs)를 새 버전으로 배포해야 합니다.' : ''}</div>` : ''}
     <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 14px;margin-bottom:12px">
-      <b>📥 대장에 아직 없는 프로그램 변경 (GitHub)</b> <span style="font-size:12px;color:#92400E">${todo.length}건 — 관련된 것끼리 골라 한 건으로 등록하세요</span>${SC.cErr ? ` <span style="color:#b91c1c;font-size:12px">(${hqE(SC.cErr)})</span>` : ''}
+      <b>📥 대장에 아직 없는 프로그램 변경 (GitHub)</b> <span style="font-size:12px;color:#92400E">${todo.length}건 — 관련된 것끼리 골라 한 건으로 등록하세요 (절차 제정일 ${SC_SINCE} 이후 변경만 표시)</span>${SC.cErr ? ` <span style="color:#b91c1c;font-size:12px">(${hqE(SC.cErr)})</span>` : ''}
       <div style="max-height:200px;overflow:auto;margin-top:6px;font-size:12.5px">${todo.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #FEF3C7"><input type="checkbox" class="sc-ck" value="${c.sha.slice(0, 7)}" data-msg="${hqE(c.msg)}" data-at="${hqE(c.at)}" style="width:auto;margin:0"><span style="font-family:monospace;color:#64748B">${c.sha.slice(0, 7)}</span><span style="color:#64748B;white-space:nowrap">${hqE(fmt(c.at))}</span><a href="${hqE(c.url)}" target="_blank" rel="noopener">${hqE(c.msg)}</a></label>`).join('') || '<span style="color:#15803D">모두 등록됨</span>'}</div>
       ${todo.length ? '<button class="period-btn" style="margin-top:6px" onclick="scFromCommits()">☑ 고른 변경으로 등록</button>' : ''}</div>
     ${rows.length ? `<div class="tw"><table><thead><tr><th>변경번호</th><th>일자</th><th>시스템</th><th>변경 내용</th><th>품질 기록 영향</th><th>검증</th><th>승인</th><th>배포</th><th>상태</th><th></th></tr></thead><tbody>${rows.map(x => { const s = st(x);
