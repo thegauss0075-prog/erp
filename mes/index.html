@@ -1490,7 +1490,7 @@ async function rtDel(i){
 }
 // ── 💾 [2026-12-01] SW·펌웨어·검사 프로그램 버전 대장 (SQ: 소프트웨어 변경 이력) — 설비·검사장비별 현재 버전과 변경 이력, 변경 후 검증, 4M 연결
 const SWV = {rows: null, q: ''};
-const SW_TYPES = ['설비', '계측기·검사장비', '검사 프로그램', '정보시스템'];
+const SW_TYPES = ['설비', '계측기·검사장비', '검사 프로그램'];   // ERP·MES 자체 변경은 ERP 🛠 시스템 변경 대장에서 관리
 async function swLoad(){ const r = await sb.from('sw_versions').select('*').order('change_date', {ascending: false}).order('id', {ascending: false}).limit(2000); SWV.rows = r.error ? [] : (r.data || []); SWV.err = r.error ? r.error.message : ''; if (AD.t === 'sw' && S.view === 'admin') render(); }
 function swAdmin(){
   if (SWV.rows === null) return adminTabs() + '<div class="card"><p class="muted">불러오는 중…</p></div>';
@@ -1498,7 +1498,7 @@ function swAdmin(){
   const q = SWV.q.toLowerCase(), hit = x => !q || [x.target_name, x.target_code, x.sw_name, x.version, x.reason].join(' ').toLowerCase().includes(q);
   const res = v => `<b style="color:${v === '부적합' ? 'var(--bad)' : v === '검증 중' ? '#b45309' : 'var(--ok)'}">${E(v)}</b>`;
   return adminTabs() + `<div class="card"><h2>💾 SW·펌웨어·검사 프로그램 버전 <span class="muted">현재 ${Object.keys(cur).length}건 · 변경 이력 ${SWV.rows.length}건</span></h2>
-    <p class="muted" style="margin:0 0 8px">설비·검사장비의 펌웨어, 특성검사기·LCR 미터의 검사 프로그램(레시피), ERP·MES 같은 시스템의 버전을 관리합니다. 버전을 바꾸면 이전 버전·변경 사유·변경 후 검증 결과를 함께 등록하세요. 제품 품질에 영향이 있으면 4M 변경으로도 등록합니다.</p>
+    <p class="muted" style="margin:0 0 8px">설비·검사장비의 펌웨어와 특성검사기·LCR 미터의 검사 프로그램(레시피) 버전을 관리합니다. ERP·MES 프로그램 변경은 ERP 🛠 시스템 변경 대장에 기록합니다. 버전을 바꾸면 이전 버전·변경 사유·변경 후 검증 결과를 함께 등록하세요. 제품 품질에 영향이 있으면 4M 변경으로도 등록합니다.</p>
     ${SWV.err ? `<p style="color:var(--bad)">${E(SWV.err)}</p>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">${ME.role === 'admin' ? '<button class="btn pri" onclick="swEdit()">➕ 버전 등록·변경</button>' : ''}<input placeholder="검색" value="${E(SWV.q)}" oninput="SWV.q=this.value;clearTimeout(SWV._t);SWV._t=setTimeout(()=>{render();const i=document.querySelector('#sw-q');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)" id="sw-q" class="btn" style="padding:8px;min-width:200px"></div>
     <h3 style="font-size:14px">현재 버전</h3><div style="overflow:auto"><table><thead><tr><th>구분</th><th>대상</th><th>SW·프로그램</th><th>현재 버전</th><th>적용일</th><th>검증</th><th></th></tr></thead><tbody>${Object.values(cur).filter(hit).map(x => `<tr><td>${E(x.target_type)}</td><td><b>${E(x.target_name)}</b> <span class="muted">${E(x.target_code || '')}</span></td><td>${E(x.sw_name)}</td><td style="font-family:monospace;font-weight:700">${E(x.version)}</td><td>${E(x.change_date)}</td><td>${res(x.result)}</td>
@@ -1513,7 +1513,7 @@ function swEdit(id, change){
     ov.innerHTML = `<div class="box" style="max-width:620px"><h2>${change ? '🔁 버전 변경 — ' + E(base.target_name) + ' · ' + E(base.sw_name) : '➕ SW·펌웨어 버전 등록'}</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <label class="field"><span>구분</span><select id="sw-t" ${change ? 'disabled' : ''}>${SW_TYPES.map(t => `<option ${r.target_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-        <label class="field"><span>대상</span>${opts.length ? `<select id="sw-c" ${change ? 'disabled' : ''}><option value="">— 선택 —</option>${opts.map(([c, nm]) => `<option value="${E(c)}" ${r.target_code === c ? 'selected' : ''}>${E(nm)} (${E(c)})</option>`).join('')}</select>` : `<input id="sw-n" value="${E(r.target_name || '')}" ${change ? 'disabled' : ''} placeholder="예: ERP, MES, 특성검사기">`}</label>
+        <label class="field"><span>대상</span>${opts.length ? `<select id="sw-c" ${change ? 'disabled' : ''}><option value="">— 선택 —</option>${opts.map(([c, nm]) => `<option value="${E(c)}" ${r.target_code === c ? 'selected' : ''}>${E(nm)} (${E(c)})</option>`).join('')}</select>` : `<input id="sw-n" value="${E(r.target_name || '')}" ${change ? 'disabled' : ''} placeholder="예: 특성검사기 (PCDU)">`}</label>
         <label class="field"><span>SW·프로그램 이름</span><input id="sw-s" value="${E(r.sw_name || '')}" ${change ? 'disabled' : ''} placeholder="예: 펌웨어, PCDU 검사 레시피"></label>
         <label class="field"><span>${change ? '새 버전' : '버전'}</span><input id="sw-v" value="${change ? '' : E(r.version || '')}" placeholder="예: V2.1.0"></label>
         <label class="field"><span>${change ? '변경일' : '적용일'}</span><input id="sw-d" type="date" value="${E(change ? ymd(new Date()) : r.change_date)}"></label>
