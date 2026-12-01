@@ -19714,7 +19714,9 @@ async function qmSave(approve){
   document.querySelectorAll('#qm-form [data-k]').forEach(el => { const k = el.dataset.k, f = d.fields.find(x => x[0] === k); rec[k] = f && f[2] === 'num' ? (el.value === '' ? '' : +el.value) : el.value.trim(); });
   const need = {qaudit: ['area','auditor'], qkpi: ['target'], qmr: ['decisions'], qecn: ['code','title'], qcrit: ['customer','item'], qfai: ['name'], qclaim: ['customer','defect'], qtool: ['name'], qedu: ['course'], qdoc: ['title']}[e.store] || [];
   const miss = need.filter(k => !String(rec[k] ?? '').trim()); if (miss.length) { alert(miss.map(QM_LBL).join(', ') + '을(를) 입력해 주세요.'); return; }
-  if ((HQS[e.store] || []).some(x => String(x.id) === String(rec.id))) { const why = askEditReason(QM_DEF[e.store].title + ' 기록 수정', 'Sửa hồ sơ'); if (why === null) return; rec.editReason = why; } else delete rec.editReason;
+  // 아직 한 번도 승인되지 않은 문서(작성 중 초안)는 사유 없이 고칠 수 있다 — 승인 이후 수정부터 사유를 남긴다
+  const _draftDoc = e.store === 'qdoc' && !((HQS.qdoc || []).find(x => String(x.id) === String(rec.id)) || {}).approvedAt;
+  if (!_draftDoc && (HQS[e.store] || []).some(x => String(x.id) === String(rec.id))) { const why = askEditReason(QM_DEF[e.store].title + ' 기록 수정', 'Sửa hồ sơ'); if (why === null) return; rec.editReason = why; } else delete rec.editReason;
   if (e.store === 'qtool') rec.nextCal = (+rec.calCycle && rec.lastCal) ? qmAddMonths(rec.lastCal, rec.calCycle) : '';
   if (e.store === 'qclaim' && rec.status === '완료' && !rec.closeDate) rec.closeDate = qmToday();
   if (e.store === 'qaudit') { let o = {}; try { o = JSON.parse(rec.checks || '{}') || {}; } catch (x) {} const nc = AUD_CHK.filter(c => (o[c[0]] || {}).r === '부적합').length, un = AUD_CHK.filter(c => !(o[c[0]] || {}).r).length;
