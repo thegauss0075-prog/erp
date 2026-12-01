@@ -663,8 +663,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <button class="io-tab"        id="iot-omt" onclick="setIOTab('omt')">📤 자재 출고 / Xuất NVL</button>
     <button class="io-tab"        id="iot-tp-in" onclick="setIOTab('tp-in')">📦 완제품 입고 / Nhập TP</button>
     <button class="io-tab"        id="iot-otp" onclick="setIOTab('otp')">🚚 완제품 출고 / Xuất TP</button>
-    <button class="io-tab"        id="iot-ng-in"  onclick="setIOTab('ng-in')">⚠️ 불량 입고 / Nhập NG</button>
-    <button class="io-tab"        id="iot-ng-out" onclick="setIOTab('ng-out')">🗑️ 불량 출고 / Xuất NG</button>
+    <button class="io-tab"        id="iot-ng-in"  onclick="setIOTab('ng-in')">⚠️ 불량 등록 / Ghi nhận NG</button>
+    <button class="io-tab"        id="iot-ng-out" onclick="setIOTab('ng-out')">🗑️ 불량 처리 / Xử lý NG</button>
     <button class="io-tab"        id="iot-lbl" onclick="setIOTab('lbl')">🔖 라벨 인쇄 / In nhãn</button>
   </div>
 
@@ -857,10 +857,10 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     </div>
   </div>
 
-  <!-- 불량 입고 -->
+  <!-- 불량 등록 -->
   <div id="wrap-ng-in" style="display:none">
     <div class="io-form type-ng-in">
-      <div class="fh ng-in">⚠️ 불량 입고 등록 / Nhập hàng NG</div>
+      <div class="fh ng-in">⚠️ 불량 등록 / Ghi nhận hàng NG</div>
 
       <!-- 카테고리 필터 -->
       <div class="fr" style="margin-bottom:10px">
@@ -900,7 +900,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="form-actions"><button class="btn-confirm-ng-in" onclick="showCPng('ngi')">✅ 등록 확인 / Xác nhận</button></div>
     </div>
     <div class="cp cp-ng-in" id="cp-ngi">
-      <div class="cp-head">✅ 아래 내용으로 불량 입고 등록하시겠습니까? / Xác nhận nhập NG?</div>
+      <div class="cp-head">✅ 아래 내용으로 불량 등록하시겠습니까? / Xác nhận ghi nhận NG?</div>
       <table class="cp-table" id="cp-ngi-tbl"></table>
       <div class="cp-actions">
         <button class="cp-back" onclick="hideCPng('ngi')">◀ 수정하기 / Sửa lại</button>
@@ -909,10 +909,10 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     </div>
   </div>
 
-  <!-- 불량 출고 -->
+  <!-- 불량 처리 -->
   <div id="wrap-ng-out" style="display:none">
     <div class="io-form type-ng-out">
-      <div class="fh ng-out">🗑️ 불량 출고 등록 / Xuất hàng NG</div>
+      <div class="fh ng-out">🗑️ 불량 처리 등록 / Xử lý hàng NG</div>
 
       <!-- 카테고리 필터 -->
       <div class="fr" style="margin-bottom:10px">
@@ -952,13 +952,13 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
             <option value="기타 / Khác">기타 / Khác</option>
           </select>
         </div>
-        <div class="fr"><label>불량 출고 수량 * / Số lượng *</label><input id="ngo-qty" type="number" min="0.01" step="0.01" placeholder="0"></div>
+        <div class="fr"><label>불량 처리 수량 * / Số lượng *</label><input id="ngo-qty" type="number" min="0.01" step="0.01" placeholder="0"></div>
         <div class="fr"><label>비고 / Ghi chú</label><input id="ngo-note" placeholder="(선택사항)"></div>
       </div>
       <div class="form-actions"><button class="btn-confirm-ng-out" onclick="showCPng('ngo')">✅ 등록 확인 / Xác nhận</button></div>
     </div>
     <div class="cp cp-ng-out" id="cp-ngo">
-      <div class="cp-head">✅ 아래 내용으로 불량 출고 등록하시겠습니까? / Xác nhận xuất NG?</div>
+      <div class="cp-head">✅ 아래 내용으로 불량 처리 등록하시겠습니까? / Xác nhận xử lý NG?</div>
       <table class="cp-table" id="cp-ngo-tbl"></table>
       <div class="cp-actions">
         <button class="cp-back" onclick="hideCPng('ngo')">◀ 수정하기 / Sửa lại</button>
@@ -980,8 +980,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
         <option value="btp-in">반제품 입고 / Nhập BTP</option>
         <option value="btp-out">반제품 출고 / Xuất BTP</option>
         <option value="sample">🧪 샘플 출고 / Xuất mẫu</option>
-        <option value="ng-in">불량 입고 / Nhập NG</option>
-        <option value="ng-out">불량 출고 / Xuất NG</option>
+        <option value="ng-in">불량 등록 / Ghi nhận NG</option>
+        <option value="ng-out">불량 처리 / Xử lý NG</option>
       </select>
     </div>
     <div class="toolbar" style="margin-bottom:8px">
@@ -1462,8 +1462,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <option value="omt">자재 출고 / Xuất NVL</option>
       <option value="tp-in">완제품 입고 / Nhập TP</option>
       <option value="otp">완제품 출고 / Xuất TP</option>
-      <option value="ng-in">불량 입고 / Nhập NG</option>
-      <option value="ng-out">불량 출고 / Xuất NG</option>
+      <option value="ng-in">불량 등록 / Ghi nhận NG</option>
+      <option value="ng-out">불량 처리 / Xử lý NG</option>
       <option value="adjust">🔧 재고 조정</option>
       <option value="deactivate">🔴 품목 비활성화</option>
     </select>
@@ -1643,7 +1643,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
   <div class="toolbar">
     <button onclick="window.print()" style="padding:7px 16px;border-radius:7px;border:1px solid #991b1b;background:#991b1b;color:#fff;font-size:13px;cursor:pointer;font-weight:600;white-space:nowrap">🖨️ 인쇄 / In</button>
     <button onclick="exportNGExcel()" style="padding:7px 16px;border-radius:7px;border:1px solid #166534;background:#fff;color:#166534;font-size:13px;cursor:pointer;font-weight:600;white-space:nowrap">📊 엑셀 다운로드</button>
-    <button onclick="openNGMonth('in')" style="padding:7px 16px;border-radius:7px;border:1px solid #991b1b;background:#fff;color:#991b1b;font-size:13px;cursor:pointer;font-weight:600;white-space:nowrap">📅 월별 불량 입고내역</button>
+    <button onclick="openNGMonth('in')" style="padding:7px 16px;border-radius:7px;border:1px solid #991b1b;background:#fff;color:#991b1b;font-size:13px;cursor:pointer;font-weight:600;white-space:nowrap">📅 월별 불량 등록내역</button>
     <button onclick="openNGMonth('out')" style="padding:7px 16px;border-radius:7px;border:1px solid #92400e;background:#fff;color:#92400e;font-size:13px;cursor:pointer;font-weight:600;white-space:nowrap">🗑️ 월별 폐기관리 대장</button>
     <div class="sw"><span class="si">🔍</span><input id="ng-q" placeholder="코드·품명 검색 / Tìm kiếm..." oninput="renderNG()"></div>
     <select id="ng-tp" onchange="renderNG()">
@@ -1653,8 +1653,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <option value="mat">원자재 NG / Nguyên vật liệu NG</option>
     </select>
     <select id="ng-model" onchange="renderNG()"><option value="">전체 모델 / Tất cả Model</option></select>
-    <button style="padding:8px 16px;background:#991b1b;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600" onclick="go('io');setIOTab('ng-in')">📥 불량 입고 등록</button>
-    <button style="padding:8px 16px;background:#92400e;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600" onclick="go('io');setIOTab('ng-out')">📤 불량 출고 등록</button>
+    <button style="padding:8px 16px;background:#991b1b;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600" onclick="go('io');setIOTab('ng-in')">📥 불량 등록</button>
+    <button style="padding:8px 16px;background:#92400e;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600" onclick="go('io');setIOTab('ng-out')">📤 불량 처리 등록</button>
     <button id="ng-cleanup-btn" onclick="openNGCleanup()" style="display:none;padding:8px 16px;background:#fff;color:#dc2626;border:2px solid #dc2626;border-radius:8px;font-size:13px;cursor:pointer;font-weight:700">🧹 레거시 코드 정리</button>
   </div>
 
@@ -1685,8 +1685,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
         <div class="sw" style="min-width:180px"><span class="si">🔍</span><input id="ng-log-q" placeholder="코드·품명 검색..." oninput="renderNGLog()"></div>
         <select id="ng-log-io" onchange="renderNGLog()" style="min-width:130px">
           <option value="">입고+출고 전체</option>
-          <option value="ng-in">불량 입고만</option>
-          <option value="ng-out">불량 출고만</option>
+          <option value="ng-in">불량 등록만</option>
+          <option value="ng-out">불량 처리만</option>
         </select>
         <select id="ng-log-mat" onchange="renderNGLog()" style="min-width:160px">
           <option value="">전체 자재 유형</option>
@@ -3635,8 +3635,8 @@ function exportNGExcel(){
     '품명': r.name,
     '단위': r.unit,
     '월초 재고': ngCalc(r).open,
-    '이번달 불량입고': ngCalc(r).inM,
-    '이번달 불량출고': ngCalc(r).outM,
+    '이번달 불량등록': ngCalc(r).inM,
+    '이번달 불량처리': ngCalc(r).outM,
     '현재고': +r.cur || 0,
     '이력과 차이': ngCalc(r).diff || ''
   }));
@@ -4857,7 +4857,7 @@ async function submitWOProd() {
         const ng = {id: Date.now(), type: 'ng-in', code: w.code, name: w.name, cat, unit: w.unit, qty: ngQ,
           note: `[실적 ${w.orderNo}] LOT ${w.lot || '-'}`, reason: ngReason, dt: vnDt(), user: CURRENT_USER || '', model: getModel(w.code, w.name)};
         const r = await retrySafe(() => api('addNG', {...ng, token: ADMIN_TOKEN}));
-        if (!r || !r.ok) { errEl.textContent = (delta !== 0 ? '⚠️ 양품 실적은 반영되었지만 ' : '') + '불량 입고 실패: ' + (r && r.error || '서버 응답 없음') + ' — 불량(NG) 탭에서 직접 입고해주세요.'; errEl.style.display='block'; document.getElementById('wo-prod-qty').value = newTotal; woProdTarget.producedQty = newTotal; return; }
+        if (!r || !r.ok) { errEl.textContent = (delta !== 0 ? '⚠️ 양품 실적은 반영되었지만 ' : '') + '불량 등록 실패: ' + (r && r.error || '서버 응답 없음') + ' — 불량(NG) 탭에서 직접 입고해주세요.'; errEl.style.display='block'; document.getElementById('wo-prod-qty').value = newTotal; woProdTarget.producedQty = newTotal; return; }
         try { await syncNow(); } catch (e) {}
       }
     } finally {
@@ -5909,7 +5909,7 @@ async function openWOTrace(id) {
   }
 }
 
-// ✅ "🔴 불량으로 인한 추가 출고" 체크박스를 켜면, 최근 등록된 불량 입고(NG-in) 건
+// ✅ "🔴 불량으로 인한 추가 출고" 체크박스를 켜면, 최근 등록된 불량 등록(NG-in) 건
 //    목록을 보여줘서 "이번 추가 출고가 어느 불량 때문인지" 하나 골라 참조로 남길 수
 //    있게 한다. 특정 자재/모델로 좁히지 않고 최근 순으로 전부 보여준다 — 불량난
 //    자재와 실제로 대체 출고하는 자재가 코드까지 똑같으리라는 보장이 없기 때문
@@ -5922,7 +5922,7 @@ function renderWOTraceNgRefSelect() {
 
   const recent = [...ngLog].filter(l => l.type === 'ng-in').sort((a, b) => new Date(b.dt) - new Date(a.dt)).slice(0, 100);
   if (!recent.length) {
-    sel.innerHTML = `<option value="">최근 등록된 불량 입고 건이 없습니다</option>`;
+    sel.innerHTML = `<option value="">최근 등록된 불량 등록 건이 없습니다</option>`;
     return;
   }
   sel.innerHTML = `<option value="">-- 관련 불량 건 선택 --</option>` + recent.map(l => {
@@ -7708,7 +7708,7 @@ document.addEventListener('click',e=>{
 
 /* ── 등록 확인 패널 ── */
 const TYPE_COLOR={in:'#166534',omt:'#78350f','tp-in':'#3730a3',otp:'#1e3a8a','ng-in':'#991b1b','ng-out':'#92400e'};
-const TYPE_LABEL={in:'자재 입고',omt:'자재 출고','tp-in':'완제품 입고',otp:'완제품 출고','ng-in':'불량 입고','ng-out':'불량 출고'};
+const TYPE_LABEL={in:'자재 입고',omt:'자재 출고','tp-in':'완제품 입고',otp:'완제품 출고','ng-in':'불량 등록','ng-out':'불량 처리'};
 // ✅ [2026-10-23] 반제품(BTP)은 같은 otp/tp-in 타입을 쓰지만 "완제품"으로 표시되던 문제 → 카테고리 보고 반제품으로 표시
 function txTypeLabel(t, base) {
   const isBTP = String(t && t.cat || '').toUpperCase() === 'BTP';
@@ -7893,7 +7893,7 @@ async function doSubmit(dir){
   const lotParts = (multiAlloc && multiAlloc.length>1) ? multiAlloc : [{lot, qty}];
   const txEntries = lotParts.map((p,i) => ({id:Date.now()+i, type:dir, code, name, cat, unit, qty:p.qty, note, lot:p.lot, dt, dest}));
 
-  // NG 이동 시 동시에 생성할 불량입고 이력 (총 수량 기준, 1건)
+  // NG 이동 시 동시에 생성할 불량등록 이력 (총 수량 기준, 1건)
   let ngLogEntry = null;
   if(isNGMove){
     ngLogEntry = {
@@ -8312,7 +8312,7 @@ function renderHist(){
   if(!logs.length){el.innerHTML=`<div class="empty">해당 기간에 이력이 없습니다</div>`;return;}
   const iC={in:'h-in',otp:'h-out-tp',omt:'h-out-mat','tp-in':'h-in','ng-in':'h-out-mat','ng-out':'h-out-tp',adjust:'h-in',deactivate:'h-out-tp',delete:'h-out-tp'};
   const iI={in:'📥',otp:'🚚',omt:'📤','tp-in':'📦','ng-in':'⚠️','ng-out':'🗑️',adjust:'🔧',deactivate:'🔴',delete:'❌'};
-  const tL={in:'자재 입고',otp:'완제품 출고',omt:'자재 출고','tp-in':'완제품 입고','ng-in':'불량 입고','ng-out':'불량 출고',adjust:'재고 조정',deactivate:'품목 비활성화',delete:'품목 완전삭제'};
+  const tL={in:'자재 입고',otp:'완제품 출고',omt:'자재 출고','tp-in':'완제품 입고','ng-in':'불량 등록','ng-out':'불량 처리',adjust:'재고 조정',deactivate:'품목 비활성화',delete:'품목 완전삭제'};
   const isInType={in:true,'tp-in':true,'ng-in':true};
   el.innerHTML=logs.map(t=>{
     const typeName=txTypeLabel(t,tL);
@@ -8345,13 +8345,13 @@ function initNGModel(){
 //  - 월초 재고 = 현재고 − 이번달 입고 + 이번달 출고 − 이번달 불량재고조정
 //  - 이력과 차이 = 현재고 − (최초 등록 재고 + 전체 입고 − 전체 출고 + 전체 조정)
 function ngF(v){ v=Math.round((+v||0)*100)/100; return v ? (v%1 ? v.toFixed(2) : v.toLocaleString()) : '<span class="dim">—</span>'; }
-// 📅 월별 불량 입고내역 (2026-11-04) — 한 달 동안 불량(NG) 창고로 들어온 기록만 모아 인쇄·엑셀
-let NGM = {m: null, tp: '', kind: 'in', rs: '폐기', disp: true};   // kind: in=불량 입고내역, out=폐기관리 대장(불량 출고)
+// 📅 월별 불량 등록내역 (2026-11-04) — 한 달 동안 불량(NG) 창고로 들어온 기록만 모아 인쇄·엑셀
+let NGM = {m: null, tp: '', kind: 'in', rs: '폐기', disp: true};   // kind: in=불량 등록내역, out=폐기관리 대장(불량 처리)
 function ngmUnitSum(rows){ const u = {}; rows.forEach(r => { u[r.unit || ''] = (u[r.unit || ''] || 0) + r.qty; }); return Object.entries(u).map(([k,v]) => `${(Math.round(v*1000)/1000).toLocaleString()} ${k}`).join(' / '); }
-function ngmDisp(){ return NGM.kind === 'in' && NGM.disp; }   // 불량 입고내역에 손으로 적는 폐기란(폐기 수량·폐기일·확인) 붙이기
+function ngmDisp(){ return NGM.kind === 'in' && NGM.disp; }   // 불량 등록내역에 손으로 적는 폐기란(폐기 수량·폐기일·확인) 붙이기
 function ngmCurNG(code){ const it = (DB.ng||[]).find(r => r.code === code); return it ? +it.cur || 0 : 0; }
-function ngmTitle(){ return NGM.kind === 'out' ? (NGM.rs === '폐기' ? '폐기관리 대장' : '불량 출고 대장') : '불량 입고내역'; }
-function ngmTitleVi(){ return NGM.kind === 'out' ? (NGM.rs === '폐기' ? 'Sổ quản lý tiêu hủy' : 'Sổ xuất NG') : 'Nhập NG theo tháng'; }
+function ngmTitle(){ return NGM.kind === 'out' ? (NGM.rs === '폐기' ? '폐기관리 대장' : '불량 처리 대장') : '불량 등록내역'; }
+function ngmTitleVi(){ return NGM.kind === 'out' ? (NGM.rs === '폐기' ? 'Sổ quản lý tiêu hủy' : 'Sổ xuất NG') : 'Ghi nhận NG theo tháng'; }
 function ngmYM(dt){
   const s = String(dt || ''), m = s.match(/^(\d{2})\/(\d{2})(?!\/)/);
   if (m) { const y = new Date().getFullYear(), now = new Date(Date.now() + 7*3600e3).toISOString().slice(0,7); const v = `${y}-${m[1]}`; return v > now ? `${y-1}-${m[1]}` : v; }
@@ -8396,7 +8396,7 @@ function renderNGMonth(){
     <div class="tw"><table><thead><tr><th>일시<span class="vi">Ngày</span></th><th>구분<span class="vi">Loại</span></th><th>모델</th><th>코드</th><th>품명<span class="vi">Tên</span></th><th style="text-align:right">수량<span class="vi">SL</span></th><th>단위</th><th>${NGM.kind === 'out' ? '출고 사유' : '사유'}<span class="vi">Lý do</span></th><th>비고</th><th>등록자</th>${ngmDisp() ? '<th style="background:#FEF3C7">폐기 수량</th><th style="background:#FEF3C7">폐기일</th><th style="background:#FEF3C7">확인</th>' : ''}</tr></thead><tbody>${
       rows.map(r => `<tr><td style="white-space:nowrap">${esc(r.dt)}</td><td style="white-space:nowrap">${esc(r.typeL)}</td><td>${esc(r.model)}</td><td style="font-family:monospace;font-size:12px">${esc(r.code)}</td><td>${esc(r.name)}</td><td style="text-align:right;font-weight:700">${n(r.qty)}</td><td>${esc(r.unit)}</td><td style="white-space:normal">${esc(r.reason)}</td><td style="white-space:normal;color:#5D6977">${esc(r.note)}</td><td>${esc(r.user)}</td>${ngmDisp() ? '<td style="background:#FFFBEB"></td><td style="background:#FFFBEB"></td><td style="background:#FFFBEB"></td>' : ''}</tr>`).join('')}</tbody></table></div>
 `
-    : `<div class="empty">${NGM.m} ${NGM.kind === 'out' ? (NGM.rs === '폐기' ? '폐기' : '불량 출고') : '불량 입고'} 기록이 없습니다.<br>Không có dữ liệu tháng này.</div>`}
+    : `<div class="empty">${NGM.m} ${NGM.kind === 'out' ? (NGM.rs === '폐기' ? '폐기' : '불량 처리') : '불량 등록'} 기록이 없습니다.<br>Không có dữ liệu tháng này.</div>`}
   </div>`;
 }
 function ngmExcel(){
@@ -8475,7 +8475,7 @@ function renderNG(){
   let html='';
   Object.entries(grp).sort(([a],[b])=>a.localeCompare(b)).forEach(([m,items])=>{
     const totalNG=items.reduce((s,r)=>s+ngCalc(r).inM,0);
-    html+=`<tr style="background:#fff8f8"><td colspan="10" style="padding:8px 12px;font-weight:700;font-size:13px;color:#991b1b;border-top:2px solid #fca5a5">⚙️ ${m} <span style="font-size:11px;font-weight:400;color:#aaa;margin-left:6px">${items.length}개 품목${totalNG>0?' · 이번달 불량 입고: '+totalNG.toFixed(2).replace(/\.00$/,''):''}</span></td></tr>`;
+    html+=`<tr style="background:#fff8f8"><td colspan="10" style="padding:8px 12px;font-weight:700;font-size:13px;color:#991b1b;border-top:2px solid #fca5a5">⚙️ ${m} <span style="font-size:11px;font-weight:400;color:#aaa;margin-left:6px">${items.length}개 품목${totalNG>0?' · 이번달 불량 등록: '+totalNG.toFixed(2).replace(/\.00$/,''):''}</span></td></tr>`;
     items.forEach(r=>{
       const c=ngCalc(r);
       // 관리자 버튼
@@ -8694,16 +8694,16 @@ function showCPng(dir){
   if(!code){alert('② 품목을 먼저 검색·선택하세요.');return;}
   if(!qty||qty<=0){alert('불량 수량을 올바르게 입력하세요.');return;}
 
-  // ✅ 불량 출고 시 현재 NG 재고 초과 차단 (DB.ng에서 직접 조회)
+  // ✅ 불량 처리 시 현재 NG 재고 초과 차단 (DB.ng에서 직접 조회)
   if(dir==='ngo'){
     const ngItem = DB.ng.find(r=>r.code===code);
     const curNGStock = ngItem ? (+ngItem.cur||0) : 0;
     if(curNGStock<=0){
-      alert(`⛔ 불량 출고 불가 / Không thể xuất NG\n\n현재 불량 재고: 0 ${unit}\n불량 재고가 없습니다.`);
+      alert(`⛔ 불량 처리 불가 / Không thể xuất NG\n\n현재 불량 재고: 0 ${unit}\n불량 재고가 없습니다.`);
       return;
     }
     if(qty > curNGStock){
-      alert(`⛔ 불량 출고 불가 / Không thể xuất NG\n\n현재 불량 재고: ${curNGStock.toLocaleString()} ${unit}\n요청 수량: ${qty.toLocaleString()} ${unit}\n부족: ${(qty-curNGStock).toLocaleString()} ${unit}\n\n불량 재고를 초과할 수 없습니다.`);
+      alert(`⛔ 불량 처리 불가 / Không thể xuất NG\n\n현재 불량 재고: ${curNGStock.toLocaleString()} ${unit}\n요청 수량: ${qty.toLocaleString()} ${unit}\n부족: ${(qty-curNGStock).toLocaleString()} ${unit}\n\n불량 재고를 초과할 수 없습니다.`);
       return;
     }
   }
@@ -8713,7 +8713,7 @@ function showCPng(dir){
   const codeEl2=document.getElementById(dir+'-code');
   const showModel=codeEl2?codeEl2.dataset.model||'':'';
   const rows=[
-    ['구분', `<strong style="color:${isIn?'#991b1b':'#92400e'}">${isIn?'불량 입고 / Nhập NG':'불량 출고 / Xuất NG'}</strong>`],
+    ['구분', `<strong style="color:${isIn?'#991b1b':'#92400e'}">${isIn?'불량 등록 / Ghi nhận NG':'불량 처리 / Xử lý NG'}</strong>`],
     ['품목코드', `<code style="background:#f0f4ff;padding:2px 6px;border-radius:4px;font-size:13px">${code}</code>`],
     ['품명', `<strong>${name}</strong>`],
     ['카테고리', `<span class="badge b-kr">${catTxt}</span>`],
@@ -8757,7 +8757,7 @@ async function doSubmitNG(dir){
   if(!isIn){
     const curStock = existing ? (+existing.cur||0) : 0;
     if(curStock<=0 || qty>curStock){
-      alert(`⛔ 불량 출고 불가\n현재 불량재고: ${curStock.toLocaleString()} ${unit}\n요청: ${qty.toLocaleString()} ${unit}`);
+      alert(`⛔ 불량 처리 불가\n현재 불량재고: ${curStock.toLocaleString()} ${unit}\n요청: ${qty.toLocaleString()} ${unit}`);
       return;
     }
   }
@@ -8848,7 +8848,7 @@ function openNGHist(code){
   const logs = ngLog.filter(l => l.code === code).slice().sort((a,b) => String(a.dt).localeCompare(String(b.dt)));
   let bal = 0;
   const rows = logs.map(l => { const inn = l.type === 'ng-in'; bal += inn ? (+l.qty||0) : -(+l.qty||0);
-    return `<tr><td style="white-space:nowrap;color:#5D6977">${fmtDt(l.dt)}</td><td><span class="badge ${inn?'b-ng':'b-kr'}">${inn?'불량 입고 / Nhập NG':'불량 출고 / Xuất NG'}</span></td>
+    return `<tr><td style="white-space:nowrap;color:#5D6977">${fmtDt(l.dt)}</td><td><span class="badge ${inn?'b-ng':'b-kr'}">${inn?'불량 등록 / Ghi nhận NG':'불량 처리 / Xử lý NG'}</span></td>
       <td style="text-align:right;font-weight:700;${inn?'color:#b91c1c':''}">${inn?'+':'−'}${f(l.qty)}</td><td style="text-align:right;color:#5D6977">${f(bal)}</td>
       <td style="white-space:normal">${l.reason||''}${l.note?`<div style="color:#8A95A3;font-size:11.5px">${l.note}</div>`:''}</td><td style="color:#8A95A3">${l.user||''}</td></tr>`; }).reverse().join('');
   const tin = logs.filter(l => l.type==='ng-in').reduce((s,l)=>s+(+l.qty||0),0), tout = logs.filter(l => l.type!=='ng-in').reduce((s,l)=>s+(+l.qty||0),0);
@@ -8863,7 +8863,7 @@ function openNGHist(code){
       <button onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="border:none;background:#F1F5F9;border-radius:8px;padding:6px 12px;cursor:pointer">닫기 / Đóng</button></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:6px 0 14px;color:#5D6977">
       <span>현재 불량 재고 / Tồn NG: <b style="color:#b91c1c;font-size:15px">${f(it.cur)} ${it.unit||''}</b></span>
-      <span>불량 입고 합계 / Tổng nhập: <b>${f(tin)}</b></span><span>불량 출고 합계 / Tổng xuất: <b>${f(tout)}</b></span></div>
+      <span>불량 등록 합계 / Tổng nhập: <b>${f(tin)}</b></span><span>불량 처리 합계 / Tổng xuất: <b>${f(tout)}</b></span></div>
     <h4 style="font-size:13.5px;margin:0 0 6px">불량 입출고 내역 / Lịch sử nhập xuất NG <span style="font-weight:400;color:#8A95A3">(${logs.length}건, 최신순)</span></h4>
     <div class="tw"><table><thead><tr><th>일시 / Ngày</th><th>구분 / Loại</th><th style="text-align:right">수량 / SL</th><th style="text-align:right">누계 / Lũy kế</th><th>사유·비고 / Lý do</th><th>등록 / Người</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6" class="empty">불량 입출고 내역이 없습니다 / Không có dữ liệu</td></tr>'}</tbody></table></div>
@@ -8912,7 +8912,7 @@ function renderNGLog(){
       : '';
     return`<tr>
       <td style="font-size:12px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td>
-      <td><span class="badge ${t.type==='ng-in'?'b-ng':'b-kr'}">${t.type==='ng-in'?'불량 입고':'불량 출고'}</span></td>
+      <td><span class="badge ${t.type==='ng-in'?'b-ng':'b-kr'}">${t.type==='ng-in'?'불량 등록':'불량 처리'}</span></td>
       <td><span class="badge ${matBadge[mtype]||'b-ng'}" style="font-size:11px">${matLabel[mtype]||mtype}</span></td>
       <td style="font-size:12px;color:#666">${mmodel}</td>
       <td style="font-family:monospace;font-size:12px">${t.code}</td>
@@ -8946,7 +8946,7 @@ function openNGEdit(id){
 function openNGDel(id){
   const t=ngLog.find(x=>x.id===id);if(!t)return;
   delTargetId='ng-'+id;
-  document.getElementById('del-info').innerHTML=`<strong>${t.type==='ng-in'?'불량 입고':'불량 출고'}</strong> · ${t.code}<br>${t.name} · <strong>${t.type==='ng-in'?'+':'−'}${t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString()} ${t.unit}</strong><br><small>${fmtDt(t.dt)}</small>`;
+  document.getElementById('del-info').innerHTML=`<strong>${t.type==='ng-in'?'불량 등록':'불량 처리'}</strong> · ${t.code}<br>${t.name} · <strong>${t.type==='ng-in'?'+':'−'}${t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString()} ${t.unit}</strong><br><small>${fmtDt(t.dt)}</small>`;
   document.getElementById('del-ov').classList.add('show');
 }
 
@@ -11884,7 +11884,7 @@ function openTrace(code, catHint) {
     </div>
     <div style="background:#fdf4ff;border-radius:8px;padding:10px;text-align:center">
       <div style="font-size:22px;font-weight:800;color:#7c3aed">${n(ngQty)}</div>
-      <div style="font-size:11px;color:#555">불량 입고</div>
+      <div style="font-size:11px;color:#555">불량 등록</div>
     </div>`;
 
   // ── LOT별 입고 집계
@@ -11995,7 +11995,7 @@ function openTrace(code, catHint) {
   // ── 전체 이력 타임라인
   const typeLabel = {
     in:'📥 자재 입고', omt:'📤 자재 출고', 'tp-in':'📦 완제품 입고',
-    otp:'🚚 완제품 출고', 'ng-in':'⚠️ 불량 입고', 'ng-out':'🗑️ 불량 출고',
+    otp:'🚚 완제품 출고', 'ng-in':'⚠️ 불량 등록', 'ng-out':'🗑️ 불량 처리',
     adjust:'🔧 재고 조정', 'sync-fix':'🩺 재고 진단 복구', deactivate:'🔴 비활성화', delete:'❌ 품목 완전삭제'
   };
   const typeColor = {
@@ -13067,7 +13067,7 @@ async function submitNGItem() {
 
   closeOv('ng-item-ov');
 
-  // ✅ 불량 입고 폼에 자동 입력
+  // ✅ 불량 등록 폼에 자동 입력
   document.getElementById('ngi-q').value = code + ' — ' + name;
   document.getElementById('ngi-code').value = code;
   document.getElementById('ngi-name').value = name;
@@ -13701,7 +13701,7 @@ else location.reload();
 //  - 기간: 시작일~종료일(베트남 날짜). 재고는 "현재고 − 이후 이력"으로 역산한다.
 //  - 원자재: 기초 + 수입(입고) − 생산투입(자재출고) + 조정 = 기말
 //    · BOM 환산: 생산분 = 완제품 생산입고 × BOM + 반제품 재고 증감 × 반제품 BOM
-//                수출분 = 완제품 출고(불량 출고 제외) × BOM
+//                수출분 = 완제품 출고(불량 처리 제외) × BOM
 //    · 재고 제품 속 원자재 = 기말 완제품·반제품 재고 × BOM (세관이 원자재와 함께 대사하는 값)
 //  - 완제품·반제품: 기초 + 생산입고 − 출고 + 조정 = 기말
 // ════════════════════════════════════════════════════════════
@@ -13829,13 +13829,13 @@ function renderBonded(){
       <colgroup><col style="width:52px"><col style="width:96px"><col style="width:190px"><col style="width:48px">${'<col style="width:86px">'.repeat(6)}<col style="width:62px">${'<col style="width:90px">'.repeat(3)}</colgroup>
       <thead><tr>${th('구분','Loại',2)}${th('자재코드','Mã NVL')}${th('품명','Tên NVL')}${th('단위','ĐVT',2)}
         ${th('기초재고','Tồn đầu kỳ',1)}${th('수입(입고)','Nhập trong kỳ',1)}${th('생산 투입','Xuất sản xuất',1)}${th('조정','Điều chỉnh',1)}${th('기말재고','Tồn cuối kỳ',1)}
-        ${th('BOM 소요(생산분)','Định mức × SL sản xuất',1)}${th('차이(손실)','Chênh lệch / hao hụt',1)}${th('손실률','Tỷ lệ',1)}${th('BOM 소요(수출분)','NVL trong SP đã xuất',1)}${th('재고 제품 속 원자재','NVL trong SP tồn kho',1)}${th('불량 입고(참고)','NG',1)}</tr></thead>
+        ${th('BOM 소요(생산분)','Định mức × SL sản xuất',1)}${th('차이(손실)','Chênh lệch / hao hụt',1)}${th('손실률','Tỷ lệ',1)}${th('BOM 소요(수출분)','NVL trong SP đã xuất',1)}${th('재고 제품 속 원자재','NVL trong SP tồn kho',1)}${th('불량 등록(참고)','NG',1)}</tr></thead>
       <tbody>${matRows || '<tr><td colspan="15" class="empty">해당 기간 원자재 이력이 없습니다.</td></tr>'}</tbody></table></div>
     <h4 style="font-size:14px;margin:4px 0 8px">완제품·반제품 수불 <span style="font-weight:400;color:#5D6977">/ Thành phẩm, bán thành phẩm</span></h4>
     <div class="tw"><table class="bd-t sp">
       <colgroup><col style="width:70px"><col style="width:120px"><col style="width:200px"><col style="width:48px">${'<col style="width:90px">'.repeat(6)}</colgroup>
       <thead><tr>${th('구분','Loại',2)}${th('품목코드','Mã SP')}${th('품명','Tên SP')}${th('단위','ĐVT',2)}
-        ${th('기초재고','Tồn đầu kỳ',1)}${th('생산 입고','Nhập kho sản xuất',1)}${th('출고','Xuất kho (TP: xuất khẩu)',1)}${th('불량 출고','Xuất NG',1)}${th('조정','Điều chỉnh',1)}${th('기말재고','Tồn cuối kỳ',1)}</tr></thead>
+        ${th('기초재고','Tồn đầu kỳ',1)}${th('생산 입고','Nhập kho sản xuất',1)}${th('출고','Xuất kho (TP: xuất khẩu)',1)}${th('불량 처리','Xử lý NG',1)}${th('조정','Điều chỉnh',1)}${th('기말재고','Tồn cuối kỳ',1)}</tr></thead>
       <tbody>${spRows(c.tp,'<span class="badge b-tp">완제품</span>') + spRows(c.btp,'<span class="badge b-btp">반제품</span>') || '<tr><td colspan="10" class="empty">해당 기간 제품 이력이 없습니다.</td></tr>'}</tbody></table></div>`;
 }
 function exportBondedExcel(){
@@ -13844,9 +13844,9 @@ function exportBondedExcel(){
   const s1 = c.mats.map((r,i) => ({'STT':i+1,'구분':r.src,'자재코드 / Mã NVL':r.code,'품명 / Tên NVL':r.name,'단위 / ĐVT':r.unit,
     '기초재고 / Tồn đầu kỳ':r3(r.begin),'수입 / Nhập trong kỳ':r3(r.inQ),'생산투입 / Xuất sản xuất':r3(r.outQ),'조정 / Điều chỉnh':r3(r.adj),'기말재고 / Tồn cuối kỳ':r3(r.end),
     'BOM 소요(생산분) / Định mức × SL SX':r3(r.prodNorm),'차이(손실) / Hao hụt':r3(r.loss),'손실률 / Tỷ lệ hao hụt':r.lossRate==null?'':Math.round(r.lossRate*10000)/100+'%',
-    'BOM 소요(수출분) / NVL trong SP đã xuất':r3(r.expNorm),'재고 제품 속 원자재 / NVL trong SP tồn':r3(r.inSP),'불량 입고(참고) / NG':r3(r.ng)}));
+    'BOM 소요(수출분) / NVL trong SP đã xuất':r3(r.expNorm),'재고 제품 속 원자재 / NVL trong SP tồn':r3(r.inSP),'불량 등록(참고) / NG':r3(r.ng)}));
   const sp = (rows, lbl) => rows.map(r => ({'구분':lbl,'품목코드 / Mã SP':r.code,'품명 / Tên SP':r.name,'단위 / ĐVT':r.unit,
-    '기초재고 / Tồn đầu kỳ':r3(r.begin),'생산입고 / Nhập kho SX':r3(r.inQ),'출고 / Xuất kho':r3(r.outQ),'불량출고 / Xuất NG':r3(r.outNG),'조정 / Điều chỉnh':r3(r.adj),'기말재고 / Tồn cuối kỳ':r3(r.end)}));
+    '기초재고 / Tồn đầu kỳ':r3(r.begin),'생산입고 / Nhập kho SX':r3(r.inQ),'출고 / Xuất kho':r3(r.outQ),'불량처리 / Xử lý NG':r3(r.outNG),'조정 / Điều chỉnh':r3(r.adj),'기말재고 / Tồn cuối kỳ':r3(r.end)}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s1.length?s1:[{'STT':'(이력 없음)'}]), '원자재_NVL');
   const s2 = sp(c.tp,'완제품 TP').concat(sp(c.btp,'반제품 BTP'));
@@ -13856,7 +13856,7 @@ function exportBondedExcel(){
     {'항목':'대상','내용':c.withVN?'원자재 KR + VN':'원자재 KR(본사 수입)'},
     {'항목':'계산 방법','내용':'기말 = 현재고 − 종료일 이후 이력, 기초 = 기말 − 기간 중 입고 + 출고 − 조정'},
     {'항목':'BOM 소요(생산분)','내용':'완제품 생산입고 × BOM(반제품 펼침) + 반제품 재고 증감 × 반제품 BOM'},
-    {'항목':'BOM 소요(수출분)','내용':'완제품 출고(불량 출고 제외) × BOM'},
+    {'항목':'BOM 소요(수출분)','내용':'완제품 출고(불량 처리 제외) × BOM'},
     {'항목':'주의','내용':'세관 제출 양식(Thông tư 121/2025/TT-BTC)으로 옮기기 전 내부 대사용 자료입니다. 재공품은 포함되지 않습니다.'},
     {'항목':'작성','내용':(CURRENT_USER||'')+' · '+bdToday()}]), '설명');
   XLSX.writeFile(wb, `보세정산_${c.from}_${c.to}.xlsx`);
@@ -15898,7 +15898,7 @@ function hqRepData(id){
     const s = bdVNStart(F), lbl = {'in':'자재 입고','omt':'자재 출고','tp-in':'완제품·반제품 입고','otp':'완제품·반제품 출고','adjust':'재고조정','sync-fix':'동기화 보정'};
     const rows = tx.filter(t => { const m = bdTime(t); return m >= s && m < s + 864e5; }).sort((a,b) => bdTime(a) - bdTime(b))
       .map(t => [new Date(bdTime(t) + 7*3600e3).toISOString().slice(11,16), lbl[t.type] || t.type, t.code, t.name || '', N(t.qty), t.unit||'', t.lot||'', t.dest||'', noteView(t.note), t.user||'']);
-    const ng = (ngLog||[]).filter(l => hqYM(l.dt) && ncrYMDsafe(l.dt) === F).map(l => ['', l.type === 'ng-in' ? '불량 입고' : '불량 출고', l.code, l.name||'', N(l.qty), l.unit||'', '', '', [l.reason, l.note].filter(Boolean).join(' · '), l.user||'']);
+    const ng = (ngLog||[]).filter(l => hqYM(l.dt) && ncrYMDsafe(l.dt) === F).map(l => ['', l.type === 'ng-in' ? '불량 등록' : '불량 처리', l.code, l.name||'', N(l.qty), l.unit||'', '', '', [l.reason, l.note].filter(Boolean).join(' · '), l.user||'']);
     return {cols:['시각','구분','코드','품명','수량','단위','LOT','출고처','비고','등록자'], rows: rows.concat(ng), num:[4]};
   }
   if (id === 'adjust') { const s = bdVNStart(F), e = bdVNStart(T) + 864e5;

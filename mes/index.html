@@ -1859,7 +1859,7 @@ function ncrBody(){
     if (x.status === 'open' && ME.role !== 'viewer') b.push(`<button class="btn pri" style="padding:6px 10px" onclick="ncrDecide(${x.id})">처리 결정</button>`);
     if (x.status === 'decided') { if (ME.role === 'admin') b.push(`<button class="btn ok" style="padding:6px 10px" onclick="ncrApprove(${x.id})">승인</button> <button class="btn" style="padding:6px 10px" onclick="ncrReject(${x.id})">반려</button>`); if (ME.role !== 'viewer') b.push(`<button class="btn" style="padding:6px 10px" onclick="ncrDecide(${x.id})">수정</button>`); }
     if (x.status === 'approved' && x.disp === 'rework' && x.rework_ok == null && ME.role !== 'viewer') b.push(`<button class="btn pri" style="padding:6px 10px" onclick="ncrRework(${x.id})">재작업 결과</button>`);
-    if (x.status === 'approved' && +x.scrap_qty > 0 && !x.erp_sent_at && ME.role === 'admin') b.push(`<button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="ncrScrap(${x.id})">ERP 불량 입고</button>`);
+    if (x.status === 'approved' && +x.scrap_qty > 0 && !x.erp_sent_at && ME.role === 'admin') b.push(`<button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="ncrScrap(${x.id})">ERP 불량 등록</button>`);
     return b.join(' ');
   };
   const dispTxt = x => !x.disp ? '-' : `<b>${E(NCD[x.disp])}</b>${x.disp === 'accept' && x.accept_ref ? '<div class="muted">고객 승인 ' + E(x.accept_ref) + '</div>' : ''}${x.rework_ok != null ? `<div class="muted">양품 ${N(x.rework_ok)} · 불량 ${N(x.rework_ng)}</div>` : ''}${+x.scrap_qty > 0 ? `<div class="muted">폐기 ${N(x.scrap_qty)}${x.erp_sent_at ? ' · ERP 입고 ' + E(ymd(x.erp_sent_at)) : ' · ERP 미입고'}</div>` : ''}`;
@@ -1871,7 +1871,7 @@ function ncrBody(){
       <td style="white-space:nowrap">${x.decided_by ? E(x.decided_by) + '<div class="muted">' + E(ymd(x.decided_at)) + '</div>' : ''}${x.approved_by ? '<b>✔ ' + E(x.approved_by) + '</b><div class="muted">' + E(ymd(x.approved_at)) + '</div>' : ''}</td>
       <td><span class="tag ${(NCS[x.status] || [])[1] || 'm-idle'}" style="white-space:nowrap">${E((NCS[x.status] || [x.status])[0])}</span>${x.note ? '<div class="muted">' + E(x.note) + '</div>' : ''}</td><td style="white-space:nowrap">${btn(x)}</td></tr>`).join('') || '<tr><td colspan="12" class="muted">해당하는 부적합이 없습니다.</td></tr>'}</tbody></table></div>
     <h2 style="margin-top:18px">📊 불량 사유 파레토 <span class="muted">${E(NC.from)} ~ ${E(NC.to)} · 취소 건 제외</span></h2>${ncrPareto(live)}
-    <p class="muted" style="margin-top:10px">흐름: 처리 대기 → <b>처리 결정</b>(재작업·폐기·특채, 원인·대책) → <b>관리자 승인</b> → 재작업은 결과 입력(양품은 실적으로 다시 잡혀 ERP로 넘어감, 남은 불량은 폐기), 폐기는 <b>ERP 불량 입고</b> 후 완료, 특채는 승인 즉시 완료. ERP 불량 재고의 폐기 처리는 ERP 불량(NG) 탭의 폐기관리 대장에서 합니다.</p>`;
+    <p class="muted" style="margin-top:10px">흐름: 처리 대기 → <b>처리 결정</b>(재작업·폐기·특채, 원인·대책) → <b>관리자 승인</b> → 재작업은 결과 입력(양품은 실적으로 다시 잡혀 ERP로 넘어감, 남은 불량은 폐기), 폐기는 <b>ERP 불량 등록</b> 후 완료, 특채는 승인 즉시 완료. ERP 불량 재고의 폐기 처리는 ERP 불량(NG) 탭의 폐기관리 대장에서 합니다.</p>`;
 }
 function ncrPareto(rows){
   const g = {}; rows.forEach(x => { const k = x.reason || '(사유 없음)'; g[k] = (g[k] || 0) + (+x.qty || 0); });
@@ -1919,7 +1919,7 @@ async function ncrApprove(id){
   if (x.disp === 'scrap') row.scrap_qty = x.qty;
   const r = await sb.from('ncr').update(row).match({id, status: 'decided'}).select();
   if (r.error) { alert('승인 실패: ' + r.error.message); return; }
-  await ncrLoad(); toast(x.disp === 'accept' ? '✔ 특채 승인 — 완료 처리했습니다' : x.disp === 'scrap' ? '✔ 승인 — ERP 불량 입고를 눌러 마무리하세요' : '✔ 승인 — 재작업 후 결과를 입력하세요');
+  await ncrLoad(); toast(x.disp === 'accept' ? '✔ 특채 승인 — 완료 처리했습니다' : x.disp === 'scrap' ? '✔ 승인 — ERP 불량 등록를 눌러 마무리하세요' : '✔ 승인 — 재작업 후 결과를 입력하세요');
 }
 async function ncrReject(id){
   const why = prompt('반려 사유'); if (!why) return;
@@ -1955,7 +1955,7 @@ function ncrRework(id){
     }
     const fin = {rework_rec_id: recId}; if (!ng) { fin.status = 'closed'; fin.closed_at = new Date().toISOString(); }
     await sb.from('ncr').update(fin).match({id});
-    ov.remove(); await loadLive(); await ncrLoad(); toast(ng ? `재작업 양품 ${N(ok)} 저장 — 남은 ${N(ng)}개는 ERP 불량 입고로 마무리하세요` : '재작업 완료 — 양품 실적으로 잡았습니다');
+    ov.remove(); await loadLive(); await ncrLoad(); toast(ng ? `재작업 양품 ${N(ok)} 저장 — 남은 ${N(ng)}개는 ERP 불량 등록로 마무리하세요` : '재작업 완료 — 양품 실적으로 잡았습니다');
   };
 }
 async function ncrScrap(id){
