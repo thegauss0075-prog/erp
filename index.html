@@ -10624,6 +10624,9 @@ function applyRoleUI() {
       //    본사 품질 권한 → 베트남 품질검사(읽기). 대시보드·입출고·작업지시·이력·불량은 보이지 않는다.
       const allow = new Set();
       if (hqCan('vn', 'R')) ['dashboard', 'inv', 'po', 'ship', 'shipstat'].forEach(x => allow.add(x));
+      // ✅ [2026-12-01] 법인장이 사람마다 고른 추가 화면 (작업지시·생산계획·이력·불량) — 읽기 전용
+      if (hqCan('vn', 'R')) hqVnTabs().forEach(x => allow.add(x));
+      hqRoWatch();
       if (hqCan('qa', 'R')) allow.add('qc');
       document.querySelectorAll('.tb').forEach(b => {
         if (b.classList.contains('tb-hq') || b.id === 'tb-cost') return;
@@ -13911,6 +13914,27 @@ function hqApplyRO(root){
     if (b.dataset.keep) return;   // 승인·반려 버튼은 '구매 승인' 권한으로 따로 정한다
     if (/^(➕|💾|📝 선택한|🚢 공급사 발주|📋 발주에서|📦 출고에서|발주 등록|선택한 )/.test(t) || /요청 올리기|저장/.test(t)) b.style.display = 'none'; });
 }
+// 🏭 [2026-12-01] 본사 계정에 추가로 열 수 있는 법인 화면 (읽기 전용). 법인 현황 '읽기'가 있어야 열린다
+const HQ_VN_EXTRA = [['wo', '📋 작업지시'], ['plan', '📅 생산계획'], ['hist', '📋 이력 (입출고)'], ['ng', '⚠️ 불량(NG)']];
+function hqVnTabs(){ const t = ((HQ_ME && HQ_ME.perms) || {}).vnTabs; return Array.isArray(t) ? t.filter(k => HQ_VN_EXTRA.some(x => x[0] === k)) : []; }
+// 본사 계정으로 연 법인 화면에서는 입력·수정·삭제 버튼을 숨기고 입력 칸을 잠근다 (서버도 본사 토큰의 법인 저장을 거부)
+const HQ_RO_BTN = /(open(Add|Edit|NGCleanup)|(^|[^A-Za-z])(add|save|edit|del|confirm|complete|cancel|approve|upload|import|submit|reopen|split|merge|assign)|Add[A-Z(]|Save|Edit|Del[A-Z(e]|Confirm|Complete|Cancel|Approve|Upload|Import|Submit|plSet|plWO|woFromCPO|cycleWOStatus|openWOProd|openWOProcess|regenerate|woStart|addLocation|toggleLocation|go\('io'\))/;
+function hqRoLock(sec){
+  if (!sec || USER_ROLE !== 'hq') return;
+  sec.querySelectorAll('button, a[onclick], span[onclick], td[onclick]').forEach(b => { if (b.dataset.hqro) return;
+    const h = b.getAttribute('onclick') || '', t = (b.textContent || '').trim();
+    if (b.matches('.edit-btn,.del-btn,.ov-del-btn') || HQ_RO_BTN.test(h) || /^(➕|💾|✏️|🗑|✕)/.test(t) || /추가|등록|저장|삭제|수정|확정|승인|업로드/.test(t)) { b.style.display = 'none'; b.dataset.hqro = '1'; } });
+  sec.querySelectorAll('input, select, textarea').forEach(i => { if (i.dataset.hqro) return;
+    const h = (i.getAttribute('onchange') || '') + (i.getAttribute('oninput') || '') + (i.getAttribute('onblur') || '') + (i.getAttribute('onkeydown') || '');
+    if (i.type === 'file' || /plSet/.test(h) || HQ_RO_BTN.test(h)) { i.disabled = true; i.dataset.hqro = '1'; i.title = '본사 계정은 읽기 전용입니다'; } });
+}
+let _hqRoObs = null;
+function hqRoWatch(){
+  if (_hqRoObs || USER_ROLE !== 'hq' || typeof MutationObserver === 'undefined') return;
+  const secs = HQ_VN_EXTRA.map(x => document.getElementById('tab-' + x[0])).filter(Boolean);
+  let t = null; _hqRoObs = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { if (USER_ROLE === 'hq') secs.forEach(hqRoLock); }, 30); });
+  secs.forEach(sec => { _hqRoObs.observe(sec, {childList: true, subtree: true}); hqRoLock(sec); });
+}
 const HQ_PERM_AREAS = [['sales','💼 영업'],['buy','🛒 구매'],['qa','🔬 품질'],['cost','💰 원가'],['vn','🏭 법인 현황']];
 const HQ_PERM_OPTS = [['','없음'],['R','읽기'],['RW','읽기+수정'],['RWD','+삭제']];
 // 조직도 기준 권한 묶음 (계정 만들 때 고르면 칸이 채워진다)
@@ -13934,13 +13958,14 @@ function hqUsersView(){
   const rows = HQU.list.slice().sort((a,b) => (b.active - a.active) || String(a.name).localeCompare(String(b.name)));
   return `<div class="toolbar" style="gap:6px"><button onclick="hqUserEdit(null)" style="padding:7px 14px;border-radius:8px;border:1px solid #334155;background:#334155;color:#fff;font-weight:600;cursor:pointer">➕ 계정 만들기</button>
       <div style="font-size:12px;color:#5D6977">본사 직원 개인 계정과 메뉴별 권한. 바꾼 권한은 그 사람의 다음 저장·삭제부터 바로 적용됩니다.</div></div>
-    ${rows.length ? `<div class="tw"><table><thead><tr><th>이름</th><th>이메일</th><th>직책·부서</th>${HQ_PERM_AREAS.map(a => `<th>${a[1]}</th>`).join('')}<th>구매 승인</th><th>경영 요약</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>${
+    ${rows.length ? `<div class="tw"><table><thead><tr><th>이름</th><th>이메일</th><th>직책·부서</th>${HQ_PERM_AREAS.map(a => `<th>${a[1]}</th>`).join('')}<th>구매 승인</th><th>경영 요약</th><th>법인 추가 화면</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>${
       rows.map(u => `<tr style="${u.active ? '' : 'color:#94a3b8'}"><td style="font-weight:600">${hqE(u.name)}</td><td style="font-size:12px">${hqE(u.email)}</td><td>${hqE(u.title)}</td>
         ${HQ_PERM_AREAS.map(a => `<td>${hqPermTxt((u.perms||{})[a[0]])}</td>`).join('')}<td>${(u.perms||{}).approve ? '✔' : ''}</td><td>${(u.perms||{}).exec ? '✔' : ''}</td>
+        <td style="font-size:12px">${(u.perms||{}).vn ? HQ_VN_EXTRA.filter(x => ((u.perms||{}).vnTabs || []).includes(x[0])).map(x => x[1].replace(/^\S+ /, '')).join(', ') : ''}</td>
         <td>${!u.active ? '정지' : u.mustChange ? '<span style="color:#b45309">첫 로그인 전</span>' : '사용 중'}</td><td style="font-size:12px">${hqE(String(u.lastLogin||'').slice(0,10))}</td>
         <td style="white-space:nowrap"><button class="edit-btn" title="수정" onclick="hqUserEdit('${hqE(u.email)}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">아직 계정이 없습니다. ➕ 계정 만들기로 시작하세요.</div>'}
-    <div style="font-size:11.5px;color:#8A95A3;margin-top:6px">읽기 = 화면 조회 · 수정 = 입력·수정 · 삭제까지 = 삭제도 가능 · 구매 승인 = 구매요청 승인·반려. 원가(제조원가)는 대표이사·부사장만 읽기로 둡니다. 법인 현황 "읽기"면 베트남 대시보드·재고 현황·발주관리·출고·출고 실적만 보이고, 본사 품질 권한이 있으면 베트남 품질검사도 읽기로 보입니다.</div>`;
+    <div style="font-size:11.5px;color:#8A95A3;margin-top:6px">읽기 = 화면 조회 · 수정 = 입력·수정 · 삭제까지 = 삭제도 가능 · 구매 승인 = 구매요청 승인·반려. 원가(제조원가)는 대표이사·부사장만 읽기로 둡니다. 법인 현황 "읽기"면 베트남 대시보드·재고 현황·발주관리·출고·출고 실적이 보이고, 본사 품질 권한이 있으면 베트남 품질관리도 읽기로 보입니다. 작업지시·생산계획·이력·불량은 사람마다 ✏️에서 골라 읽기 전용으로 엽니다 (본사 계정은 법인 기록을 저장할 수 없음).</div>`;
 }
 // ═══ 👤 [2026-12-01] 베트남 직원 개인 계정 관리 (마스터 전용) — SQ: 공용 계정 대신 사람별 계정·권한
 const VNU = {list: null, err: '', sharedOff: false, log: null, showLog: false};
@@ -14136,6 +14161,9 @@ function hqUserEdit(email){
       HQ_PERM_AREAS.map(([k]) => `<td><select id="hqu-p-${k}" style="${HQ_IN}">${(k === 'vn' || k === 'cost' ? HQ_PERM_OPTS.slice(0, k === 'vn' ? 2 : 3) : HQ_PERM_OPTS).map(([v, l]) => `<option value="${v}" ${(r.perms||{})[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>`).join('')}
       <td style="text-align:center"><input id="hqu-ap" type="checkbox" ${(r.perms||{}).approve ? 'checked' : ''} style="width:auto"></td>
       <td style="text-align:center"><input id="hqu-ex" type="checkbox" ${(r.perms||{}).exec ? 'checked' : ''} style="width:auto" title="매출·구매·채권·채무 요약 (대표이사·부사장)"></td></tr></tbody></table></div>
+    <div style="margin-top:10px;padding:10px 12px;border:1px solid #DCE1E7;border-radius:8px;background:#F8FAFC">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">🏭 법인 화면 추가 열람 <span style="font-weight:400;color:#5D6977;font-size:12px">— 읽기 전용. 법인 현황이 '읽기'일 때만 열립니다</span></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${HQ_VN_EXTRA.map(([k, l]) => `<label style="display:flex;gap:5px;align-items:center;font-size:13px"><input class="hqu-vt" value="${k}" type="checkbox" ${((r.perms||{}).vnTabs || []).includes(k) ? 'checked' : ''} style="width:auto;margin:0"> ${l}</label>`).join('')}</div></div>
     <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input id="hqu-active" type="checkbox" ${r.active !== false ? 'checked' : ''} style="width:auto;margin:0"> 사용 중 (끄면 바로 로그인·저장이 막힙니다 — 퇴사·휴직 시)</label>
     <div id="hqu-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
     <div style="display:flex;justify-content:space-between;gap:6px;margin-top:12px"><div>${isNew ? '' : `<button onclick="hqUserReset('${hqE(r.email)}')" style="padding:7px 12px;border-radius:8px;border:1px solid #b45309;background:#fff;color:#b45309;cursor:pointer">🔑 비밀번호 초기화</button>`}</div>
@@ -14152,6 +14180,7 @@ async function hqUserSave(isNew){
   const v = id => document.getElementById(id).value.trim(), err = document.getElementById('hqu-err'), btn = document.getElementById('hqu-go');
   const rec = {email: isNew ? v('hqu-email').toLowerCase() : HQU.ed.email, name: v('hqu-name'), title: v('hqu-title'), active: document.getElementById('hqu-active').checked, perms: {approve: document.getElementById('hqu-ap').checked, exec: document.getElementById('hqu-ex').checked}};
   HQ_PERM_AREAS.forEach(([k]) => rec.perms[k] = document.getElementById('hqu-p-' + k).value);
+  rec.perms.vnTabs = [...document.querySelectorAll('.hqu-vt:checked')].map(x => x.value);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(rec.email)) { err.textContent = '회사 이메일을 정확히 입력해 주세요.'; return; }
   if (!rec.name) { err.textContent = '이름을 입력해 주세요.'; return; }
   if (isNew && HQU.list.some(u => u.email === rec.email)) { err.textContent = '이미 있는 계정입니다.'; return; }
