@@ -18688,10 +18688,24 @@ const QM_NAV = [
 async function qmLoad(force){
   if (QM.loaded && !force) return;
   QM_STORES.forEach(k => { if (!HQS[k]) HQS[k] = []; });
-  const rs = await Promise.all(QM_STORES.map(k => api('getHQStore', {store: k}).catch(() => null)));
-  QM.noServer = rs.some(r => r && !r.ok && /unknown|store|저장소/i.test(r.error || ''));
-  QM_STORES.forEach((k, i) => { if (rs[i] && rs[i].ok) HQS[k] = rs[i].data || []; });
-  QM.loaded = true;
+  // ✅ [2026-12-01 속도] ① 지난번 받은 내용을 먼저 보여 주고 뒤에서 새로 받는다 ② 13개 저장소를 서버 호출 한 번(getHQStores)으로
+  if (!QM.loaded && !force) { try { const c = JSON.parse(localStorage.getItem('qm_cache') || 'null');
+    if (c && c.stores) { QM_STORES.forEach(k => { if (Array.isArray(c.stores[k])) HQS[k] = c.stores[k]; }); QM.loaded = true; QM.cached = true;
+      qmFetch().then(() => { if (QM.view !== 'insp') qmRender(); }); return; } } catch (e) {} }
+  await qmFetch();
+}
+async function qmFetch(){
+  let got = null;
+  const b = await api('getHQStores', {stores: QM_STORES}).catch(() => null);
+  if (b && b.ok && b.stores) got = b.stores;
+  else {   // 서버가 옛 버전이면 하나씩
+    const rs = await Promise.all(QM_STORES.map(k => api('getHQStore', {store: k}).catch(() => null)));
+    QM.noServer = rs.some(r => r && !r.ok && /unknown|store|저장소/i.test(r.error || ''));
+    got = {}; QM_STORES.forEach((k, i) => { if (rs[i] && rs[i].ok) got[k] = rs[i].data || []; });
+  }
+  QM_STORES.forEach(k => { if (got[k]) HQS[k] = got[k]; });
+  QM.loaded = true; QM.cached = false;
+  try { localStorage.setItem('qm_cache', JSON.stringify({at: Date.now(), stores: got})); } catch (e) { try { localStorage.removeItem('qm_cache'); } catch (e2) {} }
 }
 function qmNavHtml(){
   return QM_NAV.map(n => n[0] === '-' ? `<div style="font-size:11px;font-weight:700;color:#8A95A3;margin:12px 8px 4px">${n[1]}</div>`
@@ -18705,7 +18719,12 @@ async function qmShow(v){
   insp.style.display = QM.view === 'insp' ? '' : 'none';
   view.style.display = QM.view === 'insp' ? 'none' : '';
   if (QM.view === 'insp') { renderQC({soft: true}); return; }
-  if (!QM.loaded) { view.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>'; await qmLoad(); if (!_loadedAt.qc) await loadQC().catch(() => {}); }
+  if (!QM.loaded) {
+    // 검사 기록(QC)과 품질 저장소를 동시에 받는다. 저장해 둔 내용이 있으면 기다리지 않고 바로 그린다
+    const qcP = _loadedAt.qc ? null : loadQC().catch(() => {});
+    if (!localStorage.getItem('qm_cache')) view.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>';
+    await qmLoad();
+    if (qcP) { if (QM.cached) qcP.then(() => { if (QM.view !== 'insp') qmRender(); }); else await qcP; } }
   if (!QM.mes && !QM._mesLoading) { QM._mesLoading = true; qmMesLoad().catch(() => {}).finally(() => { QM._mesLoading = false; if (['home','qtool','qedu','week'].includes(QM.view)) qmRender(); }); }
   qmRender();
 }
