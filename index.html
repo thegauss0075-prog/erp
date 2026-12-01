@@ -9169,7 +9169,7 @@ async function _withLockRetry(doCall) {
 }
 // ═══ ⚡ [2026-12-01 속도] 읽기 요청 캐시 (지난번 받은 내용을 바로 돌려주고, 뒤에서 서버 최신본을 받아 바뀌었으면 화면을 다시 그림)
 //    - 대상: 목록·조회용 get 요청만 (원가·도장 이미지·파일 내용 제외). 저장·삭제 직후 30초 동안은 캐시 없이 서버에서 바로 받는다.
-//    - 캐시 키에 로그인한 사람을 넣고, 로그아웃하면 전부 지운다. 브라우저 IndexedDB에 보관.
+//    - 캐시 키에 로그인한 사람을 넣어 계정별로 따로 보관한다 (다른 계정에는 보이지 않음). 브라우저 IndexedDB에 보관.
 const SWR_ACT = new Set(['getHQStore','getHQStores','getHQPR','getHQCPO','getHQBundle','getWorkOrders','getWOMaterials','getSupplyPO','getShipPlans','getQCLog','getBOM','getRouting','getEquipment','getLocations','getPOLog','getLotLocations','getProcessParams','getWOOutputLots']);
 const SWR_FRESH_MS = 15000;
 let _swrBypassUntil = 0, _swrDB = null, _swrInflight = {}, _swrMem = {}, _swrTimer = null;
@@ -10797,7 +10797,7 @@ function saveUserName() { IS_VN ? loginVN() : loginViewer(); }
 function logoutUser() {
   if (!confirm('로그아웃 하시겠습니까?')) return;
   try { safeLSRemove('erp_username'); safeLSRemove('erp_role'); safeLSRemove('erp_dept'); safeLSRemove('_vwr'); safeLSRemove('_hqt'); safeLSRemove('_hqu'); } catch(e){}
-  HQ_ME = null; swrClear(); try { localStorage.removeItem('qm_cache'); } catch (e) {}
+  HQ_ME = null;   // 저장해 둔 조회 자료는 계정별로 나뉘어 있어 로그아웃해도 남겨 둔다 (같은 사람이 다시 로그인하면 바로 뜸)
   try { safeLSRemove('_adm'); safeLSRemove('_stf'); } catch(e){}  // ✅ staff 토큰도 삭제
   CURRENT_USER=''; USER_ROLE='viewer'; isAdmin=false; setMaster(false); ADMIN_TOKEN=''; STAFF_DEPT='';
   applyAdminUI(false);
@@ -18733,11 +18733,12 @@ async function qmLoad(force){
   if (QM.loaded && !force) return;
   QM_STORES.forEach(k => { if (!HQS[k]) HQS[k] = []; });
   // ✅ [2026-12-01 속도] ① 지난번 받은 내용을 먼저 보여 주고 뒤에서 새로 받는다 ② 13개 저장소를 서버 호출 한 번(getHQStores)으로
-  if (!QM.loaded && !force) { try { const c = JSON.parse(localStorage.getItem('qm_cache') || 'null');
+  if (!QM.loaded && !force) { try { const c = JSON.parse(localStorage.getItem(qmCacheKey()) || 'null');
     if (c && c.stores) { QM_STORES.forEach(k => { if (Array.isArray(c.stores[k])) HQS[k] = c.stores[k]; }); QM.loaded = true; QM.cached = true;
       qmFetch().then(() => { if (QM.view !== 'insp') qmRender(); }); return; } } catch (e) {} }
   await qmFetch();
 }
+function qmCacheKey(){ return 'qm_cache|' + (USER_ROLE || '') + '|' + (CURRENT_USER || ''); }
 async function qmFetch(){
   let got = null;
   const b = await api('getHQStores', {stores: QM_STORES}).catch(() => null);
@@ -18749,7 +18750,7 @@ async function qmFetch(){
   }
   QM_STORES.forEach(k => { if (got[k]) HQS[k] = got[k]; });
   QM.loaded = true; QM.cached = false;
-  try { localStorage.setItem('qm_cache', JSON.stringify({at: Date.now(), stores: got})); } catch (e) { try { localStorage.removeItem('qm_cache'); } catch (e2) {} }
+  try { localStorage.setItem(qmCacheKey(), JSON.stringify({at: Date.now(), stores: got})); } catch (e) { try { localStorage.removeItem(qmCacheKey()); } catch (e2) {} }
 }
 function qmNavHtml(){
   return QM_NAV.map(n => n[0] === '-' ? `<div style="font-size:11px;font-weight:700;color:#8A95A3;margin:12px 8px 4px">${n[1]}</div>`
@@ -18766,7 +18767,7 @@ async function qmShow(v){
   if (!QM.loaded) {
     // 검사 기록(QC)과 품질 저장소를 동시에 받는다. 저장해 둔 내용이 있으면 기다리지 않고 바로 그린다
     const qcP = _loadedAt.qc ? null : loadQC().catch(() => {});
-    if (!localStorage.getItem('qm_cache')) view.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>';
+    if (!localStorage.getItem(qmCacheKey())) view.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>';
     await qmLoad();
     if (qcP) { if (QM.cached) qcP.then(() => { if (QM.view !== 'insp') qmRender(); }); else await qcP; } }
   if (!QM.mes && !QM._mesLoading) { QM._mesLoading = true; qmMesLoad().catch(() => {}).finally(() => { QM._mesLoading = false; if (['home','qtool','qedu','week'].includes(QM.view)) qmRender(); }); }
