@@ -5346,6 +5346,7 @@ async function openEditQC(id) {
 function apiAuto(action, body = {}) { return JSON.stringify(body).length > 1500 && API_URL ? apiPost(action, body) : api(action, body); }
 async function apiPost(action, body = {}) {
   if (!API_URL) return { ok: false, error: 'API URL 없음' };
+  if (!/^get/.test(action)) _swrBypassUntil = Date.now() + 30000;
   return _withLockRetry(() => _apiPostOnce(action, body));   // 잠금 시간초과는 잠시 후 자동 재시도 (api() 위 설명 참고)
 }
 async function _apiPostOnce(action, body) {
@@ -9166,7 +9167,50 @@ async function _withLockRetry(doCall) {
   if (isLockBusy(r)) r = { ...r, ok: false, error: LOCK_BUSY_MSG, lockBusy: true };
   return r;
 }
+// ═══ ⚡ [2026-12-01 속도] 읽기 요청 캐시 (지난번 받은 내용을 바로 돌려주고, 뒤에서 서버 최신본을 받아 바뀌었으면 화면을 다시 그림)
+//    - 대상: 목록·조회용 get 요청만 (원가·도장 이미지·파일 내용 제외). 저장·삭제 직후 30초 동안은 캐시 없이 서버에서 바로 받는다.
+//    - 캐시 키에 로그인한 사람을 넣고, 로그아웃하면 전부 지운다. 브라우저 IndexedDB에 보관.
+const SWR_ACT = new Set(['getHQStore','getHQStores','getHQPR','getHQCPO','getHQBundle','getWorkOrders','getWOMaterials','getSupplyPO','getShipPlans','getQCLog','getBOM','getRouting','getEquipment','getLocations','getPOLog','getLotLocations','getProcessParams','getWOOutputLots']);
+const SWR_FRESH_MS = 15000;
+let _swrBypassUntil = 0, _swrDB = null, _swrInflight = {}, _swrMem = {}, _swrTimer = null;
+function swrOk(action, body){ if (!SWR_ACT.has(action) || IS_GAS) return false; if (action === 'getHQStore' && /^(hqcfg|cost)/.test(String((body || {}).store || ''))) return false; return true; }
+function swrIDB(){ if (_swrDB) return _swrDB; _swrDB = new Promise(ok => { try { const r = indexedDB.open('erp_swr', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } }); return _swrDB; }
+async function swrGet(k){ if (_swrMem[k]) return _swrMem[k]; const db = await swrIDB(); if (!db) return null; return new Promise(ok => { try { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => { if (q.result) _swrMem[k] = q.result; ok(q.result || null); }; q.onerror = () => ok(null); } catch (e) { ok(null); } }); }
+async function swrPut(k, v){ const e = {at: Date.now(), v, j: JSON.stringify(v)}; _swrMem[k] = e; const db = await swrIDB(); if (!db) return e; try { db.transaction('kv', 'readwrite').objectStore('kv').put(e, k); } catch (x) {} return e; }
+async function swrClear(){ _swrMem = {}; const db = await swrIDB(); if (!db) return; try { db.transaction('kv', 'readwrite').objectStore('kv').clear(); } catch (e) {} }
+function swrKey(action, body){ return [USER_ROLE || '', CURRENT_USER || '', action, JSON.stringify(body || {})].join('|'); }
+function swrNet(action, body, k){
+  if (_swrInflight[k]) return _swrInflight[k];
+  const p = apiNet(action, body).then(async r => { if (r && r.ok) await swrPut(k, r); return r; }).finally(() => { delete _swrInflight[k]; });
+  return (_swrInflight[k] = p);
+}
+async function swrApi(action, body){
+  const k = swrKey(action, body);
+  if (Date.now() < _swrBypassUntil) return swrNet(action, body, k);
+  const c = await swrGet(k);
+  if (!c) return swrNet(action, body, k);
+  if (Date.now() - c.at > SWR_FRESH_MS && !_swrInflight[k]) swrNet(action, body, k).then(r => { if (r && r.ok && JSON.stringify(r) !== c.j) swrChanged(); }).catch(() => {});
+  return c.v;
+}
+// 뒤에서 받은 최신본이 달랐으면 지금 보고 있는 화면을 다시 그린다 (입력 중이거나 창이 열려 있으면 잠시 미룸)
+function swrChanged(tries){
+  clearTimeout(_swrTimer);
+  _swrTimer = setTimeout(() => {
+    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'button';
+    const modal = document.querySelector('.ov-bg.show, .hq-ov');
+    if (typing || modal) { if ((tries || 0) < 20) swrChanged((tries || 0) + 1); return; }
+    const sec = document.querySelector('.sec.on'); const id = sec && sec.id.replace(/^tab-/, ''); if (!id || id === 'dashboard') return;
+    const y = window.scrollY; Object.keys(_loadedAt).forEach(k => { if (k !== 'sync') _loadedAt[k] = 0; });   // 아래 그리기가 새 캐시를 다시 읽게
+    try { if (id === 'hq') renderHQ({reload: true}); else if (id === 'qc') { renderQC({soft: true}); qmShow(); } else go(id); } catch (e) {}
+    setTimeout(() => window.scrollTo(0, y), 50);
+  }, tries ? 3000 : 300);
+}
 async function api(action, body={}) {
+  if (_API_WRITE_RE.test(action)) _swrBypassUntil = Date.now() + 30000;
+  else if (swrOk(action, body)) return swrApi(action, body);
+  return apiNet(action, body);
+}
+async function apiNet(action, body={}) {
   const usePost = API_URL && !IS_GAS && _API_WRITE_RE.test(action) && !(typeof google !== 'undefined' && google.script && google.script.run);
   const r = await _withLockRetry(() => usePost ? _apiPostWrite(action, body) : _apiRaw(action, body));
   if (action !== 'adminLogin' && action !== 'staffLogin' && isAuthError(r)) promptReLogin();
@@ -10753,7 +10797,7 @@ function saveUserName() { IS_VN ? loginVN() : loginViewer(); }
 function logoutUser() {
   if (!confirm('로그아웃 하시겠습니까?')) return;
   try { safeLSRemove('erp_username'); safeLSRemove('erp_role'); safeLSRemove('erp_dept'); safeLSRemove('_vwr'); safeLSRemove('_hqt'); safeLSRemove('_hqu'); } catch(e){}
-  HQ_ME = null;
+  HQ_ME = null; swrClear(); try { localStorage.removeItem('qm_cache'); } catch (e) {}
   try { safeLSRemove('_adm'); safeLSRemove('_stf'); } catch(e){}  // ✅ staff 토큰도 삭제
   CURRENT_USER=''; USER_ROLE='viewer'; isAdmin=false; setMaster(false); ADMIN_TOKEN=''; STAFF_DEPT='';
   applyAdminUI(false);
@@ -19689,6 +19733,10 @@ async function vpLoad(){
   const [a, b] = await Promise.all([api('getHQStore', {store: 'vpur'}), api('getHQStore', {store: 'vsup'})]);
   if (a && a.ok) { HQS.vpur = a.data || []; VP.err = ''; VP.loaded = true; } else VP.err = /bad store/i.test(a && a.error || '') ? '서버(Code.gs)를 새 버전으로 배포해야 법인 구매를 저장할 수 있습니다. (vpur·vsup 저장소 추가됨)' : '구매 자료를 불러오지 못했습니다: ' + ((a && a.error) || '서버 응답 없음');
   if (b && b.ok) HQS.vsup = b.data || [];
+  // 도장·서명(hqcfg)은 인쇄 때만 필요 — 화면을 기다리게 하지 않고 뒤에서 받는다
+  if (!VP._cfgP) VP._cfgP = vpCfgLoad().catch(() => {}).finally(() => { VP._cfgP = null; });
+}
+async function vpCfgLoad(){
   try { const c = await api('getHQStore', {store: 'hqcfg'}); if (c && c.ok) { const f = id => ((c.data || []).find(x => x.id === id) || {}).d || ''; VP.seal = f('vn_seal'); VP.sign = f('vn_sig'); } } catch (e) {}
   // 마스터가 열면: 구매용 사본이 비어 있고 인보이스 도장·서명이 있으면 자동으로 복사 (직원 화면에서도 찍히도록)
   try { if (vpCanApprove() && (!VP.seal)) { let A = '', T = ''; try { A = invImg('seal'); T = invImg('title'); } catch (e) {}
