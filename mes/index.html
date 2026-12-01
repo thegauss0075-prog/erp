@@ -472,7 +472,8 @@ function floorView(){
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${wos.map(w => { const ps = procSum(w.wo_id), done = ps[S.proc] || 0, pct = w.plan_qty ? Math.min(100, done / w.plan_qty * 100) : 0;
           return `<button class="wo ${S.wo === w.wo_id ? 'on' : ''}" onclick="S.wo='${E(w.wo_id)}';render()"><div class="no">${E(w.order_no)} · ${E(w.lot||'')}</div><div class="nm">${E(w.name)}</div>
             <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + woOther(wos.length > 0)}</div></div>
-      <div class="card">${sel ? `<h2>${E(sel.name)}</h2><div class="muted" style="margin-bottom:10px">${E(sel.order_no)} · LOT ${E(sel.lot||'-')} · 계획 ${N(sel.plan_qty)} ${E(sel.unit||'')}</div>
+      <div class="card">${sel ? `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px"><div style="flex:1;min-width:0"><h2>${E(sel.name)}</h2><div class="muted">${E(sel.order_no)} · LOT ${E(sel.lot||'-')} · 계획 ${N(sel.plan_qty)} ${E(sel.unit||'')}</div></div>
+          <div style="text-align:center;flex:none">${woQrImg(sel.order_no, 92)}<button class="btn" style="display:block;margin-top:4px;padding:3px 8px;font-size:12px;width:100%" onclick="woQrPrint('${E(sel.wo_id)}')" title="작업지시 QR 라벨 인쇄">🔖 QR 인쇄</button></div></div>
         ${curNote ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>📋 ${E(procName(S.proc))} 관리기준</b>${ctqTag(S.proc)}<br>${E(curNote)}</div>` : ''}
         ${c4Open(S.proc).map(c => `<div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>🔁 4M 변경 적용 중 — 초품 검사 필요</b> <span class="vi">Thay đổi 4M — kiểm tra sản phẩm đầu</span><br>${E(C4K[c.kind])} · ${E(c.title)}${c.doc_no ? ' · ' + E(c.doc_no) : ''}</div>`).join('')}
         ${skillOn(S.proc) ? (k => `<div class="muted" style="margin-bottom:8px">🎓 ${E(workName(S.worker))} 자격: ${k && !k.expired ? `<b style="color:${SKL[k.level][3]}">${SKL[k.level][0]}</b>${k.valid_until ? ' (~' + E(k.valid_until) + ')' : ''}` : '<b style="color:var(--bad)">없음</b>'}</div>`)(skillOf(S.worker, S.proc)) : ''}
@@ -486,6 +487,24 @@ function floorView(){
       <div style="overflow:auto"><table><thead><tr><th>시간</th><th>작업지시</th><th>품목</th><th>작업자</th><th>설비</th><th class="r">양품</th><th class="r">불량</th><th>불량 사유</th><th></th></tr></thead><tbody>${mine.filter(r => r.status === 'done').slice(0, 50).map(r => `<tr><td>${hm(r.start_at || r.created_at)}${r.end_at ? '~' + hm(r.end_at) : ''}</td><td class="muted">${E(r.order_no||'')}</td><td>${E(r.item_name||'')}</td><td>${E(workName(r.worker_code))}</td><td>${E(r.machine_code ? machName(r.machine_code) : '')}</td><td class="r"><b>${N(r.good_qty)}</b></td><td class="r" style="color:var(--bad)">${+r.ng_qty ? N(r.ng_qty) : ''}</td><td class="muted">${E(r.ng_reason||'')}</td>
         <td>${r.created_by === ME.email && Date.now() - new Date(r.created_at) < 864e5 ? `<button class="btn" style="padding:4px 10px" onclick="voidRec(${r.id})">취소</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">아직 실적이 없습니다.</td></tr>'}</tbody></table></div></div>`;
 }
+// 🔖 [2026-12-01] 작업지시 QR — ERP 작업지시서 QR과 같은 내용(작업지시 번호). 리더기로 찍으면 위 스캔 칸에서 바로 열린다
+let _qrLib = null; const _qrCache = {};
+function qrLib(){ if (window.QRCode) return Promise.resolve(); if (_qrLib) return _qrLib;
+  _qrLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = ok; sc.onerror = () => { _qrLib = null; no(new Error('QR 라이브러리를 불러오지 못했습니다')); }; document.head.appendChild(sc); }); return _qrLib; }
+async function qrData(text){ if (_qrCache[text]) return _qrCache[text]; await qrLib();
+  const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:-9999px;top:-9999px'; document.body.appendChild(h);
+  new QRCode(h, {text: String(text), width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M});
+  const c = h.querySelector('canvas'), im = h.querySelector('img'); const u = c ? c.toDataURL('image/png') : (im && im.src) || ''; h.remove(); if (u) _qrCache[text] = u; return u; }
+function woQrImg(no, px){ if (!no) return ''; const id = 'woqr-' + String(no).replace(/[^\w-]/g, '_');
+  if (_qrCache[no]) return `<img id="${id}" src="${_qrCache[no]}" alt="QR ${E(no)}" style="width:${px}px;height:${px}px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px">`;
+  qrData(no).then(u => { const el = document.getElementById(id); if (el && u) el.outerHTML = woQrImg(no, px); }).catch(() => { const el = document.getElementById(id); if (el) el.textContent = 'QR 오류'; });
+  return `<div id="${id}" style="width:${px}px;height:${px}px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:6px;font-size:11px;color:#94a3b8">QR…</div>`; }
+async function woQrPrint(id){ const w = M.wo.find(x => x.wo_id === id); if (!w) return;
+  let u = ''; try { u = await qrData(w.order_no); } catch (e) { alert('QR을 만들지 못했습니다. 인터넷 연결을 확인하세요.'); return; }
+  const p = window.open('', '_blank'); if (!p) { alert('팝업이 막혔습니다. 팝업을 허용해 주세요.'); return; }
+  p.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR ${E(w.order_no)}</title><style>body{font-family:-apple-system,"Malgun Gothic",sans-serif;text-align:center;padding:20px}img{width:220px;height:220px;image-rendering:pixelated}.no{font:700 20px monospace;margin-top:8px}.nm{font-size:15px;margin-top:4px}.mt{font-size:13px;color:#555;margin-top:2px}@media print{button{display:none}}</style></head><body>
+    <img src="${u}"><div class="no">${E(w.order_no)}</div><div class="nm">${E(w.name)}</div><div class="mt">LOT ${E(w.lot || '-')} · 계획 ${N(w.plan_qty)} ${E(w.unit || '')}</div>
+    <button onclick="print()" style="margin-top:14px;padding:8px 18px">🖨 인쇄</button><script>setTimeout(()=>print(),300)<\/script></body></html>`); p.document.close(); }
 function scanWO(v){
   v = String(v || '').trim(); if (!v) return;
   const L = M.wo.filter(x => x.status !== '삭제됨'), w = L.find(x => x.order_no === v || x.lot === v || x.wo_id === v) || L.find(x => v.includes(x.order_no) || (x.lot && v.includes(x.lot)));
