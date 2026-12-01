@@ -14041,6 +14041,84 @@ function bkpView(){
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>🔁 복구 검증 기록</b><span style="font-size:12px;color:#64748B">매월 1일 자동 검증 ${(s.triggers || {}).test ? '<b style="color:#15803D">등록됨</b>' : '— 처음 검증을 실행하면 등록됩니다'}</span></div>
       ${logRows ? `<div class="tw"><table><thead><tr><th>시각</th><th>대상</th><th>백업 파일</th><th>결과</th><th>실행</th><th>내용</th></tr></thead><tbody>${logRows}</tbody></table></div>` : '<div class="empty">아직 검증 기록이 없습니다. 🔁 복구 검증 실행을 눌러 첫 기록을 남기세요.</div>'}</div>`;
 }
+// ═══ 🛠 [2026-12-01] 시스템 변경 대장 (마스터) — SQ: 자체 개발 시스템의 변경 이력·검증 기록
+//    GitHub 커밋(화면 프로그램 변경)을 불러와 아직 등록 안 된 변경을 보여 주고, 변경마다 사유·영향 평가·검증·승인·배포를 기록한다.
+//    서버(Code.gs) 변경은 Apps Script '배포 관리'의 버전 번호를 함께 적는다.
+const SC = {list: null, commits: null, err: '', cErr: '', q: ''};
+const SC_SYS = ['ERP 화면', 'ERP 서버 (Code.gs)', 'MES 화면', 'MES 데이터베이스', '백업·연동 스크립트'];
+async function scLoad(){
+  const [a] = await Promise.all([api('getHQStore', {store: 'syschg'}), scCommits()]);
+  if (a && a.ok) { SC.list = a.data || []; SC.err = ''; } else { SC.list = SC.list || []; SC.err = (a && a.error) || '불러오기 실패'; }
+  if (HQ.tab === 'syschg') renderHQ();
+}
+async function scCommits(){
+  try { const r = await fetch('https://api.github.com/repos/thegauss0075-prog/erp/commits?per_page=60'); if (!r.ok) throw new Error('GitHub ' + r.status);
+    const d = await r.json(); SC.commits = d.map(c => ({sha: c.sha, url: c.html_url, at: c.commit.author.date, msg: String(c.commit.message || '').split('\n')[0]})); SC.cErr = ''; }
+  catch (e) { SC.commits = SC.commits || []; SC.cErr = String(e.message || e); }
+}
+function scView(){
+  if (!isMaster) return '<div class="empty">마스터만 볼 수 있습니다.</div>';
+  if (SC.list === null) { scLoad(); return '<div class="empty">⏳ 불러오는 중…</div>'; }
+  const fmt = t => { const d = new Date(t); return isNaN(d) ? String(t || '') : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
+  const reg = new Set(); SC.list.forEach(x => String(x.commits || '').split(/[\s,]+/).filter(Boolean).forEach(s => reg.add(s.slice(0, 7))));
+  const todo = (SC.commits || []).filter(c => !reg.has(c.sha.slice(0, 7)) && !/^Merge /.test(c.msg));
+  const rows = SC.list.slice().sort((a, b) => String(b.no).localeCompare(String(a.no)));
+  const st = x => x.result === '부적합' ? ['부적합', '#B91C1C'] : x.deployedAt ? ['배포 완료', '#15803D'] : x.result ? ['검증 완료', '#1D4ED8'] : x.approvedBy ? ['승인', '#7C3AED'] : ['요청', '#B45309'];
+  return `<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div><div style="font-size:20px;font-weight:800">🛠 시스템 변경 대장</div><div style="font-size:12.5px;color:#64748B">ERP·MES 프로그램을 바꿀 때마다 변경 내용·사유·품질 기록 영향·검증·승인·배포를 기록합니다. 화면 프로그램 변경은 GitHub에 자동으로 남고, 여기서 변경번호와 연결합니다.</div></div>
+      <button onclick="scEdit(null)" style="padding:8px 16px;border-radius:8px;border:none;background:#334155;color:#fff;font-weight:700;cursor:pointer">➕ 변경 등록</button></div>
+    ${SC.err ? `<div style="color:#b91c1c;margin-bottom:8px">${hqE(SC.err)}${/bad store|unknown/i.test(SC.err) ? ' — 서버(Code.gs)를 새 버전으로 배포해야 합니다.' : ''}</div>` : ''}
+    <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 14px;margin-bottom:12px">
+      <b>📥 대장에 아직 없는 프로그램 변경 (GitHub)</b> <span style="font-size:12px;color:#92400E">${todo.length}건 — 관련된 것끼리 골라 한 건으로 등록하세요</span>${SC.cErr ? ` <span style="color:#b91c1c;font-size:12px">(${hqE(SC.cErr)})</span>` : ''}
+      <div style="max-height:200px;overflow:auto;margin-top:6px;font-size:12.5px">${todo.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #FEF3C7"><input type="checkbox" class="sc-ck" value="${c.sha.slice(0, 7)}" data-msg="${hqE(c.msg)}" data-at="${hqE(c.at)}" style="width:auto;margin:0"><span style="font-family:monospace;color:#64748B">${c.sha.slice(0, 7)}</span><span style="color:#64748B;white-space:nowrap">${hqE(fmt(c.at))}</span><a href="${hqE(c.url)}" target="_blank" rel="noopener">${hqE(c.msg)}</a></label>`).join('') || '<span style="color:#15803D">모두 등록됨</span>'}</div>
+      ${todo.length ? '<button class="period-btn" style="margin-top:6px" onclick="scFromCommits()">☑ 고른 변경으로 등록</button>' : ''}</div>
+    ${rows.length ? `<div class="tw"><table><thead><tr><th>변경번호</th><th>일자</th><th>시스템</th><th>변경 내용</th><th>품질 기록 영향</th><th>검증</th><th>승인</th><th>배포</th><th>상태</th><th></th></tr></thead><tbody>${rows.map(x => { const s = st(x);
+      return `<tr><td style="font-family:monospace">${hqE(x.no)}</td><td style="white-space:nowrap">${hqE(x.date)}</td><td>${hqE(x.system)}</td><td style="white-space:normal;max-width:320px">${hqE(x.title)}${x.commits ? `<div style="font-size:11px;color:#64748B;font-family:monospace">${hqE(x.commits)}</div>` : ''}</td>
+        <td>${x.impact === '있음' ? '<b style="color:#B45309">있음</b>' : hqE(x.impact || '')}</td><td style="font-size:12px;white-space:normal;max-width:220px">${hqE(x.test || '')}</td><td>${hqE(x.approvedBy || '')}</td><td style="white-space:nowrap;font-size:12px">${hqE(x.deployedAt || '')}${x.gasVer ? ` · v${hqE(x.gasVer)}` : ''}</td>
+        <td><b style="color:${s[1]}">${s[0]}</b></td><td><button class="edit-btn" data-keep="1" onclick="scEdit('${hqE(x.id)}')">✏️</button></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">아직 등록된 변경이 없습니다.</div>'}`;
+}
+function scFromCommits(){
+  const ck = [...document.querySelectorAll('.sc-ck:checked')]; if (!ck.length) { alert('등록할 변경을 고르세요.'); return; }
+  const msgs = ck.map(c => c.dataset.msg), at = ck.map(c => c.dataset.at).sort()[0];
+  scEdit(null, {commits: ck.map(c => c.value).join(' '), title: msgs.join(' / ').slice(0, 300), date: new Date(new Date(at).getTime() + 7 * 3600e3).toISOString().slice(0, 10),
+    system: msgs.some(m => /^MES|MES /.test(m)) && !msgs.some(m => !/MES/.test(m)) ? 'MES 화면' : 'ERP 화면', deployedAt: new Date(new Date(ck.map(c => c.dataset.at).sort().pop()).getTime() + 7 * 3600e3).toISOString().slice(0, 10)});
+}
+function scNextNo(date){ const p = 'SC-' + String(date || hqToday()).replace(/-/g, '').slice(2) + '-'; const n = (SC.list || []).filter(x => String(x.no).startsWith(p)).length + 1; return p + String(n).padStart(2, '0'); }
+function scEdit(id, pre){
+  const old = id ? SC.list.find(x => x.id === id) : null, r = old ? {...old} : {id: 'SC' + Date.now().toString(36), date: hqToday(), system: 'ERP 화면', impact: '없음', result: '', ...(pre || {})};
+  if (!old) r.no = scNextNo(r.date);
+  const F = (k, l, h, span) => hqFld(l, '', h, span), I = (k, ph) => `<input id="sc-${k}" value="${hqE(r[k] || '')}" placeholder="${ph || ''}" style="${HQ_IN}">`;
+  hqModal('sc-ed', `<h3 style="margin:0 0 10px;font-size:16px">${old ? '✏️ ' + hqE(r.no) : '➕ 시스템 변경 등록 — ' + hqE(r.no)}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+      ${F('date', '변경일', `<input id="sc-date" type="date" value="${hqE(r.date)}" style="${HQ_IN}">`)}
+      ${F('system', '시스템', `<select id="sc-system" style="${HQ_IN}">${SC_SYS.map(s => `<option ${r.system === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
+      ${F('req', '요청자·사유', I('req', '예: 대표이사 — SQ 심사 대비 기록 신뢰성'))}
+      ${F('title', '변경 내용 *', `<textarea id="sc-title" rows="2" style="${HQ_IN}">${hqE(r.title || '')}</textarea>`, true)}
+      ${F('impact', '품질 기록 영향', `<select id="sc-impact" style="${HQ_IN}">${['없음', '있음'].map(s => `<option ${r.impact === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
+      ${F('impactNote', '영향 내용 (있음일 때)', I('impactNote', '예: 검사 기록 수정 방식이 바뀜 — 사유 입력 필수'))}
+      ${F('test', '검증 내용', `<textarea id="sc-test" rows="2" placeholder="예: 시험 데이터로 수정·삭제 → 변경 이력 표시 확인, 기존 화면 정상" style="${HQ_IN}">${hqE(r.test || '')}</textarea>`, true)}
+      ${F('result', '검증 결과', `<select id="sc-result" style="${HQ_IN}">${[['', '— 검증 전 —'], ['적합', '적합'], ['부적합', '부적합 (되돌림)']].map(([v, l]) => `<option value="${v}" ${r.result === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${F('approvedBy', '승인자', I('approvedBy', '예: 법인장'))}
+      ${F('deployedAt', '배포일', `<input id="sc-deployedAt" type="date" value="${hqE(r.deployedAt || '')}" style="${HQ_IN}">`)}
+      ${F('gasVer', 'Apps Script 배포 버전 (서버 변경 시)', I('gasVer', '예: 57'))}
+      ${F('commits', 'GitHub 커밋', I('commits', '예: 2456d57 727f919'))}
+    </div>
+    <div id="sc-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button onclick="hqClose('sc-ed')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기</button>
+      <button data-keep="1" id="sc-go" onclick="scSave('${hqE(r.id)}',${old ? 'false' : 'true'},'${hqE(r.no)}')" style="padding:7px 16px;border-radius:8px;border:none;background:#334155;color:#fff;font-weight:600;cursor:pointer">💾 저장</button></div>`, 820);
+}
+async function scSave(id, isNew, no){
+  const v = k => (document.getElementById('sc-' + k) || {}).value || '', err = document.getElementById('sc-err');
+  const rec = {...((SC.list || []).find(x => x.id === id) || {}), id, no};
+  ['date', 'system', 'req', 'title', 'impact', 'impactNote', 'test', 'result', 'approvedBy', 'deployedAt', 'gasVer', 'commits'].forEach(k => rec[k] = v(k).trim());
+  if (!rec.title) { err.textContent = '변경 내용을 입력하세요.'; return; }
+  if (rec.result && !rec.test) { err.textContent = '검증 결과를 넣으려면 검증 내용을 적어야 합니다.'; return; }
+  if (rec.impact === '있음' && !rec.impactNote) { err.textContent = '품질 기록 영향 내용을 적어 주세요.'; return; }
+  if (!isNew) { const why = askEditReason('시스템 변경 기록 수정'); if (why === null) return; rec.editReason = why; }
+  hqsStamp(rec, isNew);
+  const r = await apiAuto('saveHQStore', {store: 'syschg', rec}); if (!r || !r.ok) { err.textContent = (r && r.error) || '저장 실패'; return; }
+  SC.list = (SC.list || []).filter(x => x.id !== id).concat([rec]); hqClose('sc-ed'); renderHQ();
+}
 function hqUserEdit(email){
   const u = email ? HQU.list.find(x => x.email === email) : null;
   HQU.ed = u ? JSON.parse(JSON.stringify(u)) : {email: '', name: '', title: '', perms: {...HQ_PERM_PRESETS['열람만']}, active: true};
@@ -14146,7 +14224,7 @@ const HQ_DEPTS = [
   {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
   {k:'qa',    l:'🔬 품질', vi:'Chất lượng', col:'#0f766e', tabs:[['qain','📥 본사 수입검사'],['qadr','📈 월별 불량률'],['qa','📊 검사 현황'],['qang','❌ 불합격·조건부']]},
   {k:'rep',   l:'📑 출력물', vi:'Báo cáo',    col:'#334155', tabs:[['rep','📑 출력물']]},
-  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정'],['backup','💾 백업·복구']]}];
+  {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정'],['backup','💾 백업·복구'],['syschg','🛠 시스템 변경 대장']]}];
 // 이 사람이 볼 수 있는 부서 버튼 (본사 개인 계정은 권한이 '없음'인 부서를 숨김, 사용자 관리는 마스터만)
 // ═══ 📊 [2026-11-11] 경영 요약 — 대표이사·부사장용. 매출·수금·채권 / 구매·지급·채무를 원화로 환산해 한 화면에.
 //     환율: 원가 탭 월 환율(VND 기준) → 본사 설정(hqcfg 'fx') → 이 브라우저에 넣은 값
@@ -14307,7 +14385,7 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  el.innerHTML = warn + (HQ.tab === 'backup' ? bkpView() : HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
+  el.innerHTML = warn + (HQ.tab === 'syschg' ? scView() : HQ.tab === 'backup' ? bkpView() : HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
 function hqSetTab(k){ HQ.tab = k; const d = HQ_DEPTS.find(x => x.tabs.some(t => t[0] === k)); if (d) HQ.dept = d.k; HQ.q = ''; HQ.st = ''; renderHQ(); }
