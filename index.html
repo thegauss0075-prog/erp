@@ -11959,10 +11959,11 @@ function openTrace(code, catHint) {
       </div>` : ''}
     </div>` : '';
 
+  const lotSpent = Object.values(lotMap).filter(d => d.inQty - d.outQty <= 0).length, lotLive = Object.keys(lotMap).length - lotSpent;
   const lotSection = Object.keys(lotMap).length ? `
     <div style="margin-bottom:16px">
       <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:8px;padding-bottom:6px;border-bottom:2px solid #e0e0e8">
-        📦 LOT별 입출고 현황
+        📦 LOT별 입출고 현황 <span style="font-weight:400;color:#64748B;font-size:12px">— 잔량 있는 LOT ${lotLive}개${lotSpent ? ` · 소진 ${lotSpent}개 숨김` : ''}</span>
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:13px">
         <thead>
@@ -11975,12 +11976,14 @@ function openTrace(code, catHint) {
           </tr>
         </thead>
         <tbody>
+          ${lotLive ? '' : `<tr><td colspan="5" style="padding:10px;text-align:center;color:#64748B;font-size:12.5px">잔량이 남은 LOT이 없습니다.</td></tr>`}
           ${Object.entries(lotMap).map(([lot, d]) => {
             const remain = d.inQty - d.outQty;
             const status = remain <= 0 ? '<span style="color:#991b1b;font-size:11px">🔴 소진</span>'
                          : remain < d.inQty ? '<span style="color:#92400e;font-size:11px">🟡 일부출고</span>'
                          : '<span style="color:#166534;font-size:11px">🟢 미출고</span>';
-            return `<tr style="border-bottom:1px solid #f0f0f5">
+            // ✅ [2026-12-01] 소진된 LOT은 기본으로 숨긴다 (아래 '소진 LOT 보기'로 펼침)
+            return `<tr class="${remain <= 0 ? 'lot-spent' : ''}" style="border-bottom:1px solid #f0f0f5;${remain <= 0 ? 'display:none' : ''}">
               <td style="padding:7px 10px;font-family:monospace;font-weight:700;color:#1d4ed8">${lot}</td>
               <td style="padding:7px 10px;text-align:right;color:#166534;font-weight:600">+${n(d.inQty)}</td>
               <td style="padding:7px 10px;text-align:right;color:#b91c1c;font-weight:600">${d.outQty?'-'+n(d.outQty):'-'}</td>
@@ -11990,6 +11993,7 @@ function openTrace(code, catHint) {
           }).join('')}
         </tbody>
       </table>
+      ${lotSpent ? `<button onclick="const t=this.previousElementSibling,on=this.dataset.on!=='1';t.querySelectorAll('tr.lot-spent').forEach(r=>r.style.display=on?'':'none');this.dataset.on=on?'1':'';this.textContent=on?'소진 LOT 숨기기':'소진 LOT ${lotSpent}개 보기'" style="margin-top:6px;padding:4px 12px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;color:#475569;font-size:12px;cursor:pointer">소진 LOT ${lotSpent}개 보기</button>` : ''}
     </div>` : '';
 
   // ── 전체 이력 타임라인
