@@ -9196,10 +9196,10 @@ async function swrApi(action, body){
 function swrChanged(tries){
   clearTimeout(_swrTimer);
   _swrTimer = setTimeout(() => {
-    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'button';
-    const modal = document.querySelector('.ov-bg.show, .hq-ov');
-    if (typing || modal) { if ((tries || 0) < 20) swrChanged((tries || 0) + 1); return; }
-    const sec = document.querySelector('.sec.on'); const id = sec && sec.id.replace(/^tab-/, ''); if (!id || id === 'dashboard') return;
+    // 탭 화면 안에서 입력 중이면 미룬다 (떠 있는 창은 탭 화면과 따로라 다시 그려도 입력이 지워지지 않음)
+    const sec = document.querySelector('.sec.on'), ae = document.activeElement;
+    const typing = ae && sec && sec.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !/^(button|checkbox|radio)$/.test(ae.type);
+    if (typing) { if ((tries || 0) < 20) swrChanged((tries || 0) + 1); return; } const id = sec && sec.id.replace(/^tab-/, ''); if (!id || id === 'dashboard') return;
     const y = window.scrollY; Object.keys(_loadedAt).forEach(k => { if (k !== 'sync') _loadedAt[k] = 0; });   // 아래 그리기가 새 캐시를 다시 읽게
     try { if (id === 'hq') renderHQ({reload: true}); else if (id === 'qc') { renderQC({soft: true}); qmShow(); } else go(id); } catch (e) {}
     setTimeout(() => window.scrollTo(0, y), 50);
