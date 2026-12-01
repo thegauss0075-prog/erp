@@ -14092,10 +14092,8 @@ async function hqExtraReady(){ if (HQ.extraP) { try { await HQ.extraP; } catch (
 async function renderHQ(opts){
   const el = document.getElementById('hq-body'); if (!el) return;
   if (!HQ._deptInit) { HQ._deptInit = true; try { const k = localStorage.getItem('hq_dept'); if (k && HQ_DEPTS.some(x => x.k === k)) { HQ.dept = k; HQ.tab = HQ_DEPTS.find(x => x.k === k).tabs[0][0]; } } catch(e) {} }
-  // 📐 개발 탭은 본사 업무 묶음(주문·구매·BOM 등)이 필요 없다 — 개발 데이터만 받는다 (2026-12-01 속도)
-  const devOnly = HQ.tab === 'dev';
-  if (!devOnly && (!HQ.loaded || (opts && opts.reload))) { el.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>'; await loadHQ(true); }
-  if (!devOnly && HQ.extraP && hqNeedsExtra()) { el.innerHTML = '<div class="empty">⏳ BOM·작업지시·품질 기록 불러오는 중…</div>'; await hqExtraReady(); }
+  if (!HQ.loaded || (opts && opts.reload)) { el.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>'; await loadHQ(true); }
+  if (HQ.extraP && hqNeedsExtra()) { el.innerHTML = '<div class="empty">⏳ BOM·작업지시·품질 기록 불러오는 중…</div>'; await hqExtraReady(); }
   if ((HQ.dept === 'qa') && (!_loadedAt.qc || (opts && opts.reload))) { el.innerHTML = '<div class="empty">⏳ 품질검사 기록 불러오는 중…</div>'; await loadQC().catch(()=>{}); }
   if ((HQ.tab === 'sale' || HQ.tab === 'rep') && !txLog.length) { try { const b = await api('getFullSyncBundle', {}); const arr = v => Array.isArray(v) ? v : (v && v.data) || []; if (!txLog.length) txLog = arr(b.tx).map(r => ({...r, id:+r.id||0, qty:+r.qty||0})); } catch(e) {} }
   // 불량률은 입출고·불량 이력이 필요 — 아직 동기화 전이면(본사 열람 화면 등) 직접 받아온다
@@ -14107,10 +14105,7 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  if (HQ.tab === 'dev' && (!DEV.loaded || (opts && opts.reload))) {
-    // 저장해 둔 목록을 먼저 보여 주고, 서버 최신본은 뒤에서 받아 바꾼다
-    if (!DEV.loaded && devCacheLoad()) devLoad().then(() => { if (HQ.tab === 'dev' && document.getElementById('tab-hq')?.classList.contains('on') && !document.getElementById('dev-proj') && !document.getElementById('dev-st')) renderHQ(); });
-    else { el.innerHTML = '<div class="empty">⏳ 개발 현황 불러오는 중…</div>'; await devLoad(); } }
+  if (HQ.tab === 'dev' && (!DEV.loaded || (opts && opts.reload))) { el.innerHTML = '<div class="empty">⏳ 개발 현황 불러오는 중…</div>'; await devLoad(); }
   el.innerHTML = warn + (HQ.tab === 'dev' ? devView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
@@ -14126,11 +14121,8 @@ async function devLoad(){
   if (a && a.ok) { DEV.list = a.data || []; DEV.err = ''; } else DEV.err = (a && a.error) || '불러오기 실패';
   if (u && u.ok) DEV.users = u.data || [];
   else if (isMaster) { try { if (!HQU.loaded) await hqUsersLoad(); DEV.users = (HQU.list || []).filter(x => x.active).map(x => ({email: x.email, name: x.name, title: x.title})); } catch (e) {} }
-  DEV.loaded = true; DEV.cached = false;
-  try { if (!DEV.err) localStorage.setItem('dev_cache', JSON.stringify({at: Date.now(), list: DEV.list, users: DEV.users})); } catch (e) {}
+  DEV.loaded = true;
 }
-function devCacheLoad(){ try { const c = JSON.parse(localStorage.getItem('dev_cache') || 'null'); if (!c || !Array.isArray(c.list)) return false;
-  DEV.list = c.list; DEV.users = c.users || []; DEV.loaded = true; DEV.cached = true; return true; } catch (e) { return false; } }
 function devMe(){ return USER_ROLE === 'hq' && HQ_ME ? String(HQ_ME.email || HQ_ME.id || '').toLowerCase() : ''; }
 function devFull(p){ return isMaster || hqCan('dev', 'W') || (!!devMe() && String((p && p.owner) || '').toLowerCase() === devMe()); }
 function devCanStage(p, s){ return devFull(p) || (!!devMe() && String(s.assignee || '').toLowerCase() === devMe()); }
@@ -14163,7 +14155,7 @@ function devView(){
       <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#475569;flex-wrap:wrap;gap:6px"><span>${g.done}/${g.n} 단계 완료 (${g.pct}%)${g.cur ? ` · 현재: <b>${hqE(g.cur.name)}</b>${g.cur.assignee ? ' (' + hqE(devUName(g.cur.assignee, g.cur.assigneeName)) + ')' : ''}${g.cur.plan ? ' · 계획 ' + hqE(g.cur.plan) + ' ' + devDD(g.cur.plan) : ''}` : ''}</span>
         <span style="color:#94A3B8">${p.updatedAt ? '최근 수정 ' + hqE(String(p.updatedAt).slice(0, 10)) + ' ' + hqE(p.updatedBy || '') : ''}</span></div></div>`; }).join('');
   return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-      <div><div style="font-size:20px;font-weight:800">📐 제품 개발 현황 ${DEV.cached ? '<span style="font-size:12px;font-weight:400;color:#94A3B8">⏳ 최신 내용 확인 중…</span>' : ''}</div><div style="font-size:12.5px;color:#64748B">개발 건별 단계 진행 · 단계 담당자가 직접 입력 · 책임자에게 이메일 알림 (계획일 3일 전 · 계획일 지남 · 단계 완료)</div></div>
+      <div><div style="font-size:20px;font-weight:800">📐 제품 개발 현황</div><div style="font-size:12.5px;color:#64748B">개발 건별 단계 진행 · 단계 담당자가 직접 입력 · 책임자에게 이메일 알림 (계획일 3일 전 · 계획일 지남 · 단계 완료)</div></div>
       ${isMaster || hqCan('dev', 'W') ? `<button onclick="devProjEdit(null)" style="padding:8px 16px;border-radius:8px;border:none;background:#1D4ED8;color:#fff;font-weight:700;cursor:pointer">➕ 개발 건 등록</button>` : ''}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       ${card('진행 중인 개발 건', act.length, '#1D4ED8', '#EFF6FF')}
