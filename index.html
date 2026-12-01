@@ -18750,13 +18750,14 @@ async function audLoad(){
   if (r && r.ok) AUD.data = r.data || []; else { AUD.data = AUD.data || []; AUD.err = (r && r.error) || '불러오기 실패'; }
   if (QM.view === 'audit') qmRender();
 }
+const AUD_FLD = {inspType: '검사 종류', code: '품목코드', name: '품명', cat: '구분', lot: 'LOT', workOrderId: '작업지시ID', workOrderNo: '작업지시', sampleQty: '시료 수', defectQty: '불량 수', result: '판정', inspector: '검사자', note: '비고', totalQty: '총 수량', expiry: '유효기간', attachmentName: '첨부', attachmentName2: '성적서', status: '상태', customer: '고객', item: '품목', title: '제목', rev: 'Rev', dueDate: '기한', date: '일자'};
 function audParse(t){ if (!t) return null; try { return JSON.parse(t); } catch (e) { return null; } }
 function audDiff(x){
   const a = audParse(x.before) || {}, b = audParse(x.after) || {}, skip = {updatedAt: 1, updatedBy: 1, editReason: 1, createdAt: 1, createdBy: 1};
   const f = v => { if (v == null || v === '') return '∅'; const t = typeof v === 'object' ? JSON.stringify(v) : String(v); return t.length > 80 ? t.slice(0, 80) + '…' : t; };
-  if (x.action === 'create') return Object.keys(b).filter(k => !skip[k] && b[k] !== '' && b[k] != null).slice(0, 6).map(k => `${k}: ${f(b[k])}`);
-  if (x.action === 'delete') return Object.keys(a).filter(k => !skip[k] && a[k] !== '' && a[k] != null).slice(0, 6).map(k => `${k}: ${f(a[k])}`);
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !skip[k] && JSON.stringify(a[k] ?? '') !== JSON.stringify(b[k] ?? '')).map(k => `${k}: ${f(a[k])} → ${f(b[k])}`);
+  if (x.action === 'create') return Object.keys(b).filter(k => !skip[k] && b[k] !== '' && b[k] != null).slice(0, 6).map(k => `${AUD_FLD[k] || k}: ${f(b[k])}`);
+  if (x.action === 'delete') return Object.keys(a).filter(k => !skip[k] && a[k] !== '' && a[k] != null).slice(0, 6).map(k => `${AUD_FLD[k] || k}: ${f(a[k])}`);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !skip[k] && JSON.stringify(a[k] ?? '') !== JSON.stringify(b[k] ?? '')).map(k => `${AUD_FLD[k] || k}: ${f(a[k])} → ${f(b[k])}`);
 }
 function qmAuditView(){
   if (!(isMaster || isAdmin || hqCan('qa', 'R'))) return '<div class="empty">관리자·마스터만 볼 수 있습니다. / Chỉ quản lý xem được.</div>';
