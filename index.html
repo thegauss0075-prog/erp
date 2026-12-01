@@ -18890,7 +18890,7 @@ function qmHome(){
   const calOver = tl.filter(r => qmCalState(r) === 'over').length + mg.filter(g => qmMesGaugeState(g) === 'over').length, calSoon = tl.filter(r => qmCalState(r) === 'soon').length + mg.filter(g => qmMesGaugeState(g) === 'soon').length;
   const edM = ed.filter(x => qmD(x.date).slice(0, 7) === qmMonth()).length, docRev = dc.filter(x => x.status === '개정 중').length;
   const wk = qmQC(qmWeekStart()), wkP = qmPass(wk);
-  return `<div style="font-size:12px;color:#8A95A3">${today}</div><h2 style="margin:2px 0 14px;font-size:20px">${hqE(CURRENT_USER || '')}${CURRENT_USER ? '님, ' : ''}어디로 갈까요? <span style="font-size:13px;color:#8A95A3;font-weight:400">Bạn muốn đi đâu?</span></h2>
+  return `<div style="font-size:12px;color:#8A95A3">${today}</div><h2 style="margin:2px 0 14px;font-size:20px">품질관리 현황 <span style="font-size:13px;color:#8A95A3;font-weight:400">Tình hình chất lượng</span></h2>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${qcT.length ? qmBadge('오늘 검사 ' + qcT.length + '건', 'b') : qmBadge('오늘 검사 기록 없음')}${clLate.length ? qmBadge('부적합 회신 기한 지남 ' + clLate.length + '건', 'r') : ''}${calOver ? qmBadge('검교정 기한 지남 ' + calOver + '대', 'r') : ''}${calSoon ? qmBadge('30일 내 검교정 ' + calSoon + '대', 'y') : ''}${fai.filter(x => x.status === '진행중').length ? qmBadge('FAI 진행중 ' + fai.filter(x => x.status === '진행중').length + '건', 'y') : ''}</div>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px">
     ${qmCard('cust','🔍','고객사별 검사','고객사 검사 기준과 검사 기록 · Kiểm tra theo khách hàng', `<div style="display:flex;gap:8px;flex-wrap:wrap">${custBox}</div>`)}
