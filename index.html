@@ -8459,12 +8459,22 @@ function ngCalc(r){
   return { open: r2(cur - inM + outM - adjM), inM: r2(inM), outM: r2(outM), diff: r2(cur - ((+r.prev||0) + inA - outA + adjA)) };
 }
 
+// ✅ [2026-12-02] 원자재 NG 전체 표시: 원자재(KR·VN) 중 불량 품목으로 아직 등록되지 않은 것도 0으로 보여준다
+//    (월말 실사에서 모든 원자재의 불량 수량을 넣을 수 있게. 실제 불량 등록·실사 반영 시 서버가 품목을 만든다)
+const NGV = {all: true};
+function ngAllRows(){
+  const have = new Set((DB.ng || []).map(r => r.code)), v = [];
+  ['kr', 'vn'].forEach(k => (DB[k] || []).forEach(r => { if (r.active === false || have.has(r.code)) return; have.add(r.code);
+    v.push({type: /COIL|WIRE|LITZ/i.test(r.name || '') ? 'copper' : 'mat', code: r.code, name: r.name, unit: r.unit || '', prev: 0, inng: 0, cur: 0, model: r.model || '기타 / Khác', _virtual: true}); }));
+  return [...(DB.ng || []), ...v];
+}
 function renderNG(){
   const q=(document.getElementById('ng-q').value||'').toLowerCase();
   const tp=document.getElementById('ng-tp').value;
   const modelSel=document.getElementById('ng-model');
   const modelF=modelSel?modelSel.value:'';
-  let rows=[...DB.ng];
+  const allNg = NGV.all ? ngAllRows() : [...DB.ng], nVirt = allNg.length - DB.ng.length;
+  let rows=[...allNg];
   if(tp)rows=rows.filter(r=>r.type===tp);
   if(modelF)rows=rows.filter(r=>r.model===modelF);
   if(q)rows=rows.filter(r=>r.code.toLowerCase().includes(q)||r.name.toLowerCase().includes(q));
@@ -8474,18 +8484,18 @@ function renderNG(){
   if(!rows.length){tbody.innerHTML=`<tr><td colspan="10"><div class="empty">검색 결과 없음 / Không có kết quả</div></td></tr>`;return;}
   const grp={};
   rows.forEach(r=>{const m=r.model||'기타 / Khác';(grp[m]=grp[m]||[]).push(r);});
-  let html='';
+  let html=`<tr class="no-print"><td colspan="10" style="padding:6px 12px;background:#f8fafc;font-size:12.5px"><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${NGV.all ? 'checked' : ''} onchange="NGV.all=this.checked;renderNG()" style="width:auto;margin:0"> 원자재 NG 전체 표시 / Hiện tất cả NVL NG <span style="color:#888">(불량 품목 미등록 원자재 ${NGV.all ? nVirt : (ngAllRows().length - DB.ng.length)}개 포함 — 회색, 재고 0)</span></label></td></tr>`;
   Object.entries(grp).sort(([a],[b])=>a.localeCompare(b)).forEach(([m,items])=>{
     const totalNG=items.reduce((s,r)=>s+ngCalc(r).inM,0);
     html+=`<tr style="background:#fff8f8"><td colspan="10" style="padding:8px 12px;font-weight:700;font-size:13px;color:#991b1b;border-top:2px solid #fca5a5">⚙️ ${m} <span style="font-size:11px;font-weight:400;color:#aaa;margin-left:6px">${items.length}개 품목${totalNG>0?' · 이번달 불량 등록: '+totalNG.toFixed(2).replace(/\.00$/,''):''}</span></td></tr>`;
     items.forEach(r=>{
       const c=ngCalc(r);
       // 관리자 버튼
-      const adminBtns = isAdmin
+      const adminBtns = r._virtual ? '<span style="font-size:11px;color:#aaa">미등록</span>' : isAdmin
         ? `<button class="edit-btn" onclick="openNGItemEdit('${r.code}')" style="background:#fef3c7;border-color:#f59e0b" title="불량 품목 수정">✏️</button>
            <button class="edit-btn" onclick="openNGItemDel('${r.code}')" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c" title="불량 품목 숨김">🗑️</button>`
         : '';
-      html+=`<tr ${r.active===false?'style="opacity:0.4"':''}>
+      html+=`<tr ${r.active===false?'style="opacity:0.4"':r._virtual?'style="opacity:0.55"':''}>
         <td style="overflow:hidden;text-overflow:ellipsis"><span class="badge ${tb[r.type]}">${tl[r.type]}</span></td>
         <td style="font-size:12px;color:#888;overflow:hidden;text-overflow:ellipsis">${m}</td>
         <td style="font-family:monospace;font-size:12px">${r.code}</td>
@@ -12648,7 +12658,7 @@ function mcRender(){
 //  재고 조정으로 기록한다. 현재고도 실사 수량에 맞춰지고, 월초·월말 재고에 반영된다.
 // ════════════════════════════════════════════════════════════
 const ST = {cat: 'KR', mode: 'today', q: '', cnt: {}};
-const stArr = c => c === 'NG' ? (DB.ng || []) : (DB[c.toLowerCase()] || []);
+const stArr = c => c === 'NG' ? ngAllRows() : (DB[c.toLowerCase()] || []);
 const stAt = (c, r, ts) => c === 'NG' ? ngStockAt(r, ts) : invStockAt({...r, cat: c}, ts);   // 불량은 불량 이력으로 계산
 function stRows(){ const end = Math.min(mcMonthEnd(MC.month), Date.now());
   return stArr(ST.cat).filter(r => r.active !== false).map(r => ({code: r.code, name: r.name, unit: r.unit || '', cur: +r.cur || 0, me: stAt(ST.cat, r, end)})); }
@@ -12687,12 +12697,12 @@ async function stSave(base){
   Object.entries(ST.cnt).forEach(([k, v]) => { if (v === '' || v === undefined || !isFinite(+v)) return; const [cat, code] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
     const r = stArr(cat).find(x => x.code === code); if (!r) return;
     const counted = ST.mode === 'today' ? +v : Math.round(((+r.cur || 0) + (+v - stAt(cat, r, end))) * 1000) / 1000;   // 월말 기준이면 그 뒤 입출고를 더해 현재 수량으로 바꾼다
-    items.push({cat, code, counted, name: r.name, diff: Math.round((counted - (+r.cur || 0)) * 1000) / 1000}); });
+    items.push({cat, code, counted, name: r.name, unit: r.unit || '', model: r.model || '', ngType: r.type || 'mat', diff: Math.round((counted - (+r.cur || 0)) * 1000) / 1000}); });
   const ch = items.filter(x => x.diff);
   if (!items.length) { err.textContent = '실사 수량을 입력한 품목이 없습니다.'; err.style.display = 'block'; return; }
   if (!confirm(`${base} 기준 재고 실사를 반영합니다.\n입력 ${items.length}개 · 차이 있는 품목 ${ch.length}개\n\n${ch.slice(0, 12).map(x => `${x.code} ${x.diff > 0 ? '+' : ''}${x.diff}`).join('\n')}${ch.length > 12 ? `\n… 외 ${ch.length - 12}개` : ''}\n\n현재고가 실사 수량으로 바뀌고, 차이는 ${base} 재고 조정으로 기록됩니다. 진행할까요?`)) return;
   btn.disabled = true; btn.textContent = '⏳ 저장 중…';
-  const res = await api('stockTakeBatch', {items: items.map(x => ({cat: x.cat, code: x.code, counted: x.counted})), baseDate: base, reason, user: CURRENT_USER || '법인장', token: ADMIN_TOKEN});
+  const res = await api('stockTakeBatch', {items: items.map(x => x.cat === 'NG' ? {cat: x.cat, code: x.code, counted: x.counted, name: x.name, unit: x.unit, model: x.model, ngType: x.ngType} : {cat: x.cat, code: x.code, counted: x.counted}), baseDate: base, reason, user: CURRENT_USER || '법인장', token: ADMIN_TOKEN});
   if (!res || !res.ok) { err.textContent = '저장 실패: ' + ((res && res.error) || '서버 응답 없음'); err.style.display = 'block'; btn.disabled = false; btn.textContent = '📋 다시 시도'; return; }
   ST.cnt = {}; _swrBypassUntil = Date.now() + 30e3; await syncNow(true);
   alert(`✅ 재고 실사 반영 완료\n조정 ${res.changed}개 · 차이 없음 ${res.same}개${res.missing && res.missing.length ? '\n⚠️ 품목을 찾지 못함: ' + res.missing.join(', ') : ''}\n\n이제 월말 재고 확정을 하면 실사 반영된 재고로 기록됩니다.`);
