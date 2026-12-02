@@ -2107,5 +2107,96 @@ document.addEventListener('keydown', e => { const t = e.target;
   if (/[ㄱ-ㆎ가-힣]/.test(t.value)) { t.value = koToEn(t.value); toast('⌨️ 한글 입력 상태로 스캔되어 영문으로 바꿨습니다. 한/영 키로 영문으로 바꿔 두세요.', 4000); } }, true);
 
 </script>
+<script>
+// 🇻🇳 [2026-12-02] 현장 화면 베트남어 병기 (SQ 심사 대비 — 작업자가 이해하는 언어로)
+//   ① 화면: 버튼·표 머리글·제목·안내 문구가 아래 사전과 정확히 같으면 바로 밑에 베트남어(.vi)를 붙인다
+//   ② 알림창·확인창·토스트: 한국어만 있는 메시지에 베트남어 한 줄을 덧붙인다
+//   저장되는 값(설비 상태 등)은 바꾸지 않는다 — 화면에 보이는 글자만 덧붙임
+const VI = {
+  '바꾸기':'Đổi','카메라':'Camera','작업지시':'Lệnh SX','시작':'Bắt đầu','중간 저장':'Lưu giữa ca','시작 취소':'Hủy bắt đầu',
+  '종료·실적 입력':'Kết thúc · nhập kết quả','QR 인쇄':'In QR','공정':'Công đoạn','양품 누계':'Tổng hàng đạt','불량':'Lỗi','완성':'Hoàn thành',
+  '시간':'Giờ','품목':'Sản phẩm','작업자':'Công nhân','설비':'Máy','양품':'Đạt','불량 사유':'Lý do lỗi','취소':'Hủy','닫기':'Đóng','확인':'Xác nhận',
+  '권선 불량':'Lỗi quấn dây','L값 불량':'Lỗi giá trị L','내전압 불량':'Lỗi chịu điện áp','외관 불량':'Lỗi ngoại quan','치수 불량':'Lỗi kích thước',
+  '납땜 불량':'Lỗi hàn','자재 불량':'Lỗi NVL','기타':'Khác','실적 입력':'Nhập kết quả','저장':'Lưu','계획':'Kế hoạch','수량':'Số lượng',
+  '가동':'Chạy','정지':'Dừng','셋업':'Cài đặt','대기':'Chờ','일상점검':'Kiểm tra hằng ngày','이상':'Bất thường','미점검':'Chưa kiểm tra',
+  '예방보전':'Bảo trì phòng ngừa','지남':'Quá hạn','이번 달':'Tháng này','보전 항목':'Hạng mục bảo trì','주기':'Chu kỳ','다음 예정':'Lần tới','예정':'Dự kiến',
+  '점검 내용·측정값':'Nội dung kiểm tra · giá trị đo','조치 내용':'Biện pháp xử lý','교체 부품 (품명·수량)':'Phụ tùng thay (tên · SL)',
+  '소요 시간(분)':'Thời gian (phút)','비고':'Ghi chú','설비를 멈추고 작업함 (비가동)':'Dừng máy để làm (không chạy)',
+  '작업표준서':'Tiêu chuẩn công việc','공정 패트롤':'Tuần tra công đoạn','검사자':'Người kiểm tra','작업지시 번호':'Số lệnh SX','항목':'Hạng mục',
+  '기준 / 방법 / 시료':'Tiêu chuẩn / phương pháp / mẫu','기준 / 방법':'Tiêu chuẩn / phương pháp','결과':'Kết quả','측정값':'Giá trị đo','값':'Giá trị',
+  '핀홀 수':'Số lỗ kim','와이어 LOT (라벨 스캔)':'LOT dây (quét nhãn)','전부 OK':'Tất cả OK','이 설비 전부 OK':'Máy này tất cả OK',
+  '일자':'Ngày','시각':'Giờ','와이어 LOT':'LOT dây','판정':'Đánh giá','작성':'Lập','검토':'Kiểm tra','승인':'Duyệt',
+  '처리할 것':'Cần xử lý','전체':'Tất cả','완료':'Hoàn thành','부적합 대장':'Sổ hàng không phù hợp','처리 대기':'Chờ xử lý','승인 대기':'Chờ duyệt',
+  '처리 중':'Đang xử lý','처리 결정':'Quyết định xử lý','반려':'Trả lại','수정':'Sửa','재작업 결과':'Kết quả sửa lại','번호':'Số','발생':'Phát sinh',
+  '작업지시 · LOT':'Lệnh SX · LOT','작업자 · 설비':'Công nhân · máy','원인 · 대책':'Nguyên nhân · đối sách','처리':'Xử lý','결정 · 승인':'Quyết định · duyệt',
+  '상태':'Trạng thái','처리 방법':'Cách xử lý','발생 원인':'Nguyên nhân','재발 방지 대책':'Biện pháp chống tái phát','메모':'Ghi chú',
+  '결정 저장 → 승인 요청':'Lưu quyết định → yêu cầu duyệt','재작업':'Sửa lại','폐기':'Hủy bỏ','특채':'Chấp nhận đặc biệt','불량 사유 파레토':'Pareto lý do lỗi',
+  '기간 불량 수량':'Số lỗi trong kỳ','재작업 양품':'Đạt sau sửa','비율':'Tỷ lệ','누적':'Lũy kế','설비 상태':'Trạng thái máy','공정 순서':'Thứ tự công đoạn',
+  '가동률':'Hiệu suất máy','설비 가동 중':'Máy đang chạy','진행 중':'Đang làm','진행중':'Đang làm','작업지시 진행':'Tiến độ lệnh SX',
+  '오늘 공정별 양품':'Hàng đạt theo công đoạn hôm nay','공정별 오늘 양품':'Hàng đạt theo công đoạn hôm nay','오늘 완성':'Hoàn thành hôm nay',
+  '오늘 완성 · 완제품 (TP)':'Hoàn thành hôm nay · thành phẩm','오늘 완성 · 반제품 (BTP)':'Hoàn thành hôm nay · bán thành phẩm',
+  '오늘 가동률 (계획 정지 제외)':'Hiệu suất hôm nay (trừ dừng kế hoạch)','공정 불량률 · 불량':'Tỷ lệ lỗi công đoạn','감독하 작업':'Làm có giám sát',
+  '아직 실적이 없습니다.':'Chưa có kết quả.','찍은 LOT 없음':'Chưa quét LOT','설비 없음':'Không có máy','필수':'Bắt buộc','허용':'Cho phép',
+  '이 공정 자격이 있는 작업자가 없습니다.':'Không có công nhân đủ điều kiện cho công đoạn này.',
+  '이번에 넘기는 수량만 넣으세요. 작업은 계속 진행 중으로 남습니다.':'Chỉ nhập số lượng lần này. Công việc vẫn tiếp tục.',
+  '시작할 때 찍은 LOT이 들어 있습니다. 중간에 자재를 바꿨으면 새 LOT을 추가로 찍으세요.':'Đã có LOT quét lúc bắt đầu. Nếu đổi NVL giữa chừng, hãy quét thêm LOT mới.',
+  '지난번 LOT이 자동으로 들어 있습니다. 새 자재를 뜯었으면 ✕로 빼고 새로 찍으세요.':'LOT lần trước đã tự điền. Nếu mở NVL mới, bấm ✕ để bỏ rồi quét lại.',
+  '지금 올리는 자재 라벨을 찍으세요. 지난번 LOT이 들어 있으면 같은 자재인지 확인하세요.':'Quét nhãn NVL đang dùng. Nếu có LOT lần trước, kiểm tra có đúng NVL không.',
+  '공정 줄을 누르면 그 공정으로 바꿉니다. 누계는 오늘 이 기기가 받은 기록 기준입니다. 전체 누계는 📊 보고서에서 보세요.':'Chạm dòng công đoạn để đổi công đoạn. Tổng theo dữ liệu máy này hôm nay; tổng đầy đủ xem ở 📊 Báo cáo.',
+  '측정값을 꼭 기록하고, 기준을 벗어나면 작업하지 말고 바로 관리자에게 알리세요.':'Phải ghi giá trị đo; nếu ngoài tiêu chuẩn, dừng làm và báo quản lý ngay.',
+  'CTQ 중점관리 공정':'Công đoạn trọng điểm CTQ','점검 항목이 없습니다.':'Không có hạng mục kiểm tra.','패트롤 항목이 없습니다.':'Không có hạng mục tuần tra.',
+  '해당하는 부적합이 없습니다.':'Không có hàng không phù hợp.','진행할 작업지시가 없습니다.':'Không có lệnh SX đang làm.','불러오는 중…':'Đang tải…',
+  '등록된 작업자가 없습니다. 🛠 기준정보에서 추가하세요.':'Chưa có công nhân. Thêm ở 🛠 Dữ liệu gốc.','등록된 설비가 없습니다. 🛠 기준정보에서 설비를 추가하세요.':'Chưa có máy. Thêm ở 🛠 Dữ liệu gốc.',
+  '이 기간 불량이 없습니다.':'Không có lỗi trong kỳ này.','누적 80% 안에 드는 사유(빨간 막대)부터 원인 분석·대책을 세우면 효과가 큽니다.':'Phân tích nguyên nhân từ các lý do trong 80% lũy kế (cột đỏ) trước sẽ hiệu quả nhất.',
+  '실적에 불량이 들어오면 자동으로 올라옵니다. 처리 방법을 정하고 관리자가 승인하면 재작업·폐기·특채로 마무리됩니다.':'Lỗi trong kết quả tự động vào sổ. Chọn cách xử lý, quản lý duyệt → sửa lại / hủy bỏ / chấp nhận đặc biệt.',
+  '📝 실적 입력':'Nhập kết quả','⚙️ 설비':'Máy','📺 현황판':'Bảng hiện trạng','🚫 부적합':'Không phù hợp','📊 보고서':'Báo cáo','🛠 기준정보':'Dữ liệu gốc'
+};
+const VI_MSG = [
+  [/양품 또는 불량 수량을 넣어주세요/, 'Nhập số lượng đạt hoặc lỗi.'], [/불량 사유를 골라주세요/, 'Chọn lý do lỗi.'],
+  [/양품 누계가 계획/, 'Tổng hàng đạt vượt kế hoạch. Vẫn lưu?'], [/씩 맞지 않습니다/, 'Số lượng không khớp theo bộ. Vẫn lưu?'],
+  [/이 작업 시작을 취소할까요/, 'Hủy bắt đầu công việc này?'], [/시작을 취소했습니다/, 'Đã hủy bắt đầu'],
+  [/에 시작한 작업이 있습니다/, 'Đã có công việc đang làm — kết thúc ở mục Đang làm phía trên.'], [/사용 중입니다\. 그래도 시작할까요/, 'Máy đang được dùng. Vẫn bắt đầu?'],
+  [/유효기간 지난 LOT/, 'Đã bỏ LOT hết hạn. Quét NVL mới.'], [/작업지시를 찾지 못했습니다/, 'Không tìm thấy lệnh SX'], [/공정으로 바꿨습니다/, 'Đã đổi công đoạn'],
+  [/예방보전 항목이 없습니다/, 'Máy này không có hạng mục bảo trì.'], [/저장 실패/, 'Lưu thất bại'], [/저장했습니다\. 다음 예정일/, 'Đã lưu. Xem ngày bảo trì tiếp theo.'],
+  [/^값을 입력하세요/, 'Nhập giá trị.'], [/^결과\(OK\/NG\)를 고르세요\.$/, 'Chọn kết quả OK/NG.'], [/NG 항목이 있으면 특이사항/, 'Có NG thì phải ghi chú biện pháp xử lý.'],
+  [/패트롤 기록이 이미 있습니다/, 'Đã có bản ghi tuần tra. Ghi thêm?'], [/물 패트롤 — 이상 없음/, 'Tuần tra — không bất thường'], [/물 패트롤 NG/, 'Tuần tra NG — dừng dùng LOT, báo quản lý'],
+  [/삭제 사유를 입력하세요/, 'Nhập lý do xóa'], [/삭제했습니다/, 'Đã xóa'], [/밖이라 OK를 고를 수 없습니다/, 'Ngoài phạm vi cho phép — không chọn OK được'],
+  [/^측정값을 입력하세요/, 'Nhập giá trị đo.'], [/^결과를 고르세요/, 'Chọn kết quả.'], [/점검 저장 — NG 있음/, 'Đã lưu — có NG'], [/점검 완료 — 이상 없음/, 'Kiểm tra xong — không bất thường'],
+  [/NG 항목이 있습니다\. 설비를/, 'Có hạng mục NG. Chuyển máy sang Dừng (hỏng máy)?'], [/이미 같은 상태입니다/, 'Đã ở trạng thái này'],
+  [/유효기간이 지난 마스터 샘플이 있어/, 'Mẫu chuẩn hết hạn — không chọn OK được.'], [/^설비를 고르세요/, 'Chọn máy.'], [/중간 저장 — 양품/, 'Đã lưu giữa ca'],
+  [/^✅.*저장/, 'Đã lưu'], [/실적 저장/, 'Đã lưu kết quả'], [/처리 방법을 골라주세요/, 'Chọn cách xử lý.'], [/발생 원인을 적어주세요/, 'Ghi nguyên nhân.'],
+  [/특채는 고객 승인 번호가/, 'Chấp nhận đặc biệt cần số duyệt của khách hàng.'], [/처리 방법을 저장했습니다/, 'Đã lưu cách xử lý — chờ quản lý duyệt'],
+  [/다른 사람이 먼저 처리했습니다/, 'Người khác đã xử lý trước. Đang tải lại.'], [/팝업 차단을 해제해주세요/, 'Hãy cho phép cửa sổ bật lên.'],
+  [/한글 입력 상태로 스캔되어/, 'Đang ở chế độ gõ tiếng Hàn — đã đổi sang tiếng Anh. Hãy chuyển bàn phím sang tiếng Anh.'],
+  [/^불러오기 실패/, 'Tải thất bại']
+];
+const VI_RE = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+function viMsg(m){ m = String(m == null ? '' : m); if (!/[가-힣]/.test(m) || VI_RE.test(m)) return m; const hit = VI_MSG.find(([re]) => re.test(m)); return hit ? m + '\n' + hit[1] : m; }
+(function(){ const a = window.alert.bind(window), c = window.confirm.bind(window);
+  window.alert = m => a(viMsg(m)); window.confirm = m => c(viMsg(m));
+  if (typeof toast === 'function') { const t0 = toast; toast = function(t, ms){ const v = viMsg(t); return t0(v === t ? t : v.replace('\n', ' · '), ms); }; }
+})();
+const VI_SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|CODE|PRE)$/;
+function viKey(t){ return String(t || '').replace(/\s+/g, ' ').trim().replace(/^[\s▶＋✕⏱📥📝🔧👷📷🔄🔖📋🔁🎓⚙️📺🚫📊🛠✔✅⚠️①②③④⑤]+\s*/u, '').replace(/[:：]\s*$/, ''); }
+function viDeco(root){
+  if (!root || root.nodeType !== 1 || root.closest && root.closest('.vi')) return;
+  root.querySelectorAll('option').forEach(o => { if (o.dataset.vi) return; const v = VI[viKey(o.textContent)]; if (v) { o.textContent = o.textContent.trim() + ' / ' + v; o.dataset.vi = '1'; } });
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), todo = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const p = n.parentElement; if (!p || VI_SKIP.test(p.tagName) || p.closest('.vi,[data-novi]')) continue;
+    if (!/[가-힣]/.test(n.nodeValue)) continue;
+    const ns = n.nextSibling; if (ns && ns.nodeType === 1 && ns.classList && ns.classList.contains('vi')) continue;
+    if (p.querySelector(':scope > .vi')) continue;
+    const k = viKey(n.nodeValue), v = VI[k] || VI[n.nodeValue.trim()]; if (v) todo.push([n, v]);
+  }
+  todo.forEach(([n, v]) => { const sp = document.createElement('span'); sp.className = 'vi'; sp.textContent = v; n.parentNode.insertBefore(sp, n.nextSibling); });
+}
+(function(){ let tm = null, pend = new Set();
+  const flush = () => { tm = null; const xs = [...pend]; pend.clear(); xs.forEach(x => { try { if (x.isConnected) viDeco(x); } catch (e) {} }); };
+  new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(x => { if (x.nodeType === 1 && !(x.classList && x.classList.contains('vi'))) pend.add(x); else if (x.nodeType === 3 && x.parentElement) pend.add(x.parentElement); })); if (!tm) tm = setTimeout(flush, 20); })
+    .observe(document.body, {childList: true, subtree: true});
+  viDeco(document.body);
+})();
+</script>
 </body>
 </html>
