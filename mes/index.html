@@ -2180,7 +2180,7 @@ const VI_SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|CODE|PRE)$/;
 function viKey(t){ return String(t || '').replace(/\s+/g, ' ').trim().replace(/^[\s▶＋✕⏱📥📝🔧👷📷🔄🔖📋🔁🎓⚙️📺🚫📊🛠✔✅⚠️①②③④⑤]+\s*/u, '').replace(/[:：]\s*$/, ''); }
 function viDeco(root){
   if (!root || root.nodeType !== 1 || root.closest && root.closest('.vi')) return;
-  root.querySelectorAll('option').forEach(o => { if (o.dataset.vi) return; const v = VI[viKey(o.textContent)]; if (v) { if (!o.hasAttribute('value')) o.value = o.textContent; o.textContent = o.textContent.trim() + ' / ' + v; o.dataset.vi = '1'; }   // 값(value)은 원래 한국어 그대로 — 저장값이 바뀌지 않게 });
+  root.querySelectorAll('option').forEach(o => { if (o.dataset.vi) return; const v = VI[viKey(o.textContent)]; if (v) { if (!o.hasAttribute('value')) o.value = o.textContent; o.textContent = o.textContent.trim() + ' / ' + v; o.dataset.vi = '1'; } });
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), todo = [];
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const p = n.parentElement; if (!p || VI_SKIP.test(p.tagName) || p.closest('.vi,[data-novi]')) continue;
