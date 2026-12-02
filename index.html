@@ -8440,7 +8440,9 @@ function ngmPrint(){
 }
 // ✅ [2026-11-07] 이력 시각: 서버 id는 저장 순간의 시각(ms)이라 가장 정확하다. dt('MM/dd HH:mm')는 연도가 없어
 //    Date.parse하면 2001년으로 읽히므로, id가 시각처럼 보이면 id를 쓰고 아니면 dt를 읽는다.
-function txTime(t){ const id = +t.id || 0; if (id > 1e12 && id < 4e12) return id; const d = Date.parse(t.dt); return isNaN(d) ? 0 : d; }
+// 📋 [2026-12-02] 기준일 소급 실사 조정: 메모의 [실사 기준일 YYYY-MM-DD]를 그날 23:59:59(베트남)로 본다 → 월초·월말 재고에 반영
+function txEffAt(t){ const m = /\[실사 기준일 (\d{4})-(\d{2})-(\d{2})\]/.exec(String(t && t.note || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], 23, 59, 59) - 7*3600e3 : 0; }
+function txTime(t){ const e = txEffAt(t); if (e) return e; const id = +t.id || 0; if (id > 1e12 && id < 4e12) return id; const d = Date.parse(t.dt); return isNaN(d) ? 0 : d; }
 function vnMonthStart(){ const now = new Date(Date.now() + 7*3600e3); return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 7*3600e3; }
 // ✅ [2026-11-07] 월초 재고 = 현재고 − 이번 달(베트남 1일 0시 이후) 입고 + 출고 ∓ 조정.
 //    예전 '전월재고'는 월말 마감 버튼으로 찍어둔 값이라 마감을 빠뜨리거나 저장이 잘못되면 틀린 채로 남았다.
@@ -12624,7 +12626,7 @@ function mcRender(){
   box.innerHTML = `<h3>📅 월말 재고 확정 <span style="font-size:12px;color:#888;font-weight:400">/ Chốt tồn kho cuối tháng</span></h3>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
       <label style="font-size:13px;font-weight:600">확정할 달</label><input type="month" id="mc-month" value="${MC.month}" onchange="MC.month=this.value;mcRender()" style="padding:6px 8px;border:1px solid #ccc;border-radius:6px">
-      <span style="flex:1"></span><button class="cp-back" onclick="mcHistory()">📚 확정 기록</button></div>
+      <span style="flex:1"></span>${isMaster ? `<button class="cp-back" style="border-color:#0f766e;color:#0f766e" onclick="stOpen()">📋 실사 수량 입력 (소급 조정)</button>` : ''}<button class="cp-back" onclick="mcHistory()">📚 확정 기록</button></div>
     <p style="font-size:12.5px;color:#555;line-height:1.6;margin:0 0 10px">
       ${+MC.month.slice(5)}월 말일 기준 재고를 입출고 이력으로 계산했습니다 (현재고 − 그 뒤 입출고). 실사 재고와 맞는지 확인한 뒤 확정하세요.<br>
       재공(WIP)은 이력이 없어 지금 값으로 기록됩니다. 확정해도 현재고·월초재고는 바뀌지 않습니다.</p>
@@ -12639,6 +12641,59 @@ function mcRender(){
     <div id="mc-err" style="color:#b91c1c;font-size:12px;margin-top:6px;display:none"></div>
     <div class="ov-actions"><button class="cp-back" onclick="closeOv('month-close-ov')">닫기</button>
       <button class="ov-save" id="mc-go" style="background:#7c3aed" onclick="confirmMonthClose()">📅 ${+MC.month.slice(5)}월 재고 확정</button></div>`;
+}
+// ════════════════════════════════════════════════════════════
+//  📋 기준일 소급 재고 실사 (2026-12-02, 마스터만)
+//  월말에 실사를 못 했을 때: 오늘 센 수량(또는 월말 기준 수량)을 넣으면 차이를 월말 날짜의
+//  재고 조정으로 기록한다. 현재고도 실사 수량에 맞춰지고, 월초·월말 재고에 반영된다.
+// ════════════════════════════════════════════════════════════
+const ST = {cat: 'KR', mode: 'today', q: '', cnt: {}};
+function stRows(){ const end = Math.min(mcMonthEnd(MC.month), Date.now()), k = ST.cat.toLowerCase();
+  return (DB[k] || []).filter(r => r.active !== false).map(r => { const x = {...r, cat: ST.cat}; return {code: r.code, name: r.name, unit: r.unit || '', cur: +r.cur || 0, me: invStockAt(x, end)}; }); }
+function stDiff(row){ const v = ST.cnt[ST.cat + '|' + row.code]; if (v === undefined || v === '') return null; return Math.round(((+v) - (ST.mode === 'today' ? row.cur : row.me)) * 1000) / 1000; }
+function stOpen(){ if (!isMaster) { alert('마스터(법인장)만 할 수 있습니다.'); return; } stRender(); }
+function stRender(){
+  const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return;
+  const mEnd = new Date(mcMonthEnd(MC.month) - 864e5 + 7*3600e3).toISOString().slice(0, 10), f = v => (+v || 0).toLocaleString();
+  const q = ST.q.toLowerCase(), rows = stRows().filter(r => !q || (r.code + ' ' + r.name).toLowerCase().includes(q));
+  const entered = Object.keys(ST.cnt).filter(k => ST.cnt[k] !== '' && ST.cnt[k] !== undefined).length;
+  box.innerHTML = `<h3>📋 재고 실사 입력 — 기준일 ${mEnd} <span style="font-size:12px;color:#888;font-weight:400">/ Kiểm kê (ngày chốt ${mEnd})</span></h3>
+    <p style="font-size:12.5px;color:#555;line-height:1.6;margin:0 0 8px">센 수량을 넣으면 전산과의 차이를 <b>${mEnd} 재고 조정</b>으로 기록합니다. 현재고도 실사 수량에 맞춰지고, ${+MC.month.slice(5)}월 말·다음 달 월초 재고에 반영됩니다. 빈칸은 바꾸지 않습니다.</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+      ${['TP','BTP','KR','VN','VTTH'].map(c => `<button class="cp-back" style="${ST.cat === c ? 'background:#0f766e;color:#fff;border-color:#0f766e' : ''}" onclick="ST.cat='${c}';stRender()">${CL[c] || c}</button>`).join('')}
+      <span style="flex:1"></span>
+      <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'today' ? 'checked' : ''} onchange="ST.mode='today';stRender()" style="width:auto"> 오늘 센 수량</label>
+      <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'me' ? 'checked' : ''} onchange="ST.mode='me';stRender()" style="width:auto"> ${mEnd} 기준 수량</label>
+      <input id="st-q" placeholder="코드·품명 검색" value="${ST.q.replace(/"/g, '&quot;')}" oninput="ST.q=this.value;clearTimeout(window._stq);window._stq=setTimeout(()=>{stRender();const i=document.getElementById('st-q');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)" style="padding:6px 8px;border:1px solid #ccc;border-radius:6px;width:160px"></div>
+    <div style="max-height:46vh;overflow:auto;border:1px solid #eee;border-radius:6px;margin-bottom:8px"><table style="width:100%;font-size:12px"><thead><tr><th>코드</th><th>품명</th><th>단위</th><th style="text-align:right">${mEnd} 전산</th><th style="text-align:right">현재고 (전산)</th><th style="text-align:right">실사 수량</th><th style="text-align:right">차이</th></tr></thead><tbody>
+      ${rows.map(r => { const k = ST.cat + '|' + r.code, d = stDiff(r);
+        return `<tr><td style="font-family:monospace;font-size:11px">${r.code}</td><td>${r.name}</td><td>${r.unit}</td><td style="text-align:right">${f(r.me)}</td><td style="text-align:right">${f(r.cur)}</td>
+          <td style="text-align:right"><input type="number" step="any" value="${ST.cnt[k] ?? ''}" oninput="ST.cnt['${k}']=this.value;const d=stDiff({cur:${r.cur},me:${r.me},code:'${r.code.replace(/'/g, "\\'")}'});const c=this.closest('tr').lastElementChild;c.textContent=d===null?'':(d>0?'+':'')+d.toLocaleString();c.style.color=d>0?'#15803d':d<0?'#b91c1c':'#64748b';document.getElementById('st-n').textContent=Object.values(ST.cnt).filter(v=>v!==''&&v!==undefined).length" style="width:90px;padding:4px 6px;text-align:right;border:1px solid #cbd5e1;border-radius:5px"></td>
+          <td style="text-align:right;font-weight:700;color:${d > 0 ? '#15803d' : d < 0 ? '#b91c1c' : '#64748b'}">${d === null ? '' : (d > 0 ? '+' : '') + d.toLocaleString()}</td></tr>`; }).join('') || '<tr><td colspan="7" style="text-align:center;color:#888;padding:14px">품목이 없습니다</td></tr>'}
+    </tbody></table></div>
+    <div style="font-size:12.5px;margin-bottom:6px">입력한 품목 <b id="st-n">${entered}</b>개 (모든 구분 합계) · ${ST.mode === 'today' ? '오늘 센 수량은 그 사이 입출고가 이미 반영된 수량이라 현재고와 비교합니다.' : '월말 기준 수량은 ' + mEnd + ' 전산 재고와 비교합니다.'}</div>
+    <div class="ov-fr"><label>사유 (필수)</label><input id="st-reason" value="${mEnd.slice(5).replace('-', '/')} 기준 월말 재고 실사 (${vnDt().slice(0, 5)} 실시)"></div>
+    <div id="st-err" style="color:#b91c1c;font-size:12px;margin-top:6px;display:none"></div>
+    <div class="ov-actions"><button class="cp-back" onclick="mcRender()">← 월말 확정</button><button class="ov-save" id="st-go" style="background:#0f766e" onclick="stSave('${mEnd}')">📋 실사 반영</button></div>`;
+}
+async function stSave(base){
+  const btn = document.getElementById('st-go'), err = document.getElementById('st-err'); if (btn.disabled) return;
+  const reason = (document.getElementById('st-reason').value || '').trim();
+  if (reason.length < 2) { err.textContent = '사유를 입력하세요.'; err.style.display = 'block'; return; }
+  const end = Math.min(mcMonthEnd(MC.month), Date.now()), items = [];
+  Object.entries(ST.cnt).forEach(([k, v]) => { if (v === '' || v === undefined || !isFinite(+v)) return; const [cat, code] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+    const r = (DB[cat.toLowerCase()] || []).find(x => x.code === code); if (!r) return;
+    const counted = ST.mode === 'today' ? +v : Math.round(((+r.cur || 0) + (+v - invStockAt({...r, cat}, end))) * 1000) / 1000;   // 월말 기준이면 그 뒤 입출고를 더해 현재 수량으로 바꾼다
+    items.push({cat, code, counted, name: r.name, diff: Math.round((counted - (+r.cur || 0)) * 1000) / 1000}); });
+  const ch = items.filter(x => x.diff);
+  if (!items.length) { err.textContent = '실사 수량을 입력한 품목이 없습니다.'; err.style.display = 'block'; return; }
+  if (!confirm(`${base} 기준 재고 실사를 반영합니다.\n입력 ${items.length}개 · 차이 있는 품목 ${ch.length}개\n\n${ch.slice(0, 12).map(x => `${x.code} ${x.diff > 0 ? '+' : ''}${x.diff}`).join('\n')}${ch.length > 12 ? `\n… 외 ${ch.length - 12}개` : ''}\n\n현재고가 실사 수량으로 바뀌고, 차이는 ${base} 재고 조정으로 기록됩니다. 진행할까요?`)) return;
+  btn.disabled = true; btn.textContent = '⏳ 저장 중…';
+  const res = await api('stockTakeBatch', {items: items.map(x => ({cat: x.cat, code: x.code, counted: x.counted})), baseDate: base, reason, user: CURRENT_USER || '법인장', token: ADMIN_TOKEN});
+  if (!res || !res.ok) { err.textContent = '저장 실패: ' + ((res && res.error) || '서버 응답 없음'); err.style.display = 'block'; btn.disabled = false; btn.textContent = '📋 다시 시도'; return; }
+  ST.cnt = {}; _swrBypassUntil = Date.now() + 30e3; await syncNow(true);
+  alert(`✅ 재고 실사 반영 완료\n조정 ${res.changed}개 · 차이 없음 ${res.same}개${res.missing && res.missing.length ? '\n⚠️ 품목을 찾지 못함: ' + res.missing.join(', ') : ''}\n\n이제 월말 재고 확정을 하면 실사 반영된 재고로 기록됩니다.`);
+  mcRender();
 }
 async function confirmMonthClose() {
   const btn = document.getElementById('mc-go'); if (btn && btn.disabled) return;
