@@ -8466,7 +8466,7 @@ function ngAllRows(){
   const have = new Set((DB.ng || []).map(r => r.code)), v = [];
   // 제품 구조 자재(코어·코일·베이스·커버·노멕스·보빈 등)만 — 테이프·솔더·접착제·플럭스·라벨·포장재·트레이는 불량 재고 대상이 아니라 뺀다
   const NG_MAT = /CORE|COIL|WIRE|LITZ|PEW|BASE|COVER|\bTOP\b|BOTTOM|NOMEX|BOBBIN|PCB GAP|CASE|HOUSING|TERMINAL/i;
-  ['kr', 'vn'].forEach(k => (DB[k] || []).forEach(r => { if (r.active === false || have.has(r.code) || !NG_MAT.test(r.name || '')) return; have.add(r.code);
+  ['kr', 'vn'].forEach(k => (DB[k] || []).forEach(r => { if (r.active === false || have.has(r.code) || !NG_MAT.test(r.name || '') || /SOLDER|TAPE|ADHESIVE|FLUX|LABEL|TRAY/i.test(r.name || '')) return; have.add(r.code);
     v.push({type: /COIL|WIRE|LITZ/i.test(r.name || '') ? 'copper' : 'mat', code: r.code, name: r.name, unit: r.unit || '', prev: 0, inng: 0, cur: 0, model: r.model || '기타 / Khác', _virtual: true}); }));
   return [...(DB.ng || []), ...v];
 }
