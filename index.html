@@ -12618,7 +12618,7 @@ function openMonthClose() {
   mcRender(); mcLoadList().then(mcRender);
 }
 function mcRender(){
-  const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return; box.style.maxWidth = ''; box.style.width = '';
+  const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return; box.style.maxWidth = 'min(860px, 96vw)'; box.style.width = 'min(860px, 96vw)';
   const snap = mcSnapshot(MC.month), done = (MC.list||[]).filter(x => x.month === MC.month);
   const sum = (arr, f) => arr.reduce((t, x) => t + (+f(x) || 0), 0);
   const byCat = {}; snap.items.forEach(x => { (byCat[x.cat] = byCat[x.cat] || []).push(x); });
