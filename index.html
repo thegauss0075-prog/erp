@@ -12648,8 +12648,10 @@ function mcRender(){
 //  재고 조정으로 기록한다. 현재고도 실사 수량에 맞춰지고, 월초·월말 재고에 반영된다.
 // ════════════════════════════════════════════════════════════
 const ST = {cat: 'KR', mode: 'today', q: '', cnt: {}};
-function stRows(){ const end = Math.min(mcMonthEnd(MC.month), Date.now()), k = ST.cat.toLowerCase();
-  return (DB[k] || []).filter(r => r.active !== false).map(r => { const x = {...r, cat: ST.cat}; return {code: r.code, name: r.name, unit: r.unit || '', cur: +r.cur || 0, me: invStockAt(x, end)}; }); }
+const stArr = c => c === 'NG' ? (DB.ng || []) : (DB[c.toLowerCase()] || []);
+const stAt = (c, r, ts) => c === 'NG' ? ngStockAt(r, ts) : invStockAt({...r, cat: c}, ts);   // 불량은 불량 이력으로 계산
+function stRows(){ const end = Math.min(mcMonthEnd(MC.month), Date.now());
+  return stArr(ST.cat).filter(r => r.active !== false).map(r => ({code: r.code, name: r.name, unit: r.unit || '', cur: +r.cur || 0, me: stAt(ST.cat, r, end)})); }
 function stDiff(row){ const v = ST.cnt[ST.cat + '|' + row.code]; if (v === undefined || v === '') return null; return Math.round(((+v) - (ST.mode === 'today' ? row.cur : row.me)) * 1000) / 1000; }
 function stOpen(){ if (!isMaster) { alert('마스터(법인장)만 할 수 있습니다.'); return; } stRender(); }
 function stRender(){
@@ -12661,7 +12663,7 @@ function stRender(){
   box.innerHTML = `<h3>📋 재고 실사 입력 — 기준일 ${mEnd} <span style="font-size:12px;color:#888;font-weight:400">/ Kiểm kê (ngày chốt ${mEnd})</span></h3>
     <p style="font-size:12.5px;color:#555;line-height:1.6;margin:0 0 8px">센 수량을 넣으면 전산과의 차이를 <b>${mEnd} 재고 조정</b>으로 기록합니다. 현재고도 실사 수량에 맞춰지고, ${+MC.month.slice(5)}월 말·다음 달 월초 재고에 반영됩니다. 빈칸은 바꾸지 않습니다.</p>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-      ${['TP','BTP','KR','VN','VTTH'].map(c => `<button class="cp-back" style="${ST.cat === c ? 'background:#0f766e;color:#fff;border-color:#0f766e' : ''}" onclick="ST.cat='${c}';stRender()">${CL[c] || c}</button>`).join('')}
+      ${['TP','BTP','KR','VN','VTTH','NG'].map(c => `<button class="cp-back" style="${ST.cat === c ? 'background:#0f766e;color:#fff;border-color:#0f766e' : ''}" onclick="ST.cat='${c}';stRender()">${c === 'NG' ? '불량' : (CL[c] || c)}</button>`).join('')}
       <span style="flex:1"></span>
       <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'today' ? 'checked' : ''} onchange="ST.mode='today';stRender()" style="width:auto"> 오늘 센 수량</label>
       <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'me' ? 'checked' : ''} onchange="ST.mode='me';stRender()" style="width:auto"> ${mEnd} 기준 수량</label>
@@ -12683,8 +12685,8 @@ async function stSave(base){
   if (reason.length < 2) { err.textContent = '사유를 입력하세요.'; err.style.display = 'block'; return; }
   const end = Math.min(mcMonthEnd(MC.month), Date.now()), items = [];
   Object.entries(ST.cnt).forEach(([k, v]) => { if (v === '' || v === undefined || !isFinite(+v)) return; const [cat, code] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
-    const r = (DB[cat.toLowerCase()] || []).find(x => x.code === code); if (!r) return;
-    const counted = ST.mode === 'today' ? +v : Math.round(((+r.cur || 0) + (+v - invStockAt({...r, cat}, end))) * 1000) / 1000;   // 월말 기준이면 그 뒤 입출고를 더해 현재 수량으로 바꾼다
+    const r = stArr(cat).find(x => x.code === code); if (!r) return;
+    const counted = ST.mode === 'today' ? +v : Math.round(((+r.cur || 0) + (+v - stAt(cat, r, end))) * 1000) / 1000;   // 월말 기준이면 그 뒤 입출고를 더해 현재 수량으로 바꾼다
     items.push({cat, code, counted, name: r.name, diff: Math.round((counted - (+r.cur || 0)) * 1000) / 1000}); });
   const ch = items.filter(x => x.diff);
   if (!items.length) { err.textContent = '실사 수량을 입력한 품목이 없습니다.'; err.style.display = 'block'; return; }
