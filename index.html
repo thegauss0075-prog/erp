@@ -12618,7 +12618,7 @@ function openMonthClose() {
   mcRender(); mcLoadList().then(mcRender);
 }
 function mcRender(){
-  const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return;
+  const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return; box.style.maxWidth = ''; box.style.width = '';
   const snap = mcSnapshot(MC.month), done = (MC.list||[]).filter(x => x.month === MC.month);
   const sum = (arr, f) => arr.reduce((t, x) => t + (+f(x) || 0), 0);
   const byCat = {}; snap.items.forEach(x => { (byCat[x.cat] = byCat[x.cat] || []).push(x); });
@@ -12654,6 +12654,7 @@ function stDiff(row){ const v = ST.cnt[ST.cat + '|' + row.code]; if (v === undef
 function stOpen(){ if (!isMaster) { alert('마스터(법인장)만 할 수 있습니다.'); return; } stRender(); }
 function stRender(){
   const box = document.querySelector('#month-close-ov .ov-box'); if (!box) return;
+  box.style.maxWidth = 'min(980px, 96vw)'; box.style.width = 'min(980px, 96vw)';
   const mEnd = new Date(mcMonthEnd(MC.month) - 864e5 + 7*3600e3).toISOString().slice(0, 10), f = v => (+v || 0).toLocaleString();
   const q = ST.q.toLowerCase(), rows = stRows().filter(r => !q || (r.code + ' ' + r.name).toLowerCase().includes(q));
   const entered = Object.keys(ST.cnt).filter(k => ST.cnt[k] !== '' && ST.cnt[k] !== undefined).length;
@@ -12665,11 +12666,11 @@ function stRender(){
       <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'today' ? 'checked' : ''} onchange="ST.mode='today';stRender()" style="width:auto"> 오늘 센 수량</label>
       <label style="font-size:12.5px"><input type="radio" name="st-mode" ${ST.mode === 'me' ? 'checked' : ''} onchange="ST.mode='me';stRender()" style="width:auto"> ${mEnd} 기준 수량</label>
       <input id="st-q" placeholder="코드·품명 검색" value="${ST.q.replace(/"/g, '&quot;')}" oninput="ST.q=this.value;clearTimeout(window._stq);window._stq=setTimeout(()=>{stRender();const i=document.getElementById('st-q');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)" style="padding:6px 8px;border:1px solid #ccc;border-radius:6px;width:160px"></div>
-    <div style="max-height:46vh;overflow:auto;border:1px solid #eee;border-radius:6px;margin-bottom:8px"><table style="width:100%;font-size:12px"><thead><tr><th>코드</th><th>품명</th><th>단위</th><th style="text-align:right">${mEnd} 전산</th><th style="text-align:right">현재고 (전산)</th><th style="text-align:right">실사 수량</th><th style="text-align:right">차이</th></tr></thead><tbody>
+    <div style="max-height:46vh;overflow:auto;border:1px solid #eee;border-radius:6px;margin-bottom:8px"><table style="width:100%;font-size:12px"><thead><tr><th>코드</th><th>품명</th><th>단위</th><th style="text-align:right">현재고</th><th style="text-align:right;background:#ccfbf1">실사 수량 ✏️</th><th style="text-align:right">차이</th><th style="text-align:right;color:#64748b">${mEnd.slice(5).replace('-', '/')} 전산</th></tr></thead><tbody>
       ${rows.map(r => { const k = ST.cat + '|' + r.code, d = stDiff(r);
-        return `<tr><td style="font-family:monospace;font-size:11px">${r.code}</td><td>${r.name}</td><td>${r.unit}</td><td style="text-align:right">${f(r.me)}</td><td style="text-align:right">${f(r.cur)}</td>
-          <td style="text-align:right"><input type="number" step="any" value="${ST.cnt[k] ?? ''}" oninput="ST.cnt['${k}']=this.value;const d=stDiff({cur:${r.cur},me:${r.me},code:'${r.code.replace(/'/g, "\\'")}'});const c=this.closest('tr').lastElementChild;c.textContent=d===null?'':(d>0?'+':'')+d.toLocaleString();c.style.color=d>0?'#15803d':d<0?'#b91c1c':'#64748b';document.getElementById('st-n').textContent=Object.values(ST.cnt).filter(v=>v!==''&&v!==undefined).length" style="width:90px;padding:4px 6px;text-align:right;border:1px solid #cbd5e1;border-radius:5px"></td>
-          <td style="text-align:right;font-weight:700;color:${d > 0 ? '#15803d' : d < 0 ? '#b91c1c' : '#64748b'}">${d === null ? '' : (d > 0 ? '+' : '') + d.toLocaleString()}</td></tr>`; }).join('') || '<tr><td colspan="7" style="text-align:center;color:#888;padding:14px">품목이 없습니다</td></tr>'}
+        return `<tr><td style="font-family:monospace;font-size:11px;white-space:nowrap">${r.code}</td><td style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${String(r.name).replace(/"/g, '&quot;')}">${r.name}</td><td>${r.unit}</td><td style="text-align:right;font-weight:600">${f(r.cur)}</td>
+          <td style="text-align:right"><input type="number" step="any" value="${ST.cnt[k] ?? ''}" oninput="ST.cnt['${k}']=this.value;const d=stDiff({cur:${r.cur},me:${r.me},code:'${r.code.replace(/'/g, "\\'")}'});const c=this.closest('td').nextElementSibling;c.textContent=d===null?'':(d>0?'+':'')+d.toLocaleString();c.style.color=d>0?'#15803d':d<0?'#b91c1c':'#64748b';document.getElementById('st-n').textContent=Object.values(ST.cnt).filter(v=>v!==''&&v!==undefined).length" style="width:90px;padding:4px 6px;text-align:right;border:1px solid #cbd5e1;border-radius:5px"></td>
+          <td style="text-align:right;font-weight:700;color:${d > 0 ? '#15803d' : d < 0 ? '#b91c1c' : '#64748b'}">${d === null ? '' : (d > 0 ? '+' : '') + d.toLocaleString()}</td><td style="text-align:right;color:#64748b">${f(r.me)}</td></tr>`; }).join('') || '<tr><td colspan="7" style="text-align:center;color:#888;padding:14px">품목이 없습니다</td></tr>'}
     </tbody></table></div>
     <div style="font-size:12.5px;margin-bottom:6px">입력한 품목 <b id="st-n">${entered}</b>개 (모든 구분 합계) · ${ST.mode === 'today' ? '오늘 센 수량은 그 사이 입출고가 이미 반영된 수량이라 현재고와 비교합니다.' : '월말 기준 수량은 ' + mEnd + ' 전산 재고와 비교합니다.'}</div>
     <div class="ov-fr"><label>사유 (필수)</label><input id="st-reason" value="${mEnd.slice(5).replace('-', '/')} 기준 월말 재고 실사 (${vnDt().slice(0, 5)} 실시)"></div>
