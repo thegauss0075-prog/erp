@@ -175,7 +175,7 @@ function workerPin(code){
       if (pin.length >= 4) return; pin += k; draw();
       if (pin.length < 4) return;
       busy = true; draw('확인 중… / Đang kiểm tra…');
-      const r = await sb.rpc('verify_worker_pin', {p_code: code, p_pin: pin, p_device: S.device}).catch(e => ({error: e}));
+      let r; try { r = await sb.rpc('verify_worker_pin', {p_code: code, p_pin: pin, p_device: S.device}); } catch (e) { r = {error: e}; }   // ✅ [2026-12-02] supabase rpc에는 .catch가 없어 '확인 중'에서 멈추던 문제
       busy = false; const d = r && r.data;
       if (r && r.error) { pin = ''; return draw('연결 오류 — 다시 시도 / Lỗi kết nối', true); }
       if (d && d.ok) { const m = pinOKMap(); m[code] = Date.now() + PIN_KEEP_MS; LS.set('mes_pinok', JSON.stringify(m)); return done(true); }
