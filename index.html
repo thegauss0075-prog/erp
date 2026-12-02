@@ -8468,6 +8468,14 @@ function ngAllRows(){
     v.push({type: /COIL|WIRE|LITZ/i.test(r.name || '') ? 'copper' : 'mat', code: r.code, name: r.name, unit: r.unit || '', prev: 0, inng: 0, cur: 0, model: r.model || '기타 / Khác', _virtual: true}); }));
   return [...(DB.ng || []), ...v];
 }
+async function ngVirtAdd(code){
+  const r = ngAllRows().find(x => x.code === code && x._virtual); if (!r) return;
+  if (!confirm(`${r.code} ${r.name}\n을(를) ${r.type === 'copper' ? '동선 NG' : '원자재 NG'} 품목으로 등록할까요? (재고 0으로 시작)`)) return;
+  const res = await api('addNGItem', {type: r.type, code: r.code, name: r.name, unit: r.unit, model: r.model, token: ADMIN_TOKEN});
+  if (!res || !res.ok) { alert('등록 실패: ' + ((res && res.error) || '서버 응답 없음')); return; }
+  DB.ng.push({type: r.type, code: r.code, name: r.name, unit: r.unit, prev: 0, inng: 0, cur: 0, model: r.model});
+  renderNG();
+}
 function renderNG(){
   const q=(document.getElementById('ng-q').value||'').toLowerCase();
   const tp=document.getElementById('ng-tp').value;
@@ -8491,7 +8499,7 @@ function renderNG(){
     items.forEach(r=>{
       const c=ngCalc(r);
       // 관리자 버튼
-      const adminBtns = r._virtual ? '<span style="font-size:11px;color:#aaa">미등록</span>' : isAdmin
+      const adminBtns = r._virtual ? (isAdmin ? `<button class="edit-btn" onclick="ngVirtAdd('${r.code}')" style="background:#ecfdf5;border-color:#86efac;color:#166534;white-space:nowrap" title="이 원자재를 불량 품목으로 등록">＋ 등록</button>` : '<span style="font-size:11px;color:#aaa">미등록</span>') : isAdmin
         ? `<button class="edit-btn" onclick="openNGItemEdit('${r.code}')" style="background:#fef3c7;border-color:#f59e0b" title="불량 품목 수정">✏️</button>
            <button class="edit-btn" onclick="openNGItemDel('${r.code}')" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c" title="불량 품목 숨김">🗑️</button>`
         : '';
