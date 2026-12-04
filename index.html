@@ -19524,7 +19524,33 @@ function qmCell(k, r){
   if (k === 'dueDate' && r.status !== '완료') { const d = qmDays(v); return v ? `<span style="${d !== null && d < 0 ? 'color:#b91c1c;font-weight:700' : ''}">${hqE(v)}${d !== null && d < 0 ? ' (지남)' : ''}</span>` : '-'; }
   const s = String(v ?? ''); return s.length > 60 ? hqE(s.slice(0, 60)) + '…' : (hqE(s) || '-');
 }
+// ✅ [2026-12-04] 문서 관리 — 문서 체계(1~4단계)·부서별로 나눠 보기
+const QDOC_LV = [['1','1단계 품질매뉴얼','QM'],['2','2단계 절차서·기준서','QP'],['3','3단계 작업표준·검사기준·CP·FMEA','WI'],['4','4단계 양식·기록','QF'],['5','외부·기타 문서','']];
+const QDOC_DP = {QA:'품질팀', PD:'생산팀', PU:'생산관리팀', HR:'인사총무팀'};
+function qmDocLv(r){ const k = String(r.kind || ''), t = (String(r.docNo || '').toUpperCase().split('-')[1] || '');
+  if (/매뉴얼/.test(k) || t === 'QM') return '1';
+  if (/양식|성적서/.test(k) || t === 'QF') return '4';
+  if (/작업표준|검사기준|공정흐름|PFMEA|관리계획|도면|고객 요구/.test(k) || t === 'WI') return '3';
+  if (/절차서/.test(k) || t === 'QP') return '2';
+  return '5'; }
+const qmDocOk = r => r.approvedAt && String(r.approvedRev || '') === String(r.rev || '');
+function qmDocDp(r){ const d = (String(r.docNo || '').toUpperCase().split('-')[2] || ''); return QDOC_DP[d] ? d : 'ETC'; }
+function qmDocFiltered(all){ const f = QM.f.qdoc || {}; return all.filter(r => (!f.lv || qmDocLv(r) === f.lv) && (!f.dp || qmDocDp(r) === f.dp) && (f.st ? (f.st === '승인 대기' ? (!qmDocOk(r) && r.status !== '폐기') : r.status === f.st) : r.status !== '폐기')); }
+function qmDocSet(k, v){ QM.f.qdoc = QM.f.qdoc || {}; QM.f.qdoc[k] = (QM.f.qdoc[k] === v ? '' : v); qmRender(); }
+function qmDocFilterBar(all){ const f = QM.f.qdoc || {}, live = all.filter(r => r.status !== '폐기');
+  const on = (k, v) => (f[k] || '') === v, chip = (k, v, label, n) => `<button onclick="qmDocSet('${k}','${v}')" style="padding:6px 12px;border-radius:16px;border:1px solid ${on(k, v) ? '#0d9488' : '#DCE1E7'};background:${on(k, v) ? '#0d9488' : '#fff'};color:${on(k, v) ? '#fff' : '#334155'};font-size:12.5px;cursor:pointer;font-weight:600">${label} <span style="opacity:.75">${n}</span></button>`;
+  const row = (title, items) => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span style="width:64px;font-size:12px;color:#8A95A3;font-weight:700">${title}</span>${items}</div>`;
+  return `<div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:10px 12px;margin-bottom:12px">
+    ${row('문서 체계', chip('lv','','전체', live.length) + QDOC_LV.map(l => chip('lv', l[0], l[1], live.filter(r => qmDocLv(r) === l[0]).length)).join(''))}
+    ${row('담당 부서', chip('dp','','전체', live.length) + Object.entries(QDOC_DP).map(([c, n]) => chip('dp', c, n, live.filter(r => qmDocDp(r) === c).length)).join('') + chip('dp','ETC','기타', live.filter(r => qmDocDp(r) === 'ETC').length))}
+    ${row('상태', chip('st','','유효·개정 중', live.length) + chip('st','승인 대기','승인 대기', live.filter(r => !qmDocOk(r)).length) + chip('st','개정 중','개정 중', all.filter(r => r.status === '개정 중').length) + chip('st','폐기','폐기', all.filter(r => r.status === '폐기').length))}</div>`; }
+function qmDocTable(list){ const d = QM_DEF.qdoc, cols = d.cols.filter(c => c !== 'kind');
+  const head = `<thead><tr>${cols.map(c => `<th style="white-space:nowrap">${hqE(String(((d.fields.find(f => f[0] === c) || [])[1]) || QM_LBL(c)).split(' (')[0].split(' —')[0])}</th>`).join('')}</tr></thead>`;
+  const body = QDOC_LV.map(l => { const g = list.filter(r => qmDocLv(r) === l[0]); if (!g.length) return '';
+    return `<tr><td colspan="${cols.length}" style="background:#F0FDFA;color:#0f766e;font-weight:700;font-size:13px;padding:8px 10px">${l[1]} <span style="font-weight:400;color:#64748b">· ${g.length}건</span></td></tr>` + g.map(r => `<tr style="cursor:pointer" onclick="qmEdit('qdoc','${hqE(r.id)}')">${cols.map(c => `<td style="font-size:12.5px">${c === 'title' ? `${qmCell(c, r)}<div style="color:#8A95A3;font-size:11.5px">${hqE(r.kind || '')}</div>` : qmCell(c, r)}</td>`).join('')}</tr>`).join(''); }).join('');
+  return `<div class="tw"><table style="width:100%">${head}<tbody>${body || `<tr><td colspan="${cols.length}" class="empty">조건에 맞는 문서가 없습니다.</td></tr>`}</tbody></table></div>`; }
 function qmTable(store, list){
+  if (store === 'qdoc') return qmDocTable(list);
   const d = QM_DEF[store];
   return `<div class="tw"><table style="width:100%"><thead><tr>${d.cols.map(c => `<th style="white-space:nowrap">${hqE(String(((d.fields.find(f => f[0] === c) || [])[1]) || QM_LBL(c)).split(' (')[0].split(' —')[0])}</th>`).join('')}</tr></thead><tbody>
   ${list.map(r => `<tr style="cursor:pointer" onclick="qmEdit('${store}','${hqE(r.id)}')">${d.cols.map(c => `<td style="font-size:12.5px">${qmCell(c, r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${d.cols.length}" class="empty">아직 등록된 내용이 없습니다. ➕ 버튼으로 추가하세요.</td></tr>`}</tbody></table></div>`;
@@ -19541,6 +19567,7 @@ function qmListView(store){
   if (store === 'qclaim') { const op = (HQS.qclaim || []).filter(x => x.status !== '완료'); extra = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${['접수','원인 분석','대책 수립','효과 확인'].map(s => qmBadge(s + ' ' + op.filter(x => x.status === s).length, 'y')).join('')}${qmBadge('기한 지남 ' + op.filter(x => (qmDays(x.dueDate) ?? 1) < 0).length, 'r')}</div>`; }
   const mesPart = store === 'qtool' ? qmMesGaugeHtml() + qmSampleHtml() : store === 'qedu' ? qmMesSkillHtml() : '';
   if (store === 'qtool') list = list.filter(r => !qmIsSample(r));
+  if (store === 'qdoc') { list.sort((a, b) => String(a.docNo || '').localeCompare(String(b.docNo || ''))); const all = list; list = qmDocFiltered(all); extra = qmDocFilterBar(all); }
   return mesPart + `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><h3 style="margin:0;font-size:16px">${d.icon} ${d.title} <span style="font-size:12px;color:#8A95A3;font-weight:400">${d.vi} · ${list.length}건</span></h3><span style="flex:1"></span>
     <div class="sw"><span class="si">🔍</span><input placeholder="검색..." value="${hqE(QM.q[store] || '')}" oninput="QM.q['${store}']=this.value;clearTimeout(QM._t);QM._t=setTimeout(()=>{qmRender();const i=document.querySelector('#qm-view input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)"></div>
     <button onclick="qmEdit('${store}')" style="padding:7px 14px;border-radius:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-size:13px;cursor:pointer;font-weight:600">➕ 추가</button></div>${extra}${qmTable(store, list)}`;
