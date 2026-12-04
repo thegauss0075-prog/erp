@@ -19511,7 +19511,7 @@ function qmStatView(){
 }
 
 // ✅ [2026-12-04] 불량 PPM — 현대차 SQ 5_8 (공정·고객 불량 PPM 목표·월 실적) · 제품군(PCDU / 솔루엠) 구분
-//   공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶   — PCDU: MES 실적(최종 공정 VIPK, 없으면 TEST 합격 수량 · 전 공정 NG 합계) / 솔루엠: ERP 완제품 입고·NG 이동
+//   공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶   — PCDU: MES 실적(최종 공정 VIPK, 없으면 TEST 합격 수량 · 전 공정 NG 합계) / 솔루엠: ERP 완제품 입고 · NG 대장 완제품(TP) 입고 (반품 제외)
 //   고객 PPM = 고객 부적합(8D) 불량 수량 ÷ 그 달 납품(출고) 수량 × 10⁶   (접수일 기준)
 //   수입 PPM = 수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶
 const qmGrp = (code, name) => qmCustOf(code, name) === '영화테크' ? 'PCDU' : '솔루엠';
@@ -19519,8 +19519,10 @@ function qmPpmErp(m){
   const z = () => ({prod: 0, ng: 0, ship: 0, cl: 0}), o = {PCDU: z(), '솔루엠': z()};
   (txLog || []).forEach(t => { if (plTxDay(t).slice(0, 7) !== m) return; const q = +t.qty || 0, g = o[qmGrp(t.code, t.name)];
     if (t.type === 'tp-in' && !/복구/.test(String(t.note || ''))) g.prod += q;
-    else if (t.type === 'otp' && t.dest === 'NG') g.ng += q;
+    else if (t.type === 'otp' && t.dest === 'NG') return;   // NG 이동은 NG 대장(ng-in)에 같이 남으므로 아래 NG 대장으로만 센다
     else if (t.type === 'otp' && t.dest && !isSampleTx(t) && !/작업지시|복구/.test(String(t.note || ''))) g.ship += q; });
+  // 공정 불량 = NG 대장의 완제품(TP) 입고 (작업 실적 NG · 특성 불량 · NG 이동). 고객 반품은 고객 불량이므로 제외
+  (ngLog || []).forEach(x => { if (x.cat !== 'TP' || !/in/.test(String(x.type || 'in')) || plTxDay(x).slice(0, 7) !== m || /반품|trả hàng/i.test(String(x.note || ''))) return; o[qmGrp(x.code, x.name)].ng += +x.qty || 0; });
   (HQS.qclaim || []).forEach(c => { if (qmD(c.recvDate).slice(0, 7) !== m) return; o[c.customer === '영화테크' ? 'PCDU' : qmGrp(c.code, c.name)].cl += +c.qty || 0; });
   const inc = (QC || []).filter(r => r.inspType === '수입검사' && qmD(r.inspDate).slice(0, 7) === m);
   return {g: o, inQ: inc.reduce((a, r) => a + (+r.totalQty || 0), 0), rej: inc.filter(r => r.result === '불합격').reduce((a, r) => a + (+r.totalQty || 0), 0)};
@@ -19549,7 +19551,7 @@ function qmPpmBlock(ms){
   <div class="tw"><table style="width:100%;font-size:12.5px"><thead><tr><th rowspan="2">월</th><th colspan="2" style="text-align:center">공정 불량 PPM</th><th colspan="2" style="text-align:center">고객 불량 PPM</th><th rowspan="2" ${th}>수입 불량 PPM</th></tr>
    <tr><th ${th}>PCDU${tP !== null ? ` (목표 ${f(tP)})` : ''}</th><th ${th}>솔루엠${tS !== null ? ` (목표 ${f(tS)})` : ''}</th><th ${th}>PCDU${cP !== null ? ` (목표 ${f(cP)})` : ''}</th><th ${th}>솔루엠${cS !== null ? ` (목표 ${f(cS)})` : ''}</th></tr></thead><tbody>
   ${R.map(r => `<tr><td>${r.m}</td>${cell(r.pcProc, tP)}${cell(r.soProc, tS)}${cell(r.pcCust, cP)}${cell(r.soCust, cS)}${cell(r.inc, iT)}</tr>`).join('')}</tbody></table></div>
-  <details style="margin-top:6px;font-size:12px"><summary style="cursor:pointer;color:#185FA5">근거 수량 보기 (월보고 2.2 생산·불량 수량)</summary><div class="tw"><table style="width:100%;font-size:12px;margin-top:4px"><thead><tr><th>월</th><th ${th}>PCDU 완성</th><th ${th}>PCDU 공정 불량</th><th ${th}>PCDU 납품</th><th ${th}>PCDU 고객 불량</th><th ${th}>솔루엠 완제품 입고</th><th ${th}>솔루엠 NG 이동</th><th ${th}>솔루엠 납품</th><th ${th}>솔루엠 고객 불량</th><th ${th}>수입검사 수량</th><th ${th}>수입 불합격</th></tr></thead><tbody>
+  <details style="margin-top:6px;font-size:12px"><summary style="cursor:pointer;color:#185FA5">근거 수량 보기 (월보고 2.2 생산·불량 수량)</summary><div class="tw"><table style="width:100%;font-size:12px;margin-top:4px"><thead><tr><th>월</th><th ${th}>PCDU 완성</th><th ${th}>PCDU 공정 불량</th><th ${th}>PCDU 납품</th><th ${th}>PCDU 고객 불량</th><th ${th}>솔루엠 완제품 입고</th><th ${th}>솔루엠 공정 불량</th><th ${th}>솔루엠 납품</th><th ${th}>솔루엠 고객 불량</th><th ${th}>수입검사 수량</th><th ${th}>수입 불합격</th></tr></thead><tbody>
   ${R.map(r => `<tr><td>${r.m}</td>${[r.pcProd, r.pcNg, r.pcShip, r.pcCl, r.soProd, r.soNg, r.soShip, r.soCl, r.inQ, r.rej].map(v => `<td style="text-align:right">${n(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <div style="color:#5D6977;margin-top:4px">공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶ · 고객 PPM = 고객 부적합 불량 수량(접수월) ÷ 납품 수량 × 10⁶ · 수입 PPM = 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶. 목표는 품질목표·KPI에 같은 지표·제품군으로 등록하면 표시됩니다.</div></details></div>`;
 }
@@ -19729,7 +19731,7 @@ async function qmKpiAuto(){
   if (/불합격률/.test(kpi)) { try { await loadQC(); } catch (e) {} }
   const mon = d => { const x = new Date(d); return isNaN(x) || String(x.getFullYear()) !== y ? 0 : x.getMonth() + 1; }, cur = +qmToday().slice(5, 7), lastM = y === qmToday().slice(0, 4) ? cur : 12;
   for (let m = 1; m <= lastM; m++) { let v = '';
-    if (/불량률/.test(kpi)) { const tx = (txLog || []).filter(t => mon(t.dt) === m), ng = tx.filter(t => t.type === 'otp' && t.dest === 'NG').reduce((a, t) => a + (+t.qty || 0), 0), ok = tx.filter(t => t.type === 'tp-in' && !/복구/.test(String(t.note || ''))).reduce((a, t) => a + (+t.qty || 0), 0); if (ok + ng) v = +(ng / (ok + ng) * 100).toFixed(3); }
+    if (/불량률/.test(kpi)) { const e = qmPpmErp(y + '-' + String(m).padStart(2, '0')), ng = e.g.PCDU.ng + e.g['솔루엠'].ng, ok = e.g.PCDU.prod + e.g['솔루엠'].prod; if (ok + ng) v = +(ng / (ok + ng) * 100).toFixed(3); }   // [2026-12-04] 불량 PPM 표와 같은 기준 (NG 대장 완제품 불량)
     else { const q = (QC || []).filter(x => x.inspType === '출하검사' && mon(x.inspDate) === m); if (q.length) v = +(q.filter(x => x.result === '불합격').length / q.length * 100).toFixed(2); }
     const el = document.getElementById('qm-kpi-' + m); if (el && v !== '') { el.value = v; qmKpiSet(m, v); } }
   const u = document.querySelector('#qm-form [data-k="unit"]'); if (u && !u.value) u.value = '%';
@@ -19808,7 +19810,7 @@ function qmKpiCell(r){
     const ok = up ? +v >= t : +v <= t; return `<span style="width:16px;height:16px;border-radius:3px;background:${ok ? '#22c55e' : '#ef4444'}" title="${i + 1}월: ${v}${hqE(r.unit || '')} (목표 ${r.dir === '이상' ? '≥' : '≤'} ${t})"></span>`; }).join('')}</span>`;
 }
 // 지표를 고르면 단위·방향·추천 목표·계산 방법을 채운다 (고칠 수 있음)
-const QM_KPI_DEF = {'공정 불량 PPM': ['PPM', '이하', '', '공정 불량 ÷ (완성 + 공정 불량) × 10⁶ — PCDU: MES 실적(최종 공정 합격 수량·전 공정 NG) / 솔루엠: ERP 완제품 입고·NG 이동', '생산·품질'], '고객 불량 PPM': ['PPM', '이하', '', '고객 부적합(8D) 불량 수량(접수월) ÷ 그 달 납품(출고) 수량 × 10⁶ — ERP 고객사 부적합·출고', '품질'], '수입 불량 PPM': ['PPM', '이하', '', '수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶ — ERP 수입검사', '품질'], '공정 불량률': ['%', '이하', 0.5, 'NG 이동 수량 ÷ (완제품 입고 + NG 이동) × 100', '생산·생산관리'], '출하검사 불합격률': ['%', '이하', 0, '출하검사 불합격 LOT ÷ 출하검사 LOT × 100', '품질'], '고객 클레임 건수': ['건', '이하', 0, '그 달 접수된 고객 부적합(8D) 건수', '품질'],
+const QM_KPI_DEF = {'공정 불량 PPM': ['PPM', '이하', '', '공정 불량 ÷ (완성 + 공정 불량) × 10⁶ — PCDU: MES 실적(최종 공정 합격 수량·전 공정 NG) / 솔루엠: ERP 완제품 입고 · NG 대장 완제품 불량(반품 제외)', '생산·품질'], '고객 불량 PPM': ['PPM', '이하', '', '고객 부적합(8D) 불량 수량(접수월) ÷ 그 달 납품(출고) 수량 × 10⁶ — ERP 고객사 부적합·출고', '품질'], '수입 불량 PPM': ['PPM', '이하', '', '수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶ — ERP 수입검사', '품질'], '공정 불량률': ['%', '이하', 0.5, 'NG 대장 완제품 불량(반품 제외) ÷ (완제품 입고 + 완제품 불량) × 100', '생산·생산관리'], '출하검사 불합격률': ['%', '이하', 0, '출하검사 불합격 LOT ÷ 출하검사 LOT × 100', '품질'], '고객 클레임 건수': ['건', '이하', 0, '그 달 접수된 고객 부적합(8D) 건수', '품질'],
   '납기 준수율': ['%', '이상', 98, '출고 예정 기준일(처음 등록한 예정일, 고객 요청 변경만 인정)까지 출고 완료한 건 ÷ 판정 가능 건 × 100', '생산·생산관리'], '설비 고장 시간': ['시간', '이하', 4, 'MES 비가동(고장) 시간 합계 / 월', '생산·생산관리'], '교육 계획 달성률': ['%', '이상', 100, '실시한 교육 ÷ 계획한 교육 × 100', '인사총무'], '기타': ['', '이하', '', '', '']};
 // 🎯 KPI 대시보드 — 지표마다 월별 막대(달성 초록·미달 빨강) + 목표선, 한 화면에 전부
 function qmKpiDash(){
