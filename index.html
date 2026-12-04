@@ -19144,8 +19144,8 @@ const QM_DEF = {
     fields: [['auditNo','감사 번호','text'],['date','감사일','date'],['type','구분','sel',['정기 감사','특별 감사','공정 감사','제품 감사']],['area','대상 부서·공정','text'],['auditor','감사원 (대상 부서 아닌 사람)','text'],['auditee','피감사자','text'],['checks','감사 체크리스트 (SQ 5개 분야)','text'],['findings','지적 사항 (부적합·관찰)','area'],['actions','시정조치 (담당·기한)','area'],['dueDate','조치 기한','date'],['status','상태','sel',['계획','실시','조치 중','완료']],['closeDate','완료일','date'],['link','보고서·증빙 (첨부)','text']],
     cols: ['auditNo','date','type','area','auditor','checks','status','dueDate'], def: () => ({auditNo: qmSeqNo('qaudit', 'auditNo', 'IA'), date: qmToday(), type: '정기 감사', status: '계획'})},
   qkpi: {title: '품질목표 · KPI', vi: 'Mục tiêu chất lượng', icon: '🎯',
-    fields: [['year','연도','text'],['kpi','지표','sel',['공정 불량률','출하검사 불합격률','고객 클레임 건수','납기 준수율','설비 고장 시간','교육 계획 달성률','기타']],['name','지표 이름 (기타일 때)','text'],['unit','단위','text'],['dir','목표 방향','sel',['이하','이상']],['target','목표값','num'],['months','월별 실적','text'],['owner','담당 부서','text'],['calc','계산 방법','area']],
-    cols: ['year','kpi','name','target','months','owner'], def: () => ({year: qmToday().slice(0, 4), kpi: '공정 불량률', unit: '%', dir: '이하'})},
+    fields: [['year','연도','text'],['kpi','지표','sel',['공정 불량 PPM','고객 불량 PPM','수입 불량 PPM','공정 불량률','출하검사 불합격률','고객 클레임 건수','납기 준수율','설비 고장 시간','교육 계획 달성률','기타']],['group','제품군 (PPM 지표)','sel',['전체','PCDU','솔루엠']],['name','지표 이름 (기타일 때)','text'],['unit','단위','text'],['dir','목표 방향','sel',['이하','이상']],['target','목표값','num'],['months','월별 실적','text'],['owner','담당 부서','text'],['calc','계산 방법','area']],
+    cols: ['year','kpi','group','name','target','months','owner'], def: () => ({year: qmToday().slice(0, 4), kpi: '공정 불량 PPM', group: 'PCDU', unit: 'PPM', dir: '이하'})},
   qmr: {title: '경영검토', vi: 'Xem xét lãnh đạo', icon: '🧭',
     fields: [['date','검토일','date'],['period','검토 기간','text'],['attendees','참석자','text'],['inputs','검토 입력 (품질목표·감사·고객 불만·부적합·설비·교육·변경)','area'],['decisions','검토 결과·결정 사항','area'],['actions','후속 조치 (담당·기한)','area'],['resources','필요 자원 (인력·설비·예산)','area'],['approver','승인 (법인장)','text'],['status','상태','sel',['작성 중','승인','조치 완료']],['link','회의록·자료 (첨부)','text']],
     cols: ['date','period','attendees','approver','status'], def: () => ({date: qmToday(), period: qmToday().slice(0, 4) + '년', status: '작성 중', inputs: qmMrInputs()})},
@@ -19501,13 +19501,57 @@ function qmStatView(){
     return {m, n: qc.length, p, pi, ps, ppm: smp ? dfc / smp * 1e6 : null, ng: ng.reduce((a, x) => a + (+x.qty || 0), 0), cl: cl.length}; };
   const R = ms.map(row), mx = Math.max(1, ...R.map(r => r.ng));
   const pc = v => v === null ? '-' : v.toFixed(1) + '%';
-  return `<h3 style="margin:0 0 10px;font-size:16px">📊 통계 및 분석 · 최근 6개월</h3>
+  return `<h3 style="margin:0 0 10px;font-size:16px">📊 통계 및 분석 · 최근 6개월</h3>${qmPpmBlock(ms)}
   <div class="tw"><table style="width:100%"><thead><tr><th>월</th><th style="text-align:right">검사 건수</th><th style="text-align:right">전체 합격률</th><th style="text-align:right">수입검사 합격률</th><th style="text-align:right">출하검사 합격률</th><th style="text-align:right">샘플 불량 PPM</th><th style="text-align:right">공정 NG 수량</th><th style="text-align:right">고객 부적합</th></tr></thead><tbody>
   ${R.map(r => `<tr><td>${r.m}</td><td style="text-align:right">${r.n}</td><td style="text-align:right">${pc(r.p)}</td><td style="text-align:right">${pc(r.pi)}</td><td style="text-align:right">${pc(r.ps)}</td><td style="text-align:right">${r.ppm === null ? '-' : Math.round(r.ppm).toLocaleString()}</td><td style="text-align:right">${hqN(r.ng)}</td><td style="text-align:right;${r.cl ? 'color:#b91c1c;font-weight:700' : ''}">${r.cl}</td></tr>`).join('')}</tbody></table></div>
   <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px;margin-top:14px"><div style="font-weight:700;margin-bottom:8px">월별 공정 NG 수량</div><div style="display:flex;align-items:flex-end;gap:14px;height:150px;padding:0 6px">${R.map(r => `<div style="flex:1;text-align:center"><div style="font-size:11.5px;font-weight:700">${hqN(r.ng)}</div><div style="height:${Math.round(r.ng / mx * 110)}px;background:#ef4444;border-radius:4px 4px 0 0;min-height:2px"></div><div style="font-size:11px;color:#5D6977;margin-top:4px">${r.m.slice(2)}</div></div>`).join('')}</div></div>
   <h3 style="margin:16px 0 6px;font-size:15px">🏢 고객사 통합 현황 (이번 달)</h3>
   <div class="tw"><table style="width:100%"><thead><tr><th>고객사</th><th style="text-align:right">출하검사</th><th style="text-align:right">합격률</th><th style="text-align:right">부적합 진행 중</th><th style="text-align:right">FAI 진행 중</th><th style="text-align:right">검사 기준</th></tr></thead><tbody>
   ${qmCusts().map(c => { const l = qmQC(qmMonth() + '-01').filter(r => r.inspType === '출하검사' && qmCustOf(r.code, r.name) === c); return `<tr><td>${hqE(c)}</td><td style="text-align:right">${l.length}</td><td style="text-align:right">${pc(qmPass(l))}</td><td style="text-align:right">${(HQS.qclaim || []).filter(x => x.customer === c && x.status !== '완료').length}</td><td style="text-align:right">${(HQS.qfai || []).filter(x => x.customer === c && x.status === '진행중').length}</td><td style="text-align:right">${(HQS.qcrit || []).filter(x => x.customer === c).length}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+// ✅ [2026-12-04] 불량 PPM — 현대차 SQ 5_8 (공정·고객 불량 PPM 목표·월 실적) · 제품군(PCDU / 솔루엠) 구분
+//   공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶   — PCDU: MES 실적(최종 공정 VIPK, 없으면 TEST 합격 수량 · 전 공정 NG 합계) / 솔루엠: ERP 완제품 입고·NG 이동
+//   고객 PPM = 고객 부적합(8D) 불량 수량 ÷ 그 달 납품(출고) 수량 × 10⁶   (접수일 기준)
+//   수입 PPM = 수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶
+const qmGrp = (code, name) => qmCustOf(code, name) === '영화테크' ? 'PCDU' : '솔루엠';
+function qmPpmErp(m){
+  const z = () => ({prod: 0, ng: 0, ship: 0, cl: 0}), o = {PCDU: z(), '솔루엠': z()};
+  (txLog || []).forEach(t => { if (plTxDay(t).slice(0, 7) !== m) return; const q = +t.qty || 0, g = o[qmGrp(t.code, t.name)];
+    if (t.type === 'tp-in' && !/복구/.test(String(t.note || ''))) g.prod += q;
+    else if (t.type === 'otp' && t.dest === 'NG') g.ng += q;
+    else if (t.type === 'otp' && t.dest && !isSampleTx(t) && !/작업지시|복구/.test(String(t.note || ''))) g.ship += q; });
+  (HQS.qclaim || []).forEach(c => { if (qmD(c.recvDate).slice(0, 7) !== m) return; o[c.customer === '영화테크' ? 'PCDU' : qmGrp(c.code, c.name)].cl += +c.qty || 0; });
+  const inc = (QC || []).filter(r => r.inspType === '수입검사' && qmD(r.inspDate).slice(0, 7) === m);
+  return {g: o, inQ: inc.reduce((a, r) => a + (+r.totalQty || 0), 0), rej: inc.filter(r => r.result === '불합격').reduce((a, r) => a + (+r.totalQty || 0), 0)};
+}
+async function qmPpmMesLoad(from, to){
+  const sb = await qmSbLive(); if (!sb) return {state: 'nologin'};
+  try { const out = []; for (let i = 0; i < 50; i++) { const r = await sb.from('prod_records').select('process_code,good_qty,ng_qty,start_at,created_at,status').neq('status', 'void').gte('created_at', from + 'T00:00:00+07:00').lte('created_at', to + 'T23:59:59+07:00').range(i * 1000, i * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; }
+    const mon = {}; out.forEach(x => { const d = new Date(x.start_at || x.created_at); if (isNaN(d)) return; const m = plYmd(d).slice(0, 7), o = mon[m] = mon[m] || {VIPK: 0, TEST: 0, ng: 0}; o.ng += +x.ng_qty || 0; if (x.process_code === 'VIPK' || x.process_code === 'TEST') o[x.process_code] += +x.good_qty || 0; });
+    const data = {}; Object.entries(mon).forEach(([m, o]) => data[m] = {prod: o.VIPK || o.TEST, ng: o.ng}); return {state: 'ok', data, n: out.length};
+  } catch (e) { return {state: 'err', err: e.message || String(e)}; }
+}
+const qmPpm = (a, b) => b > 0 ? Math.round(a / b * 1e6) : null;
+function qmPpmRows(ms){ const mes = (QM.ppmMes && QM.ppmMes.state === 'ok') ? QM.ppmMes.data : null;
+  return ms.map(m => { const e = qmPpmErp(m), pc = e.g.PCDU, so = e.g['솔루엠'], pm = mes ? (mes[m] || {prod: 0, ng: 0}) : {prod: pc.prod, ng: pc.ng};
+    return {m, pcProd: pm.prod, pcNg: pm.ng, pcProc: qmPpm(pm.ng, pm.prod + pm.ng), pcShip: pc.ship, pcCl: pc.cl, pcCust: qmPpm(pc.cl, pc.ship),
+      soProd: so.prod, soNg: so.ng, soProc: qmPpm(so.ng, so.prod + so.ng), soShip: so.ship, soCl: so.cl, soCust: qmPpm(so.cl, so.ship), inQ: e.inQ, rej: e.rej, inc: qmPpm(e.rej, e.inQ)}; }); }
+function qmPpmBlock(ms){
+  if (!QM.ppmMes) { QM.ppmMes = {state: 'loading'}; qmPpmMesLoad(ms[0] + '-01', qmToday()).then(r => { QM.ppmMes = r; if (QM.view === 'stat') qmRender(); }); }
+  const R = qmPpmRows(ms), f = v => v === null ? '-' : v.toLocaleString(), n = v => hqN(v || 0), st = QM.ppmMes.state;
+  const tgt = (kpi, grp) => { const k = (HQS.qkpi || []).find(x => x.kpi === kpi && String(x.year) === qmToday().slice(0, 4) && (x.group || '전체') === grp); return k ? +k.target : null; };
+  const cell = (v, t) => `<td style="text-align:right;font-weight:700;${t !== null && v !== null ? (v <= t ? 'color:#166534' : 'color:#b91c1c') : ''}">${f(v)}</td>`;
+  const tP = tgt('공정 불량 PPM', 'PCDU'), tS = tgt('공정 불량 PPM', '솔루엠'), cP = tgt('고객 불량 PPM', 'PCDU'), cS = tgt('고객 불량 PPM', '솔루엠'), iT = tgt('수입 불량 PPM', '전체');
+  const th = 'style="text-align:right"';
+  return `<div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px;margin-bottom:14px">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>🎯 불량 PPM (품질실적 월보고 TGVN-QF-QA-004 · SQ 5_8)</b><span style="flex:1"></span><span style="font-size:11.5px;color:#5D6977">PCDU 공정: ${st === 'ok' ? 'MES 실적' : st === 'loading' ? 'MES 불러오는 중…' : st === 'nologin' ? '<b style="color:#b45309">MES 로그인 필요 — 지금은 ERP 기록으로 표시</b>' : '<b style="color:#b91c1c">MES 읽기 실패 — ERP 기록으로 표시</b>'}</span></div>
+  <div class="tw"><table style="width:100%;font-size:12.5px"><thead><tr><th rowspan="2">월</th><th colspan="2" style="text-align:center">공정 불량 PPM</th><th colspan="2" style="text-align:center">고객 불량 PPM</th><th rowspan="2" ${th}>수입 불량 PPM</th></tr>
+   <tr><th ${th}>PCDU${tP !== null ? ` (목표 ${f(tP)})` : ''}</th><th ${th}>솔루엠${tS !== null ? ` (목표 ${f(tS)})` : ''}</th><th ${th}>PCDU${cP !== null ? ` (목표 ${f(cP)})` : ''}</th><th ${th}>솔루엠${cS !== null ? ` (목표 ${f(cS)})` : ''}</th></tr></thead><tbody>
+  ${R.map(r => `<tr><td>${r.m}</td>${cell(r.pcProc, tP)}${cell(r.soProc, tS)}${cell(r.pcCust, cP)}${cell(r.soCust, cS)}${cell(r.inc, iT)}</tr>`).join('')}</tbody></table></div>
+  <details style="margin-top:6px;font-size:12px"><summary style="cursor:pointer;color:#185FA5">근거 수량 보기 (월보고 2.2 생산·불량 수량)</summary><div class="tw"><table style="width:100%;font-size:12px;margin-top:4px"><thead><tr><th>월</th><th ${th}>PCDU 완성</th><th ${th}>PCDU 공정 불량</th><th ${th}>PCDU 납품</th><th ${th}>PCDU 고객 불량</th><th ${th}>솔루엠 완제품 입고</th><th ${th}>솔루엠 NG 이동</th><th ${th}>솔루엠 납품</th><th ${th}>솔루엠 고객 불량</th><th ${th}>수입검사 수량</th><th ${th}>수입 불합격</th></tr></thead><tbody>
+  ${R.map(r => `<tr><td>${r.m}</td>${[r.pcProd, r.pcNg, r.pcShip, r.pcCl, r.soProd, r.soNg, r.soShip, r.soCl, r.inQ, r.rej].map(v => `<td style="text-align:right">${n(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div style="color:#5D6977;margin-top:4px">공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶ · 고객 PPM = 고객 부적합 불량 수량(접수월) ÷ 납품 수량 × 10⁶ · 수입 PPM = 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶. 목표는 품질목표·KPI에 같은 지표·제품군으로 등록하면 표시됩니다.</div></details></div>`;
 }
 
 // ── 공통 목록 · 입력 ────────────────────────────────────────
@@ -19672,13 +19716,14 @@ function qmAudSet(k, f, v){ const h = document.getElementById('qm-aud-ck'); let 
 function qmKpiMonths(rec){
   let o = {}; try { o = JSON.parse(rec.months || '{}') || {}; } catch (e) {}
   return `<input type="hidden" data-k="months" id="qm-kpi-m" value="${hqE(JSON.stringify(o))}"><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">${Array.from({length: 12}, (_, i) => `<label style="font-size:11.5px;color:#5D6977">${i + 1}월<input id="qm-kpi-${i + 1}" type="number" step="any" value="${hqE(o[i + 1] ?? '')}" oninput="qmKpiSet(${i + 1},this.value)" style="width:100%;padding:5px;border:1px solid #CBD5E1;border-radius:5px"></label>`).join('')}</div>
-    <button type="button" onclick="qmKpiAuto()" style="margin-top:6px;padding:6px 12px;border-radius:7px;border:1px solid #0d9488;background:#fff;color:#0d9488;font-size:12.5px;cursor:pointer">⚙ 기록으로 자동 계산 (불량률 · 불합격률 · 납기 준수율 · MES 일상점검·패트롤·예방보전 실시율)</button><div id="qm-kpi-detail"></div>
+    <button type="button" onclick="qmKpiAuto()" style="margin-top:6px;padding:6px 12px;border-radius:7px;border:1px solid #0d9488;background:#fff;color:#0d9488;font-size:12.5px;cursor:pointer">⚙ 기록으로 자동 계산 (불량 PPM · 불량률 · 불합격률 · 납기 준수율 · MES 일상점검·패트롤·예방보전 실시율)</button><div id="qm-kpi-detail"></div>
     <div style="font-size:11px;color:#5D6977;margin-top:3px">공정 불량률 = NG 이동 ÷ (완제품 입고 + NG 이동) · 출하검사 불합격률 = 불합격 건 ÷ 출하검사 건</div>`;
 }
 function qmKpiSet(m, v){ const h = document.getElementById('qm-kpi-m'); let o = {}; try { o = JSON.parse(h.value || '{}') || {}; } catch (e) {} if (v === '') delete o[m]; else o[m] = +v; h.value = JSON.stringify(o); }
 async function qmKpiAuto(){
   const fv = k => ((document.querySelector('#qm-form [data-k="' + k + '"]') || {}).value || '').trim(), y = fv('year') || qmToday().slice(0, 4), kpi = fv('kpi');
   if (kpi === '납기 준수율') return qmKpiOtd(y);
+  if (/PPM/.test(kpi)) return qmKpiPpm(y, kpi, fv('group') || '전체');
   if (kpi === '기타' && /일상점검|패트롤|예방보전/.test(fv('name'))) return qmKpiMes(y, fv('name'));
   if (!/불량률|불합격률/.test(kpi)) { alert('자동 계산은 공정 불량률·출하검사 불합격률·납기 준수율과 MES 지표(일상점검·패트롤·예방보전 실시율)만 됩니다. 나머지는 직접 입력하세요.'); return; }
   if (/불합격률/.test(kpi)) { try { await loadQC(); } catch (e) {} }
@@ -19688,6 +19733,17 @@ async function qmKpiAuto(){
     else { const q = (QC || []).filter(x => x.inspType === '출하검사' && mon(x.inspDate) === m); if (q.length) v = +(q.filter(x => x.result === '불합격').length / q.length * 100).toFixed(2); }
     const el = document.getElementById('qm-kpi-' + m); if (el && v !== '') { el.value = v; qmKpiSet(m, v); } }
   const u = document.querySelector('#qm-form [data-k="unit"]'); if (u && !u.value) u.value = '%';
+}
+// ✅ [2026-12-04] PPM 지표 자동 계산 — 통계 및 분석의 불량 PPM 표와 같은 계산
+async function qmKpiPpm(y, kpi, grp){
+  try { await loadQC(); } catch (e) {}
+  if (/공정/.test(kpi) && grp === 'PCDU') { QM.ppmMes = await qmPpmMesLoad(y + '-01-01', y + '-12-31'); if (QM.ppmMes.state !== 'ok') alert('PCDU 공정 PPM은 MES 실적으로 계산합니다. 이 브라우저에서 MES에 로그인한 뒤 다시 누르세요. (지금은 ERP 기록으로 계산)'); }
+  if (grp === '전체' && !/수입/.test(kpi)) { alert('공정·고객 불량 PPM은 제품군(PCDU 또는 솔루엠)을 골라야 합니다.'); return; }
+  const lastM = y === qmToday().slice(0, 4) ? +qmToday().slice(5, 7) : 12, ms = Array.from({length: lastM}, (_, i) => y + '-' + String(i + 1).padStart(2, '0'));
+  const R = qmPpmRows(ms), key = /수입/.test(kpi) ? 'inc' : (grp === 'PCDU' ? 'pc' : 'so') + (/공정/.test(kpi) ? 'Proc' : 'Cust');
+  R.forEach((r, i) => { const v = r[key], el = document.getElementById('qm-kpi-' + (i + 1)); if (el && v !== null) { el.value = v; qmKpiSet(i + 1, v); } });
+  const u = document.querySelector('#qm-form [data-k="unit"]'); if (u) u.value = 'PPM';
+  const det = document.getElementById('qm-kpi-detail'); if (det) det.innerHTML = `<div style="font-size:12px;color:#5D6977;margin-top:6px">근거: 통계 및 분석 → 불량 PPM 표와 같은 계산 · ${R.map((r, i) => `${i + 1}월 ${r[key] === null ? '-' : r[key]}`).join(', ')}</div>`;
 }
 // 🚚 [2026-11-20] 납기 준수율 자동 계산 — 출고 예정(SP)의 고객 승인 출고일 기준 (아래 함수 설명 참고)
 async function qmKpiOtd(y){
@@ -19752,7 +19808,7 @@ function qmKpiCell(r){
     const ok = up ? +v >= t : +v <= t; return `<span style="width:16px;height:16px;border-radius:3px;background:${ok ? '#22c55e' : '#ef4444'}" title="${i + 1}월: ${v}${hqE(r.unit || '')} (목표 ${r.dir === '이상' ? '≥' : '≤'} ${t})"></span>`; }).join('')}</span>`;
 }
 // 지표를 고르면 단위·방향·추천 목표·계산 방법을 채운다 (고칠 수 있음)
-const QM_KPI_DEF = {'공정 불량률': ['%', '이하', 0.5, 'NG 이동 수량 ÷ (완제품 입고 + NG 이동) × 100', '생산·생산관리'], '출하검사 불합격률': ['%', '이하', 0, '출하검사 불합격 LOT ÷ 출하검사 LOT × 100', '품질'], '고객 클레임 건수': ['건', '이하', 0, '그 달 접수된 고객 부적합(8D) 건수', '품질'],
+const QM_KPI_DEF = {'공정 불량 PPM': ['PPM', '이하', '', '공정 불량 ÷ (완성 + 공정 불량) × 10⁶ — PCDU: MES 실적(최종 공정 합격 수량·전 공정 NG) / 솔루엠: ERP 완제품 입고·NG 이동', '생산·품질'], '고객 불량 PPM': ['PPM', '이하', '', '고객 부적합(8D) 불량 수량(접수월) ÷ 그 달 납품(출고) 수량 × 10⁶ — ERP 고객사 부적합·출고', '품질'], '수입 불량 PPM': ['PPM', '이하', '', '수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶ — ERP 수입검사', '품질'], '공정 불량률': ['%', '이하', 0.5, 'NG 이동 수량 ÷ (완제품 입고 + NG 이동) × 100', '생산·생산관리'], '출하검사 불합격률': ['%', '이하', 0, '출하검사 불합격 LOT ÷ 출하검사 LOT × 100', '품질'], '고객 클레임 건수': ['건', '이하', 0, '그 달 접수된 고객 부적합(8D) 건수', '품질'],
   '납기 준수율': ['%', '이상', 98, '출고 예정 기준일(처음 등록한 예정일, 고객 요청 변경만 인정)까지 출고 완료한 건 ÷ 판정 가능 건 × 100', '생산·생산관리'], '설비 고장 시간': ['시간', '이하', 4, 'MES 비가동(고장) 시간 합계 / 월', '생산·생산관리'], '교육 계획 달성률': ['%', '이상', 100, '실시한 교육 ÷ 계획한 교육 × 100', '인사총무'], '기타': ['', '이하', '', '', '']};
 // 🎯 KPI 대시보드 — 지표마다 월별 막대(달성 초록·미달 빨강) + 목표선, 한 화면에 전부
 function qmKpiDash(){
@@ -19769,7 +19825,7 @@ function qmKpiDash(){
       const ok = up ? v >= t : v <= t, yy = Y(Math.max(v, 0)); return `<rect x="${x}" y="${yy}" width="${bw - 4}" height="${Math.max(1, H - B - yy)}" rx="2" fill="${ok ? '#22c55e' : '#ef4444'}"><title>${i + 1}월: ${nice(v)}${hqE(k.unit || '')}</title></rect>`; }).join('');
     const ty = Y(t);
     return `<div onclick="qmEdit('qkpi','${hqE(k.id)}')" style="cursor:pointer;background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:10px 12px">
-      <div style="display:flex;align-items:baseline;gap:6px"><b style="font-size:14px">${hqE(k.kpi === '기타' ? (k.name || '기타') : k.kpi)}</b><span style="flex:1"></span><span style="font-size:12px;color:#5D6977">목표 ${up ? '≥' : '≤'} <b>${nice(t)}</b>${hqE(k.unit || '')}</span></div>
+      <div style="display:flex;align-items:baseline;gap:6px"><b style="font-size:14px">${hqE(k.kpi === '기타' ? (k.name || '기타') : k.kpi)}${/PPM/.test(k.kpi) && k.group && k.group !== '전체' ? ' · ' + hqE(k.group) : ''}</b><span style="flex:1"></span><span style="font-size:12px;color:#5D6977">목표 ${up ? '≥' : '≤'} <b>${nice(t)}</b>${hqE(k.unit || '')}</span></div>
       <div style="display:flex;gap:10px;font-size:12px;color:#5D6977;margin:2px 0 4px"><span>최근 <b style="font-size:16px;color:${last === undefined ? '#94A3B8' : (up ? last >= t : last <= t) ? '#166534' : '#b91c1c'}">${last === undefined ? '-' : nice(last)}</b>${hqE(k.unit || '')}</span><span>달성 <b>${hit}/${n}</b>개월</span>${k.owner ? `<span>${hqE(k.owner)}</span>` : ''}</div>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
         <text x="${L - 4}" y="${T + 4}" font-size="9" text-anchor="end" fill="#94A3B8">${nice(mx)}</text><text x="${L - 4}" y="${H - B}" font-size="9" text-anchor="end" fill="#94A3B8">0</text>
