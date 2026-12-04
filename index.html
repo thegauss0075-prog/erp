@@ -1178,7 +1178,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
 
 <!-- 품질검사 추가/수정 모달 -->
 <div class="ov-bg" id="qc-add-ov">
-  <div class="ov-box" style="max-height:85vh;overflow-y:auto">
+  <div class="ov-box" style="max-height:90vh;overflow-y:auto;max-width:640px">
     <h3 id="qc-add-title">➕ 품질검사 기록 추가</h3>
     <div class="ov-fr">
       <label>검사유형 *</label>
@@ -5282,7 +5282,7 @@ async function qcGradeBox(){
   const type = (document.getElementById('qc-type') || {}).value;
   if (type !== '수입검사' || !qcSelectedItem) { box.style.display = 'none'; box.innerHTML = ''; return; }
   await qcGradeEnsure(); if (!qcSelectedItem) return;
-  const code = qcSelectedItem.code, g = qcGradeOf(code), crit = qcCritOf(code), n = qcNeedN(code);
+  const code = qcSelectedItem.code, g = qcGradeOf(code), crit = qcCritOf(code), n = qcNeedN(code), dw = qcDrwOf(code);
   const col = {A: ['#FEE2E2', '#b91c1c'], B: ['#FEF3C7', '#92400e'], C: ['#F1F5F9', '#475569']}[g] || ['#FFF7ED', '#c2410c'];
   const sel = isMaster ? ` <select onchange="qcGradeSet(this.value)" style="width:auto;padding:2px 6px;font-size:12px;margin-left:6px" title="등급 변경 (법인장·마스터)"><option value="">등급 변경…</option>${['A','B','C'].map(x => `<option>${x}</option>`).join('')}</select>` : '';
   const chk = g === 'A' ? '기준서 검사 항목을 모두 검사했고 공급자 성적서를 확인함' : g === 'B' ? '공급자 성적서(COA)·LOT·유효기간·외관·수량을 확인함' : g === 'C' ? '품명·수량을 확인함' : '';
@@ -5290,9 +5290,42 @@ async function qcGradeBox(){
   box.innerHTML = `<div style="background:${col[0]};border-left:4px solid ${col[1]};border-radius:8px;padding:8px 10px;font-size:12.5px">
     <div><b style="color:${col[1]};font-size:14px">${g ? g + '등급' : '등급 미지정'}</b> · ${g ? QC_GRADE_TXT[g] : '수입검사 등급표에 없는 품목입니다 — 품질팀에 등급 지정을 요청하세요'}${sel}</div>
     ${g === 'A' ? (crit.length ? `<div style="margin-top:4px;color:#334155">검사 항목 ${crit.length}개 · 최소 샘플 <b>${n || '-'}</b>개 (c=0: 불량 1개라도 불합격)</div>
-      <details style="margin-top:4px"><summary style="cursor:pointer;color:#185FA5">검사 기준 보기</summary><table style="width:100%;font-size:11.5px;margin-top:4px"><tr><th style="text-align:left">항목</th><th style="text-align:left">기준</th><th>샘플링</th><th>방법</th></tr>${crit.map(x => `<tr><td>${hqE(x.item)}</td><td>${hqE(x.spec)}</td><td style="text-align:center">${hqE(x.sampling || '')}</td><td>${hqE(x.method || '')}</td></tr>`).join('')}</table></details>`
+      <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${dw && dw.drw ? `<img src="${qcDrvImg(dw.drw, 400)}" onclick="qcStdView()" style="width:150px;max-height:90px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in" alt="도면">` : ''}
+      <button type="button" onclick="qcStdView()" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 검사 기준·도면 크게 보기</button></div>`
       : '<div style="margin-top:4px;color:#b91c1c">이 품목의 수입검사 기준이 아직 등록되지 않았습니다 (품질관리 → 고객사별 검사 기준).</div>') : ''}
     ${chk ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600"><input type="checkbox" id="qc-grade-ok" style="width:auto;margin:0"> ${chk}</label>` : ''}</div>`;
+}
+function qcDrwOf(code){ return (MATCFG || []).find(x => x.id === 'drw|' + code); }
+function qcDrvImg(url, w){ const m = /\/d\/([^/?]+)/.exec(url || '') || /[?&]id=([^&]+)/.exec(url || ''); return m ? `https://lh3.googleusercontent.com/d/${m[1]}=w${w || 1600}` : url; }
+// ✅ [2026-12-04] 수입검사 기준·도면 전체 화면 보기 — 도면(문자 A·B·C…)과 기준표를 한 화면에서 크게
+async function qcStdView(code, tab){
+  await qcGradeEnsure(); code = code || (qcSelectedItem && qcSelectedItem.code); if (!code) return;
+  const crit = qcCritOf(code), dw = qcDrwOf(code) || {}, it = (DB.kr || []).concat(DB.vn || []).find(x => x.code === code) || {}, g = qcGradeOf(code);
+  let ov = document.getElementById('qc-std-ov'); if (!ov) { ov = document.createElement('div'); ov.id = 'qc-std-ov'; ov.onclick = e => { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:3000;display:flex;align-items:center;justify-content:center';
+  tab = tab || 'std';
+  const fmt = v => v === '' || v == null ? '' : v;
+  const tb = (t, l) => `<button onclick="qcStdView('${code}','${t}')" style="padding:8px 16px;border-radius:8px;border:1px solid ${tab === t ? '#185FA5' : '#cbd5e1'};background:${tab === t ? '#185FA5' : '#fff'};color:${tab === t ? '#fff' : '#334155'};font-weight:700;font-size:14px;cursor:pointer">${l}</button>`;
+  const up = isMaster ? `<label style="padding:8px 12px;border-radius:8px;border:1px dashed #94a3b8;font-size:13px;cursor:pointer;color:#475569">📤 도면 ${dw.drw ? '교체' : '등록'}<input type="file" accept="image/*" style="display:none" onchange="qcDrwUpload('${code}', this)"></label>` : '';
+  const body = tab === 'page' ? (dw.page ? `<img src="${qcDrvImg(dw.page, 1600)}" style="max-width:100%;display:block;margin:0 auto">` : '<div style="padding:40px;text-align:center;color:#64748b">등록된 기준서 원본이 없습니다.</div>')
+    : `${dw.drw ? `<div style="text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px;margin-bottom:12px"><img src="${qcDrvImg(dw.drw, 1600)}" onclick="window.open('${qcDrvImg(dw.drw, 2400)}')" style="max-width:100%;max-height:48vh;cursor:zoom-in" alt="도면"><div style="font-size:12px;color:#64748b">도면의 A·B·C… 문자가 아래 치수 항목입니다 · 단위 mm · 클릭하면 원본 크기</div></div>` : '<div style="padding:16px;text-align:center;color:#b45309;background:#FFFBEB;border-radius:10px;margin-bottom:12px">등록된 도면이 없습니다' + (isMaster ? ' — 오른쪽 위 "도면 등록"으로 올릴 수 있습니다' : '') + '.</div>'}
+      ${crit.length ? `<table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F1F5F9">${['No', '검사 항목', '검사 기준', '하한', '상한', '샘플링', '검사 방법'].map(h => `<th style="padding:8px;border:1px solid #e2e8f0;text-align:left;white-space:nowrap">${h}</th>`).join('')}</tr></thead><tbody>
+      ${crit.map((x, i) => `<tr style="${/XRF/.test(x.item) ? 'background:#FFF7ED' : ''}"><td style="padding:8px;border:1px solid #e2e8f0;color:#94a3b8">${i + 1}</td><td style="padding:8px;border:1px solid #e2e8f0;font-weight:700;white-space:nowrap">${hqE(x.item)}</td><td style="padding:8px;border:1px solid #e2e8f0">${hqE(x.spec)}${/불일치/.test(x.note || '') ? '<div style="font-size:12px;color:#b45309">⚠ 괄호 범위 오기 — 하한·상한은 공칭±공차로 계산</div>' : ''}</td><td style="padding:8px;border:1px solid #e2e8f0;font-weight:700;color:#185FA5;text-align:right">${fmt(x.lsl)}</td><td style="padding:8px;border:1px solid #e2e8f0;font-weight:700;color:#185FA5;text-align:right">${fmt(x.usl)}</td><td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap">${hqE(x.sampling || '')}</td><td style="padding:8px;border:1px solid #e2e8f0">${hqE(x.method || '')}</td></tr>`).join('')}</tbody></table>` : '<div style="padding:20px;text-align:center;color:#b91c1c">이 품목의 수입검사 기준이 등록되지 않았습니다.</div>'}`;
+  ov.innerHTML = `<div style="background:#fff;border-radius:14px;width:96vw;max-width:1200px;height:94vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3)">
+    <div style="display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px"><div style="font-size:18px;font-weight:800">📐 ${hqE(code)} ${g ? `<span style="font-size:13px;background:#FEE2E2;color:#b91c1c;border-radius:6px;padding:2px 8px;margin-left:4px">${g}등급</span>` : ''}</div><div style="font-size:13px;color:#64748b">${hqE(it.name || (crit[0] || {}).name || '')} · 수입검사 기준 ${crit.length}항목</div></div>
+      ${tb('std', '기준 + 도면')}${tb('page', '본사 기준서 원본')}${up}
+      <button onclick="document.getElementById('qc-std-ov').remove()" style="padding:8px 16px;border-radius:8px;border:none;background:#334155;color:#fff;font-weight:700;font-size:14px;cursor:pointer">✕ 닫기</button></div>
+    <div style="flex:1;overflow:auto;padding:14px 16px">${body}</div></div>`;
+}
+async function qcDrwUpload(code, el){
+  const f = el.files && el.files[0]; if (!f) return; if (!isMaster) { alert('도면 등록은 법인장(마스터)만 할 수 있습니다.'); return; }
+  try { const b = await readFileAsBase64(f); const r = await apiAuto('saveQMFile', {base64: b.base64, mime: f.type || b.mimeType, name: '수입검사기준서_도면_' + code.replace('/', '-') + '_' + f.name});
+    if (!r || !r.ok) throw new Error((r && r.error) || '업로드 실패');
+    const old = qcDrwOf(code) || {}, rec = {...old, id: 'drw|' + code, code, kind: 'drawing', drw: r.url, by: CURRENT_USER || '', at: new Date().toISOString(), hist: [...(old.hist || []), ...(old.drw ? [{drw: old.drw, by: old.by || '', at: old.at || ''}] : [])]};
+    const s2 = await api('saveHQStore', {store: 'matcfg', rec}); if (!s2 || !s2.ok) throw new Error((s2 && s2.error) || '저장 실패');
+    MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcStdView(code); qcGradeBox();
+  } catch (e) { alert('도면 등록 실패: ' + e.message); }
 }
 async function qcGradeSet(g){
   if (!g || !qcSelectedItem) return; if (!isMaster) { alert('등급 변경은 법인장(마스터)만 할 수 있습니다.'); return; }
