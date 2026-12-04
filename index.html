@@ -5276,7 +5276,8 @@ function qcGradeRec(code){ return (MATCFG || []).find(x => x.id === 'grade|' + c
 function qcGradeOf(code){ const r = qcGradeRec(code); return r ? r.grade : ''; }
 function qcCritOf(code){ return (HQS.qcrit || []).filter(x => x.inspType === '수입검사' && x.code === code).sort((a, b) => String(a.id).localeCompare(String(b.id))); }
 function qcNeedN(code){ let n = 0; qcCritOf(code).forEach(x => { const m = /n\s*=\s*(\d+)/i.exec(String(x.sampling || '')); if (m) n = Math.max(n, +m[1]); }); return n; }
-async function qcGradeEnsure(){ const w = []; if (MATCFG === null) w.push(loadMatCfg()); if (!HQS.qcrit) w.push(apiNet('getHQStore', {store: 'qcrit'}).then(r => { if (r && r.ok) HQS.qcrit = r.data || []; }).catch(() => {})); if (w.length) await Promise.all(w); }
+let _qcCfgFresh = false;
+async function qcGradeEnsure(){ const w = []; if (MATCFG === null || !_qcCfgFresh) { _qcCfgFresh = true; w.push(loadMatCfg()); } if (!HQS.qcrit) w.push(apiNet('getHQStore', {store: 'qcrit'}).then(r => { if (r && r.ok) HQS.qcrit = r.data || []; }).catch(() => {})); if (w.length) await Promise.all(w); }
 async function qcGradeBox(){
   const box = document.getElementById('qc-grade-box'); if (!box) return;
   const type = (document.getElementById('qc-type') || {}).value;
