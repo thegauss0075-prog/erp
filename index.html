@@ -5273,7 +5273,7 @@ function onQCTypeChange() {
 const QC_GRADE_TXT = {A: '치수·외관·기능 측정(기준서 샘플링) + 공급자 성적서 확인', B: '공급자 성적서(COA)·LOT·유효기간·외관·수량 확인', C: '품명·수량 확인 (수입검사 제외 자재)'};
 function qcGradeRec(code){ return (MATCFG || []).find(x => x.id === 'grade|' + code); }
 function qcGradeOf(code){ const r = qcGradeRec(code); return r ? r.grade : ''; }
-function qcCritOf(code){ return (HQS.qcrit || []).filter(x => x.inspType === '수입검사' && x.code === code); }
+function qcCritOf(code){ return (HQS.qcrit || []).filter(x => x.inspType === '수입검사' && x.code === code).sort((a, b) => String(a.id).localeCompare(String(b.id))); }
 function qcNeedN(code){ let n = 0; qcCritOf(code).forEach(x => { const m = /n\s*=\s*(\d+)/i.exec(String(x.sampling || '')); if (m) n = Math.max(n, +m[1]); }); return n; }
 async function qcGradeEnsure(){ const w = []; if (MATCFG === null) w.push(loadMatCfg()); if (!HQS.qcrit) w.push(apiNet('getHQStore', {store: 'qcrit'}).then(r => { if (r && r.ok) HQS.qcrit = r.data || []; }).catch(() => {})); if (w.length) await Promise.all(w); }
 async function qcGradeBox(){
