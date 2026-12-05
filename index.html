@@ -5327,7 +5327,7 @@ async function qcStdView(code, tab, type){
   ov.innerHTML = `<div style="background:#fff;border-radius:14px;width:96vw;max-width:1200px;height:94vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3)">
     <div style="display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0;flex-wrap:wrap">
       <div style="flex:1;min-width:200px"><div style="font-size:18px;font-weight:800">📐 ${hqE(code)} ${g ? `<span style="font-size:13px;background:#FEE2E2;color:#b91c1c;border-radius:6px;padding:2px 8px;margin-left:4px">${g}등급</span>` : ''}</div><div style="font-size:13px;color:#64748b">${hqE(it.name || (crit[0] || {}).name || '')} · ${type} 기준 ${crit.length}항목</div></div>
-      ${tb('std', '기준 + 도면')}${tb('photo', '외관 사진' + (photos.length ? ' ' + photos.length : ''))}${tb('page', ship ? '승인원 원본' : '본사 기준서 원본')}${up}
+      ${tb('std', '기준 + 도면')}${tb('photo', '외관 사진' + (photos.length ? ' ' + photos.length : ''))}${tb('page', ship ? '승인원 원본' : (/승인원/.test(dw.src || '') ? '승인원 원본' : '본사 기준서 원본'))}${up}
       <button onclick="document.getElementById('qc-std-ov').remove()" style="padding:8px 16px;border-radius:8px;border:none;background:#334155;color:#fff;font-weight:700;font-size:14px;cursor:pointer">✕ 닫기</button></div>
     <div style="flex:1;overflow:auto;padding:14px 16px">${body}</div></div>`;
 }
