@@ -5274,6 +5274,9 @@ function onQCTypeChange() {
 // ✅ [2026-12-04] 수입검사 등급(A·B·C) — 품목별 등급은 matcfg 저장소에 id 'grade|품목코드'로 둔다 (롤 출고 설정 code|cat과 겹치지 않음)
 //   A: 본사 수입검사기준서 항목 전수 실시, 기준서 샘플 수 이상 · B: 성적서(COA)·LOT·유효기간·외관·수량 확인 · C: 품명·수량 확인
 const QC_GRADE_TXT = {A: '치수·외관·기능 측정(기준서 샘플링) + 공급자 성적서 확인', B: '공급자 성적서(COA)·LOT·유효기간·외관·수량 확인', C: '품명·수량 확인 (수입검사 제외 자재)'};
+// B등급 세부 구분 (grade 기록의 bsub): coa=LOT별 성적서 필수 · appr=승인 자재 일치 확인 · pack=외관·수량
+const QC_BSUB = {coa: ['LOT별 성적서(COA) 필수', 'LOT별 성적서(COA)를 첨부하고 LOT·유효기간을 확인함'], appr: ['승인 자재 일치 확인 (제조사·품번·UL·LOT·유효기간)', '라벨의 제조사·품번·UL 표시가 승인 자재와 같고 LOT·유효기간을 확인함'], pack: ['외관·수량 확인', '외관(파손·오염·변형)과 수량을 확인함']};
+function qcGradeTxt(r){ return r && r.grade === 'B' && QC_BSUB[r.bsub] ? QC_BSUB[r.bsub][0] : QC_GRADE_TXT[(r || {}).grade] || ''; }
 function qcGradeRec(code){ return (MATCFG || []).find(x => x.id === 'grade|' + code); }
 function qcGradeOf(code){ const r = qcGradeRec(code); return r ? r.grade : ''; }
 function qcCritOf(code, type){ type = type || '수입검사'; return (HQS.qcrit || []).filter(x => x.inspType === type && x.code === code).sort((a, b) => String(a.id).localeCompare(String(b.id))); }
@@ -5293,13 +5296,15 @@ async function qcGradeBox(){
     return; }
   if (type !== '수입검사' || !qcSelectedItem) { box.style.display = 'none'; box.innerHTML = ''; return; }
   await qcGradeEnsure(); if (!qcSelectedItem) return;
-  const code = qcSelectedItem.code, g = qcGradeOf(code), crit = qcCritOf(code), n = qcNeedN(code), dw = qcDrwOf(code);
+  const code = qcSelectedItem.code, g = qcGradeOf(code), crit = qcCritOf(code), n = qcNeedN(code), dw = qcDrwOf(code), gr = qcGradeRec(code) || {};
   const col = {A: ['#FEE2E2', '#b91c1c'], B: ['#FEF3C7', '#92400e'], C: ['#F1F5F9', '#475569']}[g] || ['#FFF7ED', '#c2410c'];
   const sel = isMaster ? ` <select onchange="qcGradeSet(this.value)" style="width:auto;padding:2px 6px;font-size:12px;margin-left:6px" title="등급 변경 (법인장·마스터)"><option value="">등급 변경…</option>${['A','B','C'].map(x => `<option>${x}</option>`).join('')}</select>` : '';
-  const chk = g === 'A' ? '기준서 검사 항목을 모두 검사했고 공급자 성적서를 확인함' : g === 'B' ? '공급자 성적서(COA)·LOT·유효기간·외관·수량을 확인함' : g === 'C' ? '품명·수량을 확인함' : '';
+  const chk = g === 'A' ? '기준서 검사 항목을 모두 검사했고 공급자 성적서를 확인함' : g === 'B' ? (QC_BSUB[gr.bsub] || [, '공급자 성적서(COA)·LOT·유효기간·외관·수량을 확인함'])[1] : g === 'C' ? '품명·수량을 확인함' : '';
+  const extra = g !== 'B' ? '' : (gr.bsub === 'coa' ? `<div style="margin-top:4px;color:#92400e">📎 아래 <b>첨부파일</b>에 이 LOT의 성적서를 올려야 저장됩니다${gr.sg ? ' — 성적서가 없으면 비중 실측값을 입력하세요' : ''}.</div>${gr.sg ? `<div style="margin-top:4px">비중 실측값 (성적서 없을 때) <input id="qc-b-sg" type="number" step="0.001" placeholder="예: 0.812" style="width:110px;padding:3px 6px"> ${gr.sgSpec ? '기준 ' + hqE(gr.sgSpec) : ''}</div>` : ''}`
+    : gr.bsub === 'appr' ? `${gr.maker ? `<div style="margin-top:4px;color:#334155">승인 자재: <b>${hqE(gr.maker)}</b></div>` : ''}${gr.thick ? `<div style="margin-top:4px">두께 실측 (버니어캘리퍼스, 3장 평균 mm) <input id="qc-b-thick" type="number" step="0.01" style="width:100px;padding:3px 6px"> 기준 <b>${hqE(gr.thick)} mm</b></div>` : ''}` : '');
   box.style.display = 'block';
   box.innerHTML = `<div style="background:${col[0]};border-left:4px solid ${col[1]};border-radius:8px;padding:8px 10px;font-size:12.5px">
-    <div><b style="color:${col[1]};font-size:14px">${g ? g + '등급' : '등급 미지정'}</b> · ${g ? QC_GRADE_TXT[g] : '수입검사 등급표에 없는 품목입니다 — 품질팀에 등급 지정을 요청하세요'}${sel}</div>
+    <div><b style="color:${col[1]};font-size:14px">${g ? g + '등급' : '등급 미지정'}</b> · ${g ? qcGradeTxt(gr) : '수입검사 등급표에 없는 품목입니다 — 품질팀에 등급 지정을 요청하세요'}${sel}</div>${extra}
     ${g === 'A' ? (crit.length ? `<div style="margin-top:4px;color:#334155">검사 항목 ${crit.length}개 · 최소 샘플 <b>${n || '-'}</b>개 (c=0: 불량 1개라도 불합격)</div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${dw && dw.drw ? `<img src="${qcDrvImg(dw.drw, 400)}" onclick="qcStdView()" style="width:150px;max-height:90px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in" alt="도면">` : ''}
       <button type="button" onclick="qcStdView()" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 검사 기준·도면 크게 보기</button></div>`
@@ -5356,7 +5361,7 @@ async function qcDrwUpload(code, el, type, kind){
 async function qcGradeSet(g){
   if (!g || !qcSelectedItem) return; if (!isMaster) { alert('등급 변경은 법인장(마스터)만 할 수 있습니다.'); return; }
   const old = qcGradeRec(qcSelectedItem.code) || {}, why = prompt(`${qcSelectedItem.code} 등급을 ${old.grade || '미지정'} → ${g}(으)로 바꿉니다. 변경 사유:`); if (why === null) return;
-  const rec = {id: 'grade|' + qcSelectedItem.code, code: qcSelectedItem.code, name: qcSelectedItem.name, kind: 'grade', grade: g, by: CURRENT_USER || '', at: new Date().toISOString(), hist: [...(old.hist || []), {from: old.grade || '', to: g, by: CURRENT_USER || '', at: new Date().toISOString(), why}]};
+  const rec = {...old, id: 'grade|' + qcSelectedItem.code, code: qcSelectedItem.code, name: qcSelectedItem.name, kind: 'grade', grade: g, by: CURRENT_USER || '', at: new Date().toISOString(), hist: [...(old.hist || []), {from: old.grade || '', to: g, by: CURRENT_USER || '', at: new Date().toISOString(), why}]};
   const r = await api('saveHQStore', {store: 'matcfg', rec}); if (!r || !r.ok) { alert('저장 실패: ' + ((r && r.error) || '')); return; }
   MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcGradeBox();
 }
@@ -5515,14 +5520,19 @@ async function submitQC() {
   }
 
   // ✅ [2026-12-04] 수입검사: 공급사 직접 입력 필수 · 등급별 확인
-  let qcGrade = '', qcSup = '';
+  let qcGrade = '', qcSup = '', qcBExtra = '';
   if (inspType === '수입검사') {
     qcSup = QC_SITE === 'HQ' ? document.getElementById('qc-supplier').value.trim() : '';
     await qcGradeEnsure(); qcGrade = qcGradeOf(qcSelectedItem.code);
     const ok = (document.getElementById('qc-grade-ok') || {}).checked;
-    if (qcGrade && !ok) { errEl.textContent = `⚠️ ${qcGrade}등급 확인란에 체크해주세요 — ${QC_GRADE_TXT[qcGrade]}`; errEl.style.display='block'; return; }
+    const gr = qcGradeRec(qcSelectedItem.code) || {};
+    if (qcGrade && !ok) { errEl.textContent = `⚠️ ${qcGrade}등급 확인란에 체크해주세요 — ${qcGradeTxt(gr)}`; errEl.style.display='block'; return; }
+    if (qcGrade === 'B' && gr.bsub === 'coa') { const hasF = document.getElementById('qc-attachment').files.length > 0 || !!document.getElementById('qc-attachment-current').textContent.trim(); const sg = gr.sg ? (document.getElementById('qc-b-sg') || {}).value : '';
+      if (!hasF && !sg) { errEl.textContent = gr.sg ? '⚠️ 성적서를 첨부하거나 비중 실측값을 입력해주세요.' : '⚠️ 이 자재는 LOT별 성적서(COA) 첨부가 필수입니다.'; errEl.style.display='block'; return; }
+      if (sg) qcBExtra = `[비중 실측 ${sg}] `; }
+    if (qcGrade === 'B' && gr.thick) { const t = (document.getElementById('qc-b-thick') || {}).value; if (!t) { errEl.textContent = '⚠️ 두께 실측값(버니어캘리퍼스, 3장 평균)을 입력해주세요.'; errEl.style.display='block'; return; } qcBExtra += `[두께 실측 ${t}mm / 기준 ${gr.thick}mm] `; }
     if (qcGrade === 'A') { const n = qcNeedN(qcSelectedItem.code); if (n && sample < n && sample < totalQty) { errEl.textContent = `⚠️ A등급 자재는 샘플 ${n}개 이상 검사해야 합니다 (입고 수량이 ${n}개 미만이면 전수).`; errEl.style.display='block'; return; } }
-    if (qcGrade === 'B' && !document.getElementById('qc-lot').value.trim()) { errEl.textContent = '⚠️ B등급 자재는 공급사 LOT을 입력해야 합니다.'; errEl.style.display='block'; return; }
+    if (qcGrade === 'B' && gr.bsub !== 'pack' && !document.getElementById('qc-lot').value.trim()) { errEl.textContent = '⚠️ B등급 자재는 공급사 LOT을 입력해야 합니다.'; errEl.style.display='block'; return; }
     if (!qcGrade && !confirm('이 품목은 수입검사 등급이 지정되지 않았습니다. 그대로 저장할까요?')) return;
   }
   if (inspType === '출하검사' && document.getElementById('qc-grade-ok') && !document.getElementById('qc-grade-ok').checked) { errEl.textContent = '⚠️ 출하검사 기준 확인란에 체크해주세요 — 외관·치수·전기적 특성을 모두 검사해야 합니다.'; errEl.style.display='block'; return; }
@@ -5567,7 +5577,7 @@ async function submitQC() {
     noteVal = `[CORE 제조사: ${makerNames[coreMaker]||coreMaker}] ${noteVal}`.trim();
   }
   const qcInv = QC_SITE === 'HQ' ? '' : document.getElementById('qc-pono').value.trim();
-  if (inspType === '수입검사') noteVal = `${qcGrade ? '[' + qcGrade + '등급] ' : '[등급 미지정] '}${qcSup ? '[공급사: ' + qcSup + '] ' : ''}${qcInv ? '[인보이스: ' + qcInv + '] ' : ''}${noteVal.replace(/^\[(A|B|C)등급\] |^\[등급 미지정\] /, '').replace(/^\[공급사: [^\]]*\] /, '').replace(/^\[인보이스: [^\]]*\] /, '')}`.trim();
+  if (inspType === '수입검사') noteVal = `${qcGrade ? '[' + qcGrade + '등급] ' : '[등급 미지정] '}${qcBExtra}${qcSup ? '[공급사: ' + qcSup + '] ' : ''}${qcInv ? '[인보이스: ' + qcInv + '] ' : ''}${noteVal.replace(/^\[(A|B|C)등급\] |^\[등급 미지정\] /, '').replace(/^\[공급사: [^\]]*\] /, '').replace(/^\[인보이스: [^\]]*\] /, '')}`.trim();
 
   const body = {
     inspType,
