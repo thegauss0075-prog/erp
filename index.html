@@ -5572,7 +5572,8 @@ async function submitQC() {
   }
   const result = document.getElementById('qc-result').value;
   const makerNames = {C:'CHANGSUNG', P:'POCO', E:'ELECTRO M', A:'ACHROMAT'};
-  let noteVal = document.getElementById('qc-note').value.trim();
+  // ✅ [2026-12-07] 수정 저장 때 자동 태그([A등급]·[인보이스]·[CORE 제조사]·[비중/두께 실측] 등)가 두 번 붙던 문제 — 기존 태그를 모두 지우고 다시 붙인다
+  let noteVal = document.getElementById('qc-note').value.replace(/\[(?:[ABC]등급|등급 미지정|공급사: [^\]]*|인보이스: [^\]]*|CORE 제조사: [^\]]*|비중 실측 [^\]]*|두께 실측 [^\]]*)\]\s*/g, '').trim();
   if (isCoreMat && coreMaker) {
     noteVal = `[CORE 제조사: ${makerNames[coreMaker]||coreMaker}] ${noteVal}`.trim();
   }
