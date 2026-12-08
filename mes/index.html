@@ -454,9 +454,9 @@ function render(){
   if ($('nav').innerHTML !== navH && $('nav')._h !== navH) { $('nav').innerHTML = navH; $('nav')._h = navH; }
   const app = $('app');
   if (v === 'floor') app.innerHTML = floorView(); else if (v === 'machine') app.innerHTML = machineView(); else if (v === 'tv') { const sy = window.scrollY, html = tvView(); if (html !== _tvLast || !app.firstChild) { if (app.dataset.v === 'tv' && app.firstChild) morph(app, html); else app.innerHTML = html; _tvLast = html; tvFit(); window.scrollTo(0, sy); } }
-  app.dataset.v = v; if (v !== 'tv') _tvLast = '';
   else if (v === 'report') { app.innerHTML = reportView(); loadReport().catch(e => { const el = $('rp-body'); if (el) el.innerHTML = '<p style="color:var(--bad)">불러오기 실패: ' + E(e.message || e) + '</p>'; }); } else if (v === 'admin') { app.innerHTML = adminView(); if (ME.role === 'admin') pwUsersCard(); }
   else if (v === 'ncr') { app.innerHTML = ncrView(); ncrLoad().catch(e => { const el = $('nc-body'); if (el) el.innerHTML = '<p style="color:var(--bad)">불러오기 실패: ' + E(e.message || e) + '</p>'; }); }
+  app.dataset.v = v; if (v !== 'tv') _tvLast = '';
   if (v === 'floor') setTimeout(() => { const i = $('scan'); if (i && !document.querySelector('.ov')) i.focus(); }, 50);
 }
 
