@@ -315,6 +315,7 @@ async function loadLive(fromIso){
   const map = {}; [...(a.data||[]), ...(b.data||[])].forEach(x => map[x.id] = x); M.rec = Object.values(map).sort((x,y) => String(y.created_at).localeCompare(String(x.created_at)));
   M.ev = c.data || [];
   const ck = await sb.from('machine_checks').select('*').eq('check_date', ymd(new Date())).order('created_at', {ascending: false}).limit(500); M.chk = ck.data || [];
+  try { const ls = await sb.from('line_stops').select('*').or(`status.eq.stop,stopped_at.gte.${since}`).order('stopped_at', {ascending: false}).limit(200); M.ls = ls.error ? [] : (ls.data || []); } catch (e) { M.ls = []; }
   try { const pc = await sb.from('patrol_checks').select('*').eq('check_date', ymd(new Date())).order('created_at').limit(500); M.pat = pc.error ? [] : (pc.data || []); } catch (e) { M.pat = []; }
   try { const q = await sb.from('ncr').select('id,status,qty,process_code,reason,item_name,lot,created_at,disp').in('status', ['open','decided','approved']).order('created_at', {ascending: false}); M.ncrOpen = q.error ? [] : (q.data || []); } catch (e) { M.ncrOpen = []; }
   // 현황판(TV)은 알림 줄(4M 초품·교정·자격)도 실시간으로 — 작은 표라 매번 다시 읽는다 (2026-11-12)
@@ -463,7 +464,7 @@ function floorView(){
       ${'BarcodeDetector' in window ? '<button class="btn" onclick="camScan()">📷 카메라</button>' : ''}
       <button class="btn" onclick="this.disabled=true;syncWO(false).then(render)" title="ERP에서 새로 발행한 작업지시 받기 (2분마다 자동으로도 받음)">🔄 작업지시 받기<span class="vi">Tải lệnh SX</span></button>
     </div>
-    ${wiBar(S.proc)}${patrolBar(S.proc)}
+    ${lsBar(S.proc)}${wiBar(S.proc)}${patrolBar(S.proc)}
     ${running.length ? `<div class="card" style="margin-bottom:12px;border-color:#86EFAC;background:#F0FDF4"><h2>⏱ 진행 중 <span class="vi">Đang làm</span></h2>${running.map(r => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #D1FAE5;flex-wrap:wrap">
         <div style="flex:1;min-width:200px"><b>${E(r.item_name||'')}</b> <span class="muted">${E(r.order_no||'')} · ${E(workName(r.worker_code))}${r.machine_code ? ' · ' + E(machName(r.machine_code)) : ''}</span><div class="muted">시작/Bắt đầu ${hm(r.start_at)} · ${dur(Date.now() - new Date(r.start_at))} 경과/đã qua${(p => p.n ? ` · <b style="color:var(--ok)">중간 저장/Lưu giữa ca ${p.n}회/lần · 양품/Đạt ${N(p.g)}</b>` : '')(partOf(r.id))}</div></div>
         ${partOf(r.id).n ? '' : `<button class="btn" onclick="cancelRun(${r.id})" title="잘못 시작한 작업 취소">✕ 시작 취소</button>`}<button class="btn big" style="border-color:var(--ok);color:var(--ok)" onclick="finishDlg(${r.id}, true)" title="작업은 계속하고 지금까지 수량만 저장">📥 중간 저장<span class="vi">Lưu giữa ca</span></button><button class="btn ok big" onclick="finishDlg(${r.id})">■ 종료·실적 입력</button></div>`).join('')}</div>` : ''}
@@ -959,6 +960,79 @@ function wiOpen(url, title){
     <iframe src="${E(src)}" style="flex:1;width:100%;border:0;border-radius:10px;background:#fff" allow="autoplay"></iframe>`;
   document.body.appendChild(o);
 }
+// ════════ ⛔ 라인 정지 (이상 발생) — TGVN-QP-PD-003 라인 정지·재가동 기준 ════════
+// 작업자: 이상 발생 → 라인 정지 보고 (현황판에 즉시 경보) / 재가동: 원인·조치 입력 + 확인자(조장·품질) 승인 후에만
+const LS_KIND = [['BRK','🔧','설비 고장','Hỏng máy'],['QUA','🚫','품질 이상','Lỗi chất lượng'],['MAT','📦','자재 부족','Thiếu NVL'],['4M','🔁','4M 변경','Thay đổi 4M'],['SAF','🦺','안전 문제','An toàn'],['ETC','❓','기타','Khác']];
+const lsKind = k => LS_KIND.find(x => x[0] === k) || LS_KIND[5];
+const lsOpen = () => (M.ls || []).filter(x => x.status === 'stop');
+const lsMin = x => Math.max(0, Math.round((Date.now() - new Date(x.stopped_at).getTime()) / 60000));
+function lsBar(pc){
+  if (!pc) return ''; const op = lsOpen().filter(x => x.process_code === pc);
+  if (!op.length) return `<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn" style="background:#B91C1C;color:#fff;border-color:#B91C1C;font-size:17px;padding:10px 18px" onclick="lsStart('${E(pc)}')">⛔ 이상 발생 · 라인 정지 <span class="vi" style="color:#FECACA">Báo bất thường · Dừng line</span></button></div>`;
+  return op.map(x => { const k = lsKind(x.kind); return `<div class="card" style="margin-bottom:12px;background:#7F1D1D;border-color:#B91C1C;color:#fff;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div style="font-size:30px">⛔</div><div style="flex:1;min-width:240px"><div style="font-size:20px;font-weight:800">라인 정지 중 · ${k[1]} ${E(k[2])} <span style="font-weight:400;font-size:14px">Đang dừng line · ${E(k[3])}</span></div>
+    <div style="font-size:14px;color:#FECACA">${E(procName(x.process_code))}${x.machine_code ? ' · ' + E(machName(x.machine_code)) : ''} · ${lsMin(x)}분째 · 보고 ${E(workName(x.reported_by) || '')}${x.note ? ' · ' + E(x.note) : ''}</div></div>
+    <button class="btn" style="background:#fff;color:#7F1D1D;font-weight:800;font-size:16px;padding:10px 16px" onclick="lsResume(${x.id})">▶ 재가동 승인 <span class="vi" style="color:#7F1D1D">Duyệt chạy lại</span></button></div>`; }).join('');
+}
+function lsStart(pc){
+  const ms = M.mach.filter(m => m.active !== false && m.process_code === pc);
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="box" style="max-width:640px"><h2 style="color:#B91C1C">⛔ 이상 발생 · 라인 정지 <span class="vi">Báo bất thường · Dừng line</span></h2>
+    <div class="muted" style="margin-bottom:8px">${E(procName(pc))} — 보고 / Người báo: <b>${E(workName(S.worker))}</b></div>
+    <div style="font-weight:700;margin:8px 0 6px">① 무슨 일인가요? / Chuyện gì xảy ra?</div>
+    <div class="pick" id="ls-k">${LS_KIND.map(k => `<button data-k="${k[0]}">${k[1]} ${E(k[2])}<span class="vi">${E(k[3])}</span></button>`).join('')}</div>
+    ${ms.length ? `<div style="font-weight:700;margin:12px 0 6px">② 설비 (해당 시) / Máy</div><div class="pick" id="ls-m"><button data-m="" class="on">공정 전체<span class="vi">Cả công đoạn</span></button>${ms.map(m => `<button data-m="${E(m.code)}">${E(m.name)}</button>`).join('')}</div>` : ''}
+    <div style="font-weight:700;margin:12px 0 6px">③ 내용 / Nội dung</div><input id="ls-note" placeholder="예: 권선기 텐션 이상, 탈피 불량 연속 3개 / VD: ..." style="width:100%;font-size:16px;padding:10px">
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn" style="flex:1;background:#B91C1C;color:#fff;font-size:18px" id="ls-go">⛔ 라인 정지 보고 / Báo dừng line</button><button class="btn" data-x="1">취소 / Hủy</button></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">보고하면 현황판에 즉시 경보가 뜨고, 조장·품질의 재가동 승인 전까지 정지 상태로 남습니다. (TGVN-QP-PD-003)</div></div>`;
+  document.body.appendChild(ov); let kind = '', mc = '';
+  ov.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x) { ov.remove(); return; }
+    if (b.dataset.k) { kind = b.dataset.k; ov.querySelectorAll('#ls-k button').forEach(x => x.classList.toggle('on', x === b)); return; }
+    if (b.dataset.m !== undefined) { mc = b.dataset.m; ov.querySelectorAll('#ls-m button').forEach(x => x.classList.toggle('on', x === b)); return; }
+    if (b.id === 'ls-go') { if (!kind) { alert('무슨 일인지 골라 주세요 / Chọn loại sự cố'); return; }
+      b.disabled = true; const r = await dbWrite({t: 'insert', table: 'line_stops', row: {process_code: pc, machine_code: mc || null, kind, reason_code: ['BRK','QUA','MAT'].includes(kind) ? kind : 'ETC', note: ov.querySelector('#ls-note').value.trim() || null, wo_id: S.wo || null, reported_by: S.worker || null}});
+      if (r === null) { b.disabled = false; return; }
+      ov.remove(); if (mc) await setMachine(mc, 'stop', ['BRK','QUA','MAT'].includes(kind) ? kind : 'ETC', S.wo || null, true);
+      await loadLive(); render(); toast('⛔ 라인 정지 보고됨 — 현황판에 경보 / Đã báo dừng line'); } };
+}
+function lsResume(id){
+  const x = (M.ls || []).find(r => r.id === id); if (!x) return; const k = lsKind(x.kind);
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="box" style="max-width:640px"><h2 style="color:#15803D">▶ 재가동 승인 <span class="vi">Duyệt chạy lại line</span></h2>
+    <div class="muted" style="margin-bottom:8px">${E(procName(x.process_code))}${x.machine_code ? ' · ' + E(machName(x.machine_code)) : ''} · ${k[1]} ${E(k[2])} · ${lsMin(x)}분 정지${x.note ? ' · ' + E(x.note) : ''}</div>
+    <label style="display:block;font-weight:700;margin-top:8px">원인 / Nguyên nhân *<input id="ls-c" style="width:100%;font-size:16px;padding:10px;margin-top:4px"></label>
+    <label style="display:block;font-weight:700;margin-top:8px">조치 / Biện pháp *<input id="ls-a" style="width:100%;font-size:16px;padding:10px;margin-top:4px"></label>
+    <div style="font-weight:700;margin:10px 0 6px">확인자 (조장·품질) / Người xác nhận *</div>
+    <div class="pick" id="ls-w">${M.work.filter(w => w.active !== false && w.code !== x.reported_by).map(w => `<button data-w="${E(w.code)}">${E(w.name)}<span class="vi">${E(w.team || '')}</span></button>`).join('')}</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:700"><input type="checkbox" id="ls-fa" style="width:22px;height:22px"> 재가동 후 첫 제품(초품)을 확인함 / Đã kiểm tra sản phẩm đầu tiên</label>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn ok" style="flex:1;font-size:18px" id="ls-ok">▶ 재가동 승인 / Duyệt chạy lại</button><button class="btn" data-x="1">취소 / Hủy</button></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">보고자 본인은 확인자가 될 수 없습니다. 품질 이상은 초품 확인이 필수입니다.</div></div>`;
+  document.body.appendChild(ov); let w = '';
+  ov.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x) { ov.remove(); return; }
+    if (b.dataset.w) { w = b.dataset.w; ov.querySelectorAll('#ls-w button').forEach(z => z.classList.toggle('on', z === b)); return; }
+    if (b.id === 'ls-ok') { const c = ov.querySelector('#ls-c').value.trim(), a = ov.querySelector('#ls-a').value.trim(), fa = ov.querySelector('#ls-fa').checked;
+      if (!c || !a) { alert('원인과 조치를 입력하세요 / Nhập nguyên nhân và biện pháp'); return; }
+      if (!w) { alert('확인자를 고르세요 / Chọn người xác nhận'); return; }
+      if (!(await workerPin(w))) return;
+      if (x.kind === 'QUA' && !fa) { alert('품질 이상은 초품 확인 후 재가동합니다 / Lỗi chất lượng: phải kiểm tra sản phẩm đầu tiên'); return; }
+      b.disabled = true;
+      const r = await dbWrite({t: 'update', table: 'line_stops', match: {id: x.id}, row: {status: 'resumed', resumed_at: new Date().toISOString(), cause: c, action: a + (fa ? ' [초품 확인]' : ''), approved_by: w}});
+      if (r === null) { b.disabled = false; return; }
+      ov.remove(); if (x.machine_code) await setMachine(x.machine_code, 'run', null, x.wo_id || S.wo || null, true);
+      await loadLive(); render(); toast('▶ 재가동 승인됨 / Đã duyệt chạy lại'); } };
+}
+// 현황판 맨 위 경보 띠: 라인 정지(보고) + 비계획 설비 정지
+function tvStopBanner(){
+  const items = lsOpen().map(x => { const k = lsKind(x.kind); return `⛔ <b>라인 정지</b> · ${E(procName(x.process_code))}${x.machine_code ? ' · ' + E(machName(x.machine_code)) : ''} · ${k[1]} ${E(k[2])} · <b>${lsMin(x)}분째</b>${x.note ? ' · ' + E(x.note) : ''}`; });
+  const lsM = new Set(lsOpen().map(x => x.machine_code).filter(Boolean));
+  (M.ev || []).filter(e => !e.ended_at && e.state === 'stop' && !lsM.has(e.machine_code) && !(M.reasons.find(r => r.code === e.reason_code) || {}).planned).forEach(e => {
+    const rn = (M.reasons.find(r => r.code === e.reason_code) || {}).name || '사유 없음', mn = Math.round((Date.now() - new Date(e.started_at).getTime()) / 60000);
+    items.push(`⚠️ <b>설비 정지</b> · ${E(machName(e.machine_code))} · ${E(rn)} · <b>${mn}분째</b>`); });
+  if (!items.length) return '';
+  return `<style>@keyframes lsblink{0%,100%{background:#B91C1C}50%{background:#7F1D1D}}</style><div style="animation:lsblink 1.2s infinite;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#fff;font-size:24px;line-height:1.5;border:3px solid #FCA5A5">${items.map(t => `<div>${t}</div>`).join('')}</div>`;
+}
 function wiBar(pc){
   if (!pc) return ''; const docs = (QME.d || []).filter(x => x.process.includes(String(pc).toUpperCase()));
   if (!docs.length) return `<div class="card" style="margin-bottom:12px;padding:8px 14px;border-color:#FDE68A;background:#FFFBEB;font-size:13px">📘 <b>작업표준서</b> <span class="vi">Hướng dẫn công việc</span> — <span style="color:#92400E">이 공정에 승인된 작업표준서가 없습니다. (ERP 문서관리에서 '적용 공정'에 ${E(pc)} 입력 + 승인) / Công đoạn này chưa có hướng dẫn công việc đã duyệt.</span></div>`;
@@ -1218,7 +1292,7 @@ function tvView(){
   // ✅ [2026-11-14] 지시서가 많아도 한 화면에 — 진행중·오늘 실적 있는 것 우선 최대 10줄, 나머지는 건수만
   const TVMAX = 10, hidden = wos.slice(TVMAX), hidBusy = hidden.filter(w => w.status === '진행중' || recs.some(r => r.wo_id === w.wo_id)).length;
   const moreRow = hidden.length ? `<tr><td colspan="4" class="muted" style="font-size:17px;padding:12px 8px;text-align:center">＋ ${hidBusy ? '진행 ' + hidBusy + '건 · ' : ''}대기 ${hidden.length - hidBusy}건 더 (전체 ${wos.length}건)</td></tr>` : '';
-  return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:14px">
+  return `${tvStopBanner()}<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:14px">
       <div class="card"><div class="kpi"><small>오늘 완성 · 완제품 (TP)</small>${N(goodTP)} <span style="font-size:22px;color:#CBD5E1">EA</span></div></div>
       <div class="card"><div class="kpi" style="color:#7DD3FC"><small>오늘 완성 · 반제품 (BTP)</small>${N(goodBTP)} <span style="font-size:22px;color:#CBD5E1">EA</span></div></div>
       <div class="card"><div class="kpi" style="color:${ngRate > 1.5 ? '#F87171' : ngRate > 0.5 ? '#FBBF24' : '#4ADE80'}"><small>공정 불량률 · 불량 ${N(ngAll)}</small>${ngRate.toFixed(2)}%</div></div>
@@ -1248,7 +1322,7 @@ function tvView(){
 const RP = {from: '', to: '', tab: 'out', lot: ''};
 function reportView(){
   if (!RP.from) { RP.to = ymd(new Date()); RP.from = RP.to.slice(0,8) + '01'; }
-  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['lot','LOT 추적'],['erp','ERP 반영']];
+  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['ls','라인 정지'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['lot','LOT 추적'],['erp','ERP 반영']];
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${tabs.map(([k,l]) => `<button class="btn ${RP.tab === k ? 'pri' : ''}" onclick="RP.tab='${k}';render()">${l}</button>`).join('')}
       <span style="flex:1"></span>${!['lot','asg'].includes(RP.tab) ? `<input type="date" value="${RP.from}" onchange="RP.from=this.value;loadReport()" class="btn" style="padding:8px"> ~ <input type="date" value="${RP.to}" onchange="RP.to=this.value;loadReport()" class="btn" style="padding:8px">` : `<input id="rp-lot" value="${E(RP.lot)}" placeholder="LOT 번호 (완제품·자재)" onkeydown="if(event.key==='Enter'){RP.lot=parseLot(this.value).lot;loadReport()}" class="btn" style="padding:8px;min-width:240px"><button class="btn pri" onclick="RP.lot=parseLot($('rp-lot').value).lot;loadReport()">조회</button>`}
       <button class="btn" onclick="rpCSV()">⬇ CSV</button></div><div id="rp-body" class="card">⏳ 불러오는 중…</div>`;
@@ -1273,6 +1347,10 @@ async function loadReport(){
     (r.data || []).forEach(e => { const s = Math.max(a, new Date(e.started_at).getTime()), t = Math.min(b, e.ended_at ? new Date(e.ended_at).getTime() : b); if (t <= s) return;
       const k = e.machine_code + '|' + e.state + '|' + (e.reason_code || ''); const o = g[k] = g[k] || [machName(e.machine_code), ({run:'가동',stop:'정지',setup:'셋업',idle:'대기'})[e.state], e.reason_code ? (M.reasons.find(x => x.code === e.reason_code) || {}).name || e.reason_code : '', 0, 0]; o[3]++; o[4] += t - s; });
     cols = ['설비','상태','사유','횟수','시간']; rows = Object.values(g).sort((x,y) => y[4] - x[4]).map(o => [o[0], o[1], o[2], o[3], dur(o[4])]);
+  } else if (RP.tab === 'ls') {
+    const r = await sb.from('line_stops').select('*').gte('stopped_at', fromIso).lte('stopped_at', toIso).order('stopped_at').limit(5000);
+    cols = ['정지 시각','공정','설비','구분','내용','보고자','재가동 시각','정지 시간','원인','조치','확인자','상태'];
+    rows = (r.data || []).map(x => [new Date(x.stopped_at).toLocaleString('ko-KR'), procName(x.process_code), x.machine_code ? machName(x.machine_code) : '공정 전체', lsKind(x.kind)[2], x.note || '', workName(x.reported_by) || '', x.resumed_at ? new Date(x.resumed_at).toLocaleString('ko-KR') : '-', dur((x.resumed_at ? new Date(x.resumed_at) : new Date()) - new Date(x.stopped_at)), x.cause || '', x.action || '', x.approved_by ? workName(x.approved_by) : '', x.status === 'stop' ? '정지 중' : '재가동']);
   } else if (RP.tab === 'asg') { await asgLoad(); el.innerHTML = asgHtml(); RPD = asgCSV(); return;
   } else if (RP.tab === 'pm') {
     const y = RP.from.slice(0, 4), [r, it] = await Promise.all([sb.from('pm_records').select('*').gte('done_on', y + '-01-01').lte('done_on', y + '-12-31').order('done_on').limit(20000), sb.from('pm_items').select('*').order('machine_code').order('seq')]);
@@ -2055,7 +2133,8 @@ function realtime(){
   if (_rt) return;
   _rt = sb.channel('mes-live').on('postgres_changes', {event: '*', schema: 'public', table: 'prod_records'}, () => liveRefresh())
     .on('postgres_changes', {event: '*', schema: 'public', table: 'machine_events'}, () => liveRefresh())
-    .on('postgres_changes', {event: '*', schema: 'public', table: 'machine_checks'}, () => liveRefresh()).subscribe();
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'machine_checks'}, () => liveRefresh())
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'line_stops'}, () => liveRefresh()).subscribe();
 }
 function liveRefresh(){ clearTimeout(_rtT); _rtT = setTimeout(async () => { await loadLive(); if (!document.querySelector('.ov') && S.view !== 'report' && S.view !== 'admin') render(); }, 400); }
 setInterval(() => { if (sb && ME.role && (S.view === 'tv' || S.view === 'machine') && !document.querySelector('.ov')) render(); }, 30000);   // 경과 시간 표시 갱신
