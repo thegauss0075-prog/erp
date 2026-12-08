@@ -429,15 +429,32 @@ async function logout(){ if (!ME.email || !confirm(`${ME.email}에서 로그아�
 const VIEWS = [['floor','📝 실적 입력'],['machine','⚙️ 설비'],['tv','📺 현황판'],['ncr','🚫 부적합'],['report','📊 보고서'],['admin','🛠 기준정보']];
 function go(v){ location.hash = v; }
 window.addEventListener('hashchange', () => render());
+// ✅ [2026-12-08] 현황판 깜빡임 방지 — 화면 전체를 갈아끼우지 않고 바뀐 글자·칸만 고친다 (30초·1분·실시간 갱신 때)
+let _tvLast = '';
+function morph(el, html){ const t = document.createElement(el.tagName); t.innerHTML = html; mPatch(el, t); }
+function mPatch(a, b){
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  for (let i = 0; i < bc.length; i++) { const x = ac[i], y = bc[i];
+    if (!x) { a.appendChild(y.cloneNode(true)); continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y.cloneNode(true), x); continue; }
+    if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+    if (x.nodeName === 'STYLE' || x.nodeName === 'SCRIPT') { if (x.textContent !== y.textContent) x.textContent = y.textContent; continue; }
+    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for (const at of [...y.attributes]) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+    if (x.innerHTML !== y.innerHTML) mPatch(x, y); }
+  for (let i = ac.length - 1; i >= bc.length; i--) a.removeChild(ac[i]);
+}
 function render(){
   if (ME.mustPw) return;
   let v = (location.hash || '').slice(1) || (ME.role === 'viewer' ? 'tv' : 'floor');
   // ✅ [2026-11-13] 현장 공용 계정(floor)은 태블릿용 — 실적 입력 + 설비(정지 사유·점검)만 보여준다
   if (ME.role === 'floor' && !['floor','machine'].includes(v)) { v = 'floor'; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
   S.view = v; document.body.classList.toggle('tv', v === 'tv'); try { mesZoomApply(); } catch (e) {}
-  $('nav').innerHTML = VIEWS.filter(([k]) => ME.role === 'floor' ? ['floor','machine'].includes(k) : ME.role === 'viewer' ? ['tv','report','ncr'].includes(k) : k !== 'admin' || ME.role === 'admin').map(([k,l]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${l}</a>`).join('');
+  const navH = VIEWS.filter(([k]) => ME.role === 'floor' ? ['floor','machine'].includes(k) : ME.role === 'viewer' ? ['tv','report','ncr'].includes(k) : k !== 'admin' || ME.role === 'admin').map(([k,l]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${l}</a>`).join('');
+  if ($('nav').innerHTML !== navH && $('nav')._h !== navH) { $('nav').innerHTML = navH; $('nav')._h = navH; }
   const app = $('app');
-  if (v === 'floor') app.innerHTML = floorView(); else if (v === 'machine') app.innerHTML = machineView(); else if (v === 'tv') { const sy = window.scrollY; app.innerHTML = tvView(); tvFit(); window.scrollTo(0, sy); }
+  if (v === 'floor') app.innerHTML = floorView(); else if (v === 'machine') app.innerHTML = machineView(); else if (v === 'tv') { const sy = window.scrollY, html = tvView(); if (html !== _tvLast || !app.firstChild) { if (app.dataset.v === 'tv' && app.firstChild) morph(app, html); else app.innerHTML = html; _tvLast = html; tvFit(); window.scrollTo(0, sy); } }
+  app.dataset.v = v; if (v !== 'tv') _tvLast = '';
   else if (v === 'report') { app.innerHTML = reportView(); loadReport().catch(e => { const el = $('rp-body'); if (el) el.innerHTML = '<p style="color:var(--bad)">불러오기 실패: ' + E(e.message || e) + '</p>'; }); } else if (v === 'admin') { app.innerHTML = adminView(); if (ME.role === 'admin') pwUsersCard(); }
   else if (v === 'ncr') { app.innerHTML = ncrView(); ncrLoad().catch(e => { const el = $('nc-body'); if (el) el.innerHTML = '<p style="color:var(--bad)">불러오기 실패: ' + E(e.message || e) + '</p>'; }); }
   if (v === 'floor') setTimeout(() => { const i = $('scan'); if (i && !document.querySelector('.ov')) i.focus(); }, 50);
