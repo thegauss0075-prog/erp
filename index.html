@@ -1797,6 +1797,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="sw"><span class="si">🔍</span><input id="spo-q" placeholder="발주번호·공급사·자재 검색" oninput="renderSupplyPO()"></div>
       <label style="font-size:13px;color:#5D6977;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="spo-open-only" checked onchange="renderSupplyPO()"> 미입고만 보기</label>
     </div>
+    <div id="spo-inv"></div>
     <div class="tw"><table style="width:100%">
       <thead><tr><th>발주일</th><th>발주번호</th><th>공급사</th><th>자재코드</th><th>품명</th><th style="text-align:right">발주수량</th><th style="text-align:right">입고</th><th style="text-align:right">미입고</th><th>입고예정일</th><th>상태</th><th>비고</th><th class="no-print"></th></tr></thead>
       <tbody id="spo-body"></tbody></table></div>
@@ -17215,7 +17216,36 @@ function spoOpenQty(code){
   const a = spoAlloc();
   return SPO.filter(p => p.code === code).map(p => spoRow(p, a)).reduce((s,r)=>s + r.remain, 0);
 }
+// ✈️ [2026-12-09] 본사가 올린 베트남 발송 인보이스(바로 작성·파일 첨부) — 발주와 연결되지 않아도 입고 예정에 보이게
+let _spoInvAt = 0, _spoInvData = null;
+async function spoInvBoard(){
+  const el = document.getElementById('spo-inv'); if (!el) return;
+  try {
+    if (!_spoInvData || Date.now() - _spoInvAt > 60000) { const r = await api('getHQStore', {store: 'hqship'}); if (r && r.ok) { _spoInvData = r.data || []; _spoInvAt = Date.now(); _vnShipCache = _spoInvData; } }
+    const onlyOpen = (document.getElementById('spo-open-only') || {}).checked, q = ((document.getElementById('spo-q') || {}).value || '').trim().toLowerCase();
+    const n = v => (+v||0).toLocaleString(undefined, {maximumFractionDigits: 3}), esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    const rows = (_spoInvData || []).filter(h => h.status !== '취소').map(h => {
+      const tag = '[INV ' + h.invNo + ']', ins = (txLog || []).filter(t => t.type === 'in' && String(t.note || '').includes(tag));
+      const got = c => ins.filter(t => t.code === c).reduce((a, t) => a + (+t.qty || 0), 0);
+      const ls = (h.lines || []).map(l => ({...l, got: got(l.code)}));
+      const done = h.status === '입고 완료' || (ls.length ? ls.every(l => l.got >= (+l.qty || 0) - 1e-9) : ins.length > 0), part = !done && ins.length > 0;
+      return {h, ls, done, part, nIn: ins.length};
+    }).filter(x => (!onlyOpen || !x.done) && (!q || [x.h.invNo, x.h.note, ...x.ls.map(l => l.code + ' ' + l.name)].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => String(b.h.shipDate || '').localeCompare(String(a.h.shipDate || '')));
+    if (!rows.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<h3 style="margin:4px 0 6px;font-size:14px">✈️ 본사 발송 인보이스 — 입고 대기 <span style="font-weight:400;font-size:12px;color:#5D6977">/ Invoice từ HQ chờ nhập kho · 입출고 탭 자재 입고에서 이 Invoice No를 고르면 연결됩니다</span></h3>
+      <div class="tw" style="margin-bottom:14px"><table style="width:100%"><thead><tr><th>발송일</th><th>Invoice No</th><th>구분</th><th>자재 · 수량 (입고)</th><th>ETA</th><th>인보이스</th><th>상태</th></tr></thead><tbody>${rows.map(x => { const h = x.h, f = (h.files || [])[0];
+        const route = h.route === 'direct' ? '➡️ 직송' : h.route === 'free' ? '✍️ 본사 작성' : h.kind === 'attach' ? '📎 파일' : '🏢 본사 발송';
+        const st = x.done ? ['입고 완료','#166534'] : x.part ? ['일부 입고','#185FA5'] : ['입고 대기','#b45309'];
+        return `<tr><td style="white-space:nowrap">${esc(h.shipDate || '-')}</td><td style="font-family:monospace;font-weight:700">${esc(h.invNo)}</td><td style="white-space:nowrap;font-size:12px">${route}</td>
+          <td style="font-size:12.5px;line-height:1.5">${x.ls.length ? x.ls.map(l => `${esc(l.name)} <span style="color:#8A95A3;font-size:11px">${esc(l.code || '')}</span> <b>${n(l.qty)}</b> ${esc(l.unit || '')}${l.got ? ` <span style="color:#166534">(입고 ${n(l.got)})</span>` : ''}`).join('<br>') : `<span style="color:#8A95A3">자재 목록 없음 — 파일 확인${h.note ? ' · ' + esc(h.note) : ''}</span>${x.nIn ? ` <span style="color:#166534">(입고 ${x.nIn}건 등록)</span>` : ''}`}</td>
+          <td style="white-space:nowrap">${esc(h.eta || '-')}</td>
+          <td style="white-space:nowrap">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 열기</a>` : x.ls.length ? '<span style="font-size:12px;color:#5D6977">ERP 작성</span>' : '-'}</td>
+          <td><span style="font-size:12px;font-weight:700;color:${st[1]}">${st[0]}</span></td></tr>`; }).join('')}</tbody></table></div>`;
+  } catch (e) { el.innerHTML = ''; }
+}
 function renderSupplyPO(){
+  setTimeout(spoInvBoard, 0);
   const body = document.getElementById('spo-body'); if (!body) return;
   const onlyOpen = document.getElementById('spo-open-only').checked;
   const q = (document.getElementById('spo-q').value || '').trim().toLowerCase();
