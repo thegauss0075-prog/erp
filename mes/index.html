@@ -376,25 +376,27 @@ function pwChange(forced){
   if (ME.role === 'system') { alert('백업 전용 계정은 여기서 바꾸지 마세요. 바꾸면 Apps Script 속성 MES_BK_PW도 같이 바꿔야 자동 백업이 계속됩니다.'); return; }
   const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'pw'; document.body.appendChild(ov);
   ov.innerHTML = `<div class="box" style="max-width:420px"><h2>🔑 비밀번호 변경 <span class="vi">Đổi mật khẩu</span></h2>
-    ${forced ? '<p style="color:var(--bad)">관리자가 비밀번호를 초기화했습니다. 계속하려면 새 비밀번호로 바꾸세요.<br><span class="vi">Mật khẩu đã được đặt lại. Hãy đổi mật khẩu mới.</span></p>' : ''}
+    ${AUTH_LINK ? '<p style="color:var(--ok,#15803D)">환영합니다. 사용할 비밀번호를 정하세요.<br><span class="vi">Hãy đặt mật khẩu của bạn.</span></p>' : forced ? '<p style="color:var(--bad)">관리자가 비밀번호를 초기화했습니다. 계속하려면 새 비밀번호로 바꾸세요.<br><span class="vi">Mật khẩu đã được đặt lại. Hãy đổi mật khẩu mới.</span></p>' : ''}
     <p class="muted">${E(ME.email)}</p>
-    <label class="field"><span>${forced ? '임시 비밀번호' : '현재 비밀번호'} / Mật khẩu hiện tại</span><input id="pw-cur" type="password" autocomplete="current-password"></label>
+    <label class="field" style="${AUTH_LINK ? 'display:none' : ''}"><span>${forced ? '임시 비밀번호' : '현재 비밀번호'} / Mật khẩu hiện tại</span><input id="pw-cur" type="password" autocomplete="current-password"></label>
     <label class="field"><span>새 비밀번호 (8자 이상) / Mật khẩu mới</span><input id="pw-new" type="password" autocomplete="new-password"></label>
     <label class="field"><span>새 비밀번호 확인 / Nhập lại</span><input id="pw-new2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')pwSave(${forced})"></label>
     <div id="pw-err" style="color:var(--bad);min-height:1.2em"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">${forced ? '<button class="btn" onclick="sb.auth.signOut().then(()=>location.reload())">로그아웃</button>' : '<button class="btn" onclick="document.getElementById(\'pw\').remove()">닫기</button>'}<button class="btn pri" id="pw-go" onclick="pwSave(${forced})">변경</button></div>
     <p class="muted" style="margin-top:10px">바꾸면 다른 기기에 로그인된 이 계정은 자동으로 로그아웃됩니다.</p></div>`;
-  $('pw-cur').focus();
+  (AUTH_LINK ? $('pw-new') : $('pw-cur')).focus();
 }
+// ✅ [2026-12-09] 초대·재설정 메일 링크로 들어오면 현재 비밀번호 없이 새 비밀번호만 정한다
+const AUTH_LINK = /type=(invite|recovery|signup|magiclink)/.test(location.hash);
 async function pwSave(forced){
   const cur = $('pw-cur').value, nw = $('pw-new').value, nw2 = $('pw-new2').value, err = t => { $('pw-err').textContent = t; };
-  if (!cur) return err('현재 비밀번호를 넣으세요.');
+  if (!cur && !AUTH_LINK) return err('현재 비밀번호를 넣으세요.');
   if (nw.length < 8) return err('새 비밀번호는 8자 이상이어야 합니다.');
   if (nw !== nw2) return err('새 비밀번호 두 칸이 다릅니다.');
-  if (nw === cur) return err('지금과 다른 비밀번호를 쓰세요.');
+  if (!AUTH_LINK && nw === cur) return err('지금과 다른 비밀번호를 쓰세요.');
   $('pw-go').disabled = true; err('');
   try {
-    const a = await sb.auth.signInWithPassword({email: ME.email, password: cur});
+    const a = AUTH_LINK ? {} : await sb.auth.signInWithPassword({email: ME.email, password: cur});
     if (a.error) return err(forced ? '임시 비밀번호가 틀립니다.' : '현재 비밀번호가 틀립니다.');
     const u = await sb.auth.updateUser({password: nw});
     if (u.error) return err('변경 실패: ' + u.error.message);
@@ -447,6 +449,7 @@ function mPatch(a, b){
 function render(){
   if (ME.mustPw) return;
   let v = (location.hash || '').slice(1) || (ME.role === 'viewer' ? 'tv' : 'floor');
+  if (/[=&]/.test(v)) { v = ME.role === 'viewer' ? 'tv' : 'floor'; history.replaceState(null, '', location.pathname + location.search); }   // 초대 링크 토큰(#access_token=…)은 화면 이름이 아님
   // ✅ [2026-11-13] 현장 공용 계정(floor)은 태블릿용 — 실적 입력 + 설비(정지 사유·점검)만 보여준다
   if (ME.role === 'floor' && !['floor','machine'].includes(v)) { v = 'floor'; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
   S.view = v; document.body.classList.toggle('tv', v === 'tv'); try { mesZoomApply(); } catch (e) {}
