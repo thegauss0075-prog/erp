@@ -16699,7 +16699,7 @@ function hqInvAttView(){
         <td>${f ? `<a href="${hqE(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 ${hqE(f.name || '파일 열기')}</a>` : (h.lines || []).length ? `<button onclick="hqVNInvPrint('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">🖨️ 인쇄</button> <button onclick="hqVNInvExcel('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">📄 엑셀</button>` : '<span style="color:#b91c1c">파일 없음</span>'}</td>
         <td style="font-size:12.5px">${hqE(h.note || '')}${h.status === '취소' ? ' <b style="color:#b91c1c">(취소)</b>' : ''}</td>
         <td style="font-size:11.5px;color:#8A95A3;white-space:nowrap">${hqE(h.createdBy || h.updatedBy || '')}<div>${hqE(String(h.createdAt || h.updatedAt || '').slice(0, 10))}</div></td>
-        <td style="white-space:nowrap">${can ? `<button onclick="hqVNShipEdit('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #64748b;background:#fff;cursor:pointer">✏️ 수정</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+        <td style="white-space:nowrap">${hqCan('buy', 'D') ? `<button onclick="hqVNShipDelete('${hqE(h.id)}')" title="삭제" style="float:right;margin-left:4px;padding:3px 8px;border-radius:6px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;cursor:pointer">🗑️</button>` : ''}${can ? `<button onclick="hqVNShipEdit('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #64748b;background:#fff;cursor:pointer">✏️ 수정</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
       : '<div class="empty">아직 올린 인보이스가 없습니다. [📎 인보이스 첨부]를 눌러 주세요.</div>'}`;
 }
 function hqInvAttEdit(id){
@@ -17090,6 +17090,13 @@ async function hqVNShipSave(print){
 }
 async function hqVNShipDelete(id){
   const h = HQS.hqship.find(x => String(x.id) === String(id)); if (!h) return;
+  if (!hqCan('buy', 'D')) { alert('삭제 권한이 없습니다.'); return; }
+  // 베트남에서 이 인보이스로 이미 입고·수입검사를 했으면 삭제하지 않는다 (추적 기록이 끊어짐) → '취소'로
+  try { const tag = '[INV ' + h.invNo + ']', up = String(h.invNo || '').toUpperCase();
+    let tl = txLog || []; if (!tl.length) { const r = await api('getTxLog', {}); tl = (r && (r.data || r.rows)) || []; }
+    let ql = (typeof QC !== 'undefined' && QC) || []; if (!ql.length) { const r = await api('getQCLog', {}); ql = (r && r.data) || []; }
+    const used = tl.some(t => String(t.note || '').includes(tag)) || ql.some(q => (q.invoiceNo && String(q.invoiceNo).toUpperCase() === up) || String(q.note || '').toUpperCase().includes('[인보이스: ' + up + ']'));
+    if (used) { alert(`${h.invNo}는 베트남에서 이미 입고·수입검사에 사용된 인보이스라 삭제할 수 없습니다.\n보내지 않은 것으로 하려면 ✏️ 수정에서 상태를 "취소"로 바꾸세요.`); return; } } catch (e) {}
   if (!confirm(`${h.invNo} 발송 기록을 삭제할까요? 보낸 수량은 다시 본사 보관으로 돌아갑니다.\n되돌릴 수 없습니다. (보내지 않고 남겨 두려면 상태를 "취소"로 변경하세요)`)) return;
   const res = await retrySafe(() => api('deleteHQStore', {store: 'hqship', id}));
   if (!res || !res.ok) { alert('삭제 실패: ' + ((res && res.error) || '')); return; }
