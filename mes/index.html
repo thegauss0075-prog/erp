@@ -371,7 +371,11 @@ async function doLogin(){
   $('l-pw').value = ''; boot();
 }
 // ── 🔑 비밀번호 변경 (본인) · 관리자 초기화 후에는 첫 로그인 때 반드시 변경
+// ✅ [2026-12-09] 본사 전 직원이 함께 쓰는 보기 전용 계정 — 한 사람이 비밀번호를 바꾸면 모두 못 들어오므로 본인 변경 금지 (관리자 초기화 후 첫 변경만 허용)
+const SHARED_ACCTS = ['tginc@thegauss.com'];
+const isShared = () => SHARED_ACCTS.includes(String(ME.email || '').toLowerCase());
 function pwChange(forced){
+  if (!forced && isShared()) { alert('본사 공용 조회 계정은 비밀번호를 바꿀 수 없습니다. 베트남 법인 관리자에게 요청하세요.'); return; }
   if (ME.role === 'floor') { alert('현장 공용 계정은 태블릿에서 비밀번호를 바꿀 수 없습니다. 관리자에게 요청하세요.'); return; }
   if (ME.role === 'system') { alert('백업 전용 계정은 여기서 바꾸지 마세요. 바꾸면 Apps Script 속성 MES_BK_PW도 같이 바꿔야 자동 백업이 계속됩니다.'); return; }
   const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'pw'; document.body.appendChild(ov);
@@ -2187,7 +2191,7 @@ async function boot(){
   if (!ME.role && r.error) { $('app').innerHTML = '<div class="card" style="max-width:420px;margin:40px auto">서버에 연결할 수 없습니다. 30초 뒤 자동으로 다시 시도합니다.</div>'; setTimeout(() => location.reload(), 30000); return; }
   if (!ME.role) { $('app').innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>권한 없음</h2><p>${E(u.email)} 계정이 MES 사용자(app_users)에 등록되지 않았습니다. 관리자에게 요청하세요.</p><button class="btn" onclick="logout()">로그아웃</button></div>`; return; }
   $('who').textContent = ME.role === 'admin' ? '👤 admin' : `👤 ${r.data.name || u.email} · ${ME.role}`;   // 관리자는 직함 없이 admin만 표시 (2026-11-16)
-  $('pwc').style.display = ME.role === 'floor' ? 'none' : '';   // 현장 공용 계정은 태블릿에서 비밀번호 변경 불가 (관리자만 초기화)
+  $('pwc').style.display = (ME.role === 'floor' || isShared()) ? 'none' : '';   // 현장 공용 계정은 태블릿에서 비밀번호 변경 불가 (관리자만 초기화)
   ME.mustPw = !!r.data.must_change_pw;
   if (r.data.must_change_pw) { $('app').innerHTML = '<div class="card" style="max-width:420px;margin:40px auto">새 비밀번호로 바꾼 뒤 사용할 수 있습니다.</div>'; if (!$('pw')) pwChange(true); return; }
   await loadMaster(); await loadLive(); setNet(true); realtime(); flushQ();
