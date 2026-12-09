@@ -3717,7 +3717,7 @@ function acPick(dir,i){
   fillForm(dir,item);
 }
 // 📥 자재 입고: 본사 발주(SUPPLY_PO)로 들어오는 자재면 본사가 만든 베트남 발송 인보이스(HQ_SHIP)의 번호를 찾아 넣는다 (2026-11-10)
-let _vnShipCache = null;
+var _vnShipCache = null;
 function vnInvNote(dir, note){ if (dir !== 'in') return note; const v = ((document.getElementById('in-inv') || {}).value || '').trim(); return v && !String(note || '').includes(v) ? `[INV ${v}]` + (note ? ' ' + note : '') : note; }
 // 본사가 올린 베트남 발송 인보이스 번호를 고를 수 있게 (최근 발송 순)
 async function vnInvList(){
@@ -17185,18 +17185,33 @@ function spoSchedView(r){
     return `<div style="white-space:nowrap;${done ? 'color:#8A95A3' : late ? 'color:#b91c1c;font-weight:700' : ''}">${x.date || '미정'} · ${n(x.qty)}${done ? ' ✔' : x.got > 0 ? ` <span style="font-size:11px">(남음 ${n(x.left)})</span>` : ''}</div>`; }).join('');
 }
 // 대시보드용: 이 자재의 남은 입고 예정을 날짜별로 묶는다 [{date, qty}]
+// ✈️ [2026-12-09] 본사가 바로 작성한 인보이스(발주 연결 없음) 중 아직 입고 안 된 수량도 입고예정에 넣는다
+function vnInvOpenLines(code){
+  const ships = _spoInvData || _vnShipCache;
+  if (!ships) { if (!vnInvOpenLines._req) { vnInvOpenLines._req = true; api('getHQStore', {store: 'hqship'}).then(r => { if (r && r.ok) { _spoInvData = r.data || []; _spoInvAt = Date.now(); _vnShipCache = _spoInvData; try { renderPOShortageCard(); } catch (e) {} } }).catch(() => {}); } return []; }
+  const out = [];
+  ships.filter(h => h.status !== '취소' && h.status !== '입고 완료').forEach(h => (h.lines || []).forEach(l => {
+    if (l.code !== code || (l.spoId && !String(l.spoId).startsWith('f:'))) return;   // 발주에 연결된 줄은 발주 쪽에서 이미 계산
+    const got = (txLog || []).filter(t => t.type === 'in' && t.code === code && String(t.note || '').includes('[INV ' + h.invNo + ']')).reduce((a, t) => a + (+t.qty || 0), 0);
+    const left = (+l.qty || 0) - got; if (left > 1e-9) out.push({inv: h.invNo, date: h.eta || h.shipDate || '', qty: left, total: +l.qty || 0, got});
+  }));
+  return out;
+}
 function spoOpenSched(code){
-  if (!SPO.length) return [];
-  const a = spoAlloc(), by = {};
+  const by = {}; vnInvOpenLines(code).forEach(x => { by[x.date] = (by[x.date] || 0) + x.qty; });
+  if (!SPO.length) return Object.entries(by).map(([date, qty]) => ({date, qty})).sort((x, y) => (x.date || '9').localeCompare(y.date || '9'));
+  const a = spoAlloc();
   SPO.filter(p => p.code === code && p.route !== 'wire' && !p.closed).forEach(p => { const r = spoRow(p, a); if (r.remain <= 0) return;
     spoSchedFill(p, r.got).forEach(x => { if (x.left > 1e-9) by[x.date] = (by[x.date] || 0) + x.left; }); });
   return Object.entries(by).map(([date, qty]) => ({date, qty})).sort((x, y) => (x.date || '9').localeCompare(y.date || '9'));
 }
 // 입고예정 숫자에 마우스를 올리면 보이는 계산 내역 (발주별 발주·입고·남음)
 function spoOpenDetail(code){
-  if (!SPO.length) return '';
-  const a = spoAlloc(), n = v => (+v||0).toLocaleString(undefined,{maximumFractionDigits:3});
-  return SPO.filter(p => p.code === code && p.route !== 'wire' && !p.closed).map(p => spoRow(p, a)).filter(r => r.remain > 0)
+  const n = v => (+v||0).toLocaleString(undefined,{maximumFractionDigits:3});
+  const inv = vnInvOpenLines(code).map(x => `✈️ 인보이스 ${x.inv} · ${n(x.total)} − 입고 ${n(x.got)} = 남음 ${n(x.qty)}${x.date ? ' · ' + x.date : ''}`).join('\n');
+  if (!SPO.length) return inv;
+  const a = spoAlloc();
+  return (inv ? inv + '\n' : '') + SPO.filter(p => p.code === code && p.route !== 'wire' && !p.closed).map(p => spoRow(p, a)).filter(r => r.remain > 0)
     .map(r => `${r.poNo || '(번호 없음)'} · 발주 ${n(r.q)} − 입고 ${n(r.got)} = 남음 ${n(r.remain)}${r.nextDate ? ' · ' + r.nextDate : ''}`).join('\n');
 }
 function spoRow(p, alloc){
@@ -17217,7 +17232,7 @@ function spoOpenQty(code){
   return SPO.filter(p => p.code === code).map(p => spoRow(p, a)).reduce((s,r)=>s + r.remain, 0);
 }
 // ✈️ [2026-12-09] 본사가 올린 베트남 발송 인보이스(바로 작성·파일 첨부) — 발주와 연결되지 않아도 입고 예정에 보이게
-let _spoInvAt = 0, _spoInvData = null;
+var _spoInvAt = 0, _spoInvData = null;
 async function spoInvBoard(){
   const el = document.getElementById('spo-inv'); if (!el) return;
   try {
