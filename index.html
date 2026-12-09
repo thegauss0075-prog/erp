@@ -710,7 +710,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
             <option value="ACHROMAT">ACHROMAT</option>
           </select>
         </div>
-        <div class="fr"><label>본사 Invoice No / Số Invoice</label><input id="in-inv" list="in-inv-dl" placeholder="본사 발주 자재면 자동입력 / Tự động" onfocus="vnInvList()"><datalist id="in-inv-dl"></datalist><div id="in-inv-hint" style="font-size:11.5px;color:#0f766e;margin-top:3px"></div></div>
+        <div class="fr"><label>본사 Invoice No / Số Invoice</label><input id="in-inv" list="in-inv-dl" placeholder="본사 인보이스 번호 선택 / Chọn số Invoice" onfocus="vnInvList()" onchange="vnInvPick()"><datalist id="in-inv-dl"></datalist><div id="in-inv-hint" style="font-size:11.5px;color:#0f766e;margin-top:3px"></div></div>
         <div class="fr"><label>비고 / Ghi chú</label><input id="in-note" placeholder="(선택사항)"></div>
       </div>
       <div class="form-actions"><button class="btn-confirm-in" onclick="showCP('in')">✅ 등록 확인 / Xác nhận</button></div>
@@ -3726,10 +3726,25 @@ async function vnInvList(){
       .map(h => `<option value="${String(h.invNo).replace(/"/g, '&quot;')}">${String(h.shipDate || '')} ${h.note ? '· ' + String(h.note).replace(/</g, '&lt;') : ''}</option>`).join('');
     dl.dataset.ok = '1'; } catch (e) {}
 }
+async function vnShips(){ return (typeof HQS !== 'undefined' && HQS.hqship && HQS.hqship.length) ? HQS.hqship : (_vnShipCache || (_vnShipCache = ((await api('getHQStore', {store: 'hqship'})) || {}).data || [])); }
+// ✅ [2026-12-09] 본사가 바로 작성한 인보이스를 고르면: 자재가 정해져 있으면 그 자재 수량을, 아니면 인보이스 자재 목록을 보여 준다
+async function vnInvPick(){
+  const el = document.getElementById('in-inv'), hint = document.getElementById('in-inv-hint'); if (!el) return;
+  const no = el.value.trim(); if (!no) return;
+  try { const h = (await vnShips()).find(x => String(x.invNo || '').trim().toUpperCase() === no.toUpperCase() && x.status !== '취소'); if (!h) return;
+    const code = (document.getElementById('in-code') || {}).value || '', ls = h.lines || [], l = ls.find(x => x.code && x.code === code);
+    if (l) { const q = document.getElementById('in-qty'); if (q && !q.value) { q.value = l.qty; try { q.dispatchEvent(new Event('input')); } catch (e) {} }
+      if (hint) hint.textContent = `📦 ${h.invNo} · ${l.name} ${(+l.qty).toLocaleString()} ${l.unit || ''} (인보이스 수량)`; }
+    else if (hint) hint.textContent = ls.length ? `📦 ${h.invNo} 자재 ${ls.length}건: ` + ls.map(x => `${x.code || x.name} ${(+x.qty).toLocaleString()}${x.unit || ''}`).join(', ') : `📎 ${h.invNo} (첨부 인보이스 — 자재 목록 없음)`;
+  } catch (e) {}
+}
 async function vnInvFill(code){
   const el = document.getElementById('in-inv'), hint = document.getElementById('in-inv-hint'); if (!el) return;
+  const prev = el.value.trim();
   el.value = ''; if (hint) hint.textContent = '';
   try {
+    if (prev) { const h = (await vnShips()).find(x => String(x.invNo || '').trim().toUpperCase() === prev.toUpperCase() && x.status !== '취소');
+      if (h && (h.lines || []).some(x => x.code && x.code === code)) { el.value = prev; return vnInvPick(); } }
     if (typeof _spoTried !== 'undefined' && !_spoTried) await loadSupplyPO();
     const al = spoAlloc(), open = SPO.filter(p => p.code === code && p.route !== 'wire').map(p => spoRow(p, al)).filter(r => r.remain > 0);
     if (!open.length) return;
@@ -16605,17 +16620,17 @@ function hqInvAttView(){
     .sort((a, b) => String(b.shipDate || '').localeCompare(String(a.shipDate || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const can = hqCan('buy', 'W');
   return `<div style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.6">
-      베트남 법인으로 보낸 자재의 <b>인보이스(CIPL) 파일</b>만 올려 주세요. 발주·본사 입고 등록은 필요 없습니다.<br>
+      베트남 법인으로 보낸 자재의 인보이스를 <b>✍️ 바로 작성</b>(자재·수량 입력 → CIPL 인쇄)하거나, 이미 만든 인보이스 <b>📎 파일을 첨부</b>하세요. 발주·본사 입고 등록은 필요 없습니다.<br>
       <span style="color:#5D6977">베트남 법인은 자재가 도착하면 이 인보이스 번호로 입고·수입검사를 등록합니다. / Pháp nhân VN dùng số Invoice này khi nhập kho.</span></div>
-    ${hqsToolbar(can ? hqsBtn('📎 인보이스 첨부', 'hqInvAttEdit(null)', '#7c3aed', true) : '', 'Invoice No·자재·메모 검색',
+    ${hqsToolbar(can ? hqsBtn('✍️ 인보이스 바로 작성', "hqVNShipEdit(null,null,'free')", '#7c3aed', true) + hqsBtn('📎 인보이스 파일 첨부', 'hqInvAttEdit(null)', '#7c3aed') : '', 'Invoice No·자재·메모 검색',
       `<label style="font-size:12.5px;display:flex;align-items:center;gap:4px"><input type="checkbox" ${HQ.st==='전체'?'checked':''} onchange="HQ.st=this.checked?'전체':'';renderHQ()"> 취소된 것도 보기</label>`)}
     ${rows.length ? `<div class="tw"><table><thead><tr><th>Invoice No</th><th>발송일</th><th>구분</th><th>인보이스 파일</th><th>메모</th><th>등록</th><th></th></tr></thead><tbody>${rows.map(h => { const f = hqInvFile(h), dir = hqVNRoute(h) === 'direct';
       return `<tr${h.status === '취소' ? ' style="opacity:.5"' : ''}><td style="font-family:monospace;font-weight:700">${hqE(h.invNo || '')}</td><td style="white-space:nowrap">${hqE(h.shipDate || '')}</td>
-        <td style="white-space:nowrap;font-size:12px;font-weight:700;color:${dir ? '#0f766e' : '#7c3aed'}">${dir ? '➡️ 공급사 직송' : '🏢 본사 발송'}</td>
-        <td>${f ? `<a href="${hqE(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 ${hqE(f.name || '파일 열기')}</a>` : (h.lines || []).length ? `<button onclick="hqVNInvPrint('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">🖨️ ERP 작성 인보이스</button>` : '<span style="color:#b91c1c">파일 없음</span>'}</td>
+        <td style="white-space:nowrap;font-size:12px;font-weight:700;color:${dir ? '#0f766e' : '#7c3aed'}">${dir ? '➡️ 공급사 직송' : h.route === 'free' ? '✍️ 바로 작성' : '🏢 본사 발송'}${(h.lines || []).length ? `<div style="font-weight:400;color:#5D6977">자재 ${h.lines.length}건</div>` : ''}</td>
+        <td>${f ? `<a href="${hqE(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 ${hqE(f.name || '파일 열기')}</a>` : (h.lines || []).length ? `<button onclick="hqVNInvPrint('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">🖨️ 인쇄</button> <button onclick="hqVNInvExcel('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">📄 엑셀</button>` : '<span style="color:#b91c1c">파일 없음</span>'}</td>
         <td style="font-size:12.5px">${hqE(h.note || '')}${h.status === '취소' ? ' <b style="color:#b91c1c">(취소)</b>' : ''}</td>
         <td style="font-size:11.5px;color:#8A95A3;white-space:nowrap">${hqE(h.createdBy || h.updatedBy || '')}<div>${hqE(String(h.createdAt || h.updatedAt || '').slice(0, 10))}</div></td>
-        <td style="white-space:nowrap">${can && h.kind === 'attach' ? `<button onclick="hqInvAttEdit('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #64748b;background:#fff;cursor:pointer">✏️ 수정</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+        <td style="white-space:nowrap">${can ? `<button onclick="hqVNShipEdit('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #64748b;background:#fff;cursor:pointer">✏️ 수정</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
       : '<div class="empty">아직 올린 인보이스가 없습니다. [📎 인보이스 첨부]를 눌러 주세요.</div>'}`;
 }
 function hqInvAttEdit(id){
@@ -16841,16 +16856,18 @@ function hqVNNextChunk(p, avail, exceptId){
 }
 function hqVNDefLine(p){
   const l = hqVNLast(p.code) || {}, nm = hqNameOf(p.code, p.name) || {};
+  if (String(p.id || '').startsWith('f:')) { const b = hqVNDefLine({...p, id: ''}); return {...b, price: l.price ?? '', cur: l.cur || 'USD'}; }
   return {qty: '', hs: l.hs || '', item: hqIS(p.code, p.name).item, spec: hqIS(p.code, p.name).spec, origin: l.origin || (c => ({'한국':'KOREA','중국':'CHINA','베트남':'VIETNAM','일본':'JAPAN','대만':'TAIWAN','미국':'USA','독일':'GERMANY'})[c] || (c ? String(c).toUpperCase() : HQ_CIPL.origin))((hqsSup(p.supplier || '') || {}).country), nw: '', box: 1};
 }
 function hqVNRoute(h){ if (h.route) return h.route; const l = (h.lines||[])[0]; const p = l && SPO.find(s => String(s.id) === String(l.spoId)); return p && p.route !== 'hq' ? 'direct' : 'hq'; }
 function hqVNShipEdit(id, poNo, route){
   { const a = id && (HQS.hqship || []).find(x => String(x.id) === String(id)); if (a && a.kind === 'attach') return hqInvAttEdit(id); }   // 첨부형 인보이스는 첨부 화면으로
   const h = id ? HQS.hqship.find(x => String(x.id) === String(id)) : null;
-  if (h) { HQS.ed = JSON.parse(JSON.stringify(h)); HQS.ed.route = hqVNRoute(h); HQS.ed.sel = {}; (h.lines||[]).forEach(l => HQS.ed.sel[l.spoId] = {...l}); if (!Array.isArray(HQS.ed.packs)) HQS.ed.packs = [{no: 1, type: +h.plt ? 'PALLET' : 'BOX', gw: h.gw || '', size: ''}]; }
+  if (h) { HQS.ed = JSON.parse(JSON.stringify(h)); HQS.ed.route = hqVNRoute(h); HQS.ed.sel = {}; (h.lines||[]).forEach(l => HQS.ed.sel[l.spoId] = {...l});
+    if (HQS.ed.route === 'free') HQS.ed.free = (h.lines || []).map(l => ({id: l.spoId, code: l.code, name: l.name, unit: l.unit || '', cat: l.cat || ''})); if (!Array.isArray(HQS.ed.packs)) HQS.ed.packs = [{no: 1, type: +h.plt ? 'PALLET' : 'BOX', gw: h.gw || '', size: ''}]; }
   else HQS.ed = {id: String(Date.now()), invNo: hqVNInvNo(), shipDate: hqToday(), mode: 'SEA', status: '준비', loadPort: HQ_SHIP_PORTS.SEA.load, destPort: HQ_SHIP_PORTS.SEA.dest,
     incoterm: HQ_CIPL.incoterm, contact: HQ_CIPL.contact, sel: {}, packs: [{no: 1, type: 'BOX', gw: '', size: ''}],
-    route: route || (poNo && SPO.some(p => p.poNo === poNo && p.route !== 'hq' && p.route !== 'wire' && hqVNAvail(p) > 0) ? 'direct' : 'hq')};
+    free: [], route: route || (poNo && SPO.some(p => p.poNo === poNo && p.route !== 'hq' && p.route !== 'wire' && hqVNAvail(p) > 0) ? 'direct' : 'hq')};
   if (h && HQS.ed.route === 'direct' && HQS.ed.sup == null) HQS.ed.sup = ((h.lines || [])[0] || {}).supplier || '';
   if (!h && HQS.ed.route === 'direct') { const f = poNo ? SPO.find(p => p.poNo === poNo && p.route !== 'hq' && p.route !== 'wire') : hqVNDirectSups()[0] && SPO.find(p => p.route !== 'hq' && p.route !== 'wire' && (p.supplier || '') === hqVNDirectSups()[0]); HQS.ed.sup = f ? f.supplier || '' : ''; Object.assign(HQS.ed, {loadPort: f ? hqSupCountryEn(f.supplier) : '', destPort: HQ_CIPL.destDirect, contact: HQ_CIPL.contactDirect}); }
   if (!h && poNo) SPO.filter(p => p.poNo === poNo && p.route !== 'wire' && (p.route === 'hq' ? 'hq' : 'direct') === HQS.ed.route).forEach(p => { const a = hqVNAvail(p); if (a > 0) { const c = hqVNNextChunk(p, a); HQS.ed.sel[p.id] = {...hqVNDefLine(p), qty: c ? c.qty : a}; } });   // 발주서 화면의 🧾 버튼: 그 발주 자재를 미리 채움
@@ -16862,16 +16879,16 @@ function hqVNSup(v){ hqVNGrab(); const e = HQS.ed; e.sup = v; Object.keys(e.sel)
 function hqVNRender(){
   const e = HQS.ed, isNew = !HQS.hqship.some(x => String(x.id) === String(e.id));
   const al = spoAlloc();
-  const isHQ = e.route !== 'direct';
-  const cand = SPO.filter(p => !p.closed && p.route !== 'wire' && (p.route === 'hq') === isHQ && (isHQ || ((p.supplier || '') === (e.sup || '') && (spoRow(p, al).remain > 0 || +(e.sel[p.id] || {}).qty > 0)))).map(p => ({p, avail: hqVNAvail(p, e.id), l: e.sel[p.id] || (e.sel[p.id] = hqVNDefLine(p))})).filter(x => x.avail > 0 || +x.l.qty > 0)
+  const isFree = e.route === 'free', isHQ = e.route !== 'direct';
+  const cand = isFree ? (e.free || []).map(fp => ({p: fp, avail: Infinity, l: e.sel[fp.id] || (e.sel[fp.id] = hqVNDefLine(fp))})) : SPO.filter(p => !p.closed && p.route !== 'wire' && (p.route === 'hq') === isHQ && (isHQ || ((p.supplier || '') === (e.sup || '') && (spoRow(p, al).remain > 0 || +(e.sel[p.id] || {}).qty > 0)))).map(p => ({p, avail: hqVNAvail(p, e.id), l: e.sel[p.id] || (e.sel[p.id] = hqVNDefLine(p))})).filter(x => x.avail > 0 || +x.l.qty > 0)
     .sort((a, b) => (a.p.route === 'hq' ? 0 : 1) - (b.p.route === 'hq' ? 0 : 1) || String(a.p.poNo).localeCompare(String(b.p.poNo)));
   const f = (k, lbl, type, ph) => hqFld(lbl, '', `<input id="hqv-${k}" ${type ? `type="${type}"` : ''} value="${hqE(e[k] ?? '')}" placeholder="${ph||''}" style="${HQ_IN}">`);
   const P = HQ_SHIP_PORTS[e.mode] || HQ_SHIP_PORTS.SEA, SI = HQ_IN + ';padding:4px 6px;font-size:12px';
   const li = (x, k, w, type) => `<input class="hqv-l" data-id="${hqE(x.p.id)}" data-k="${k}" ${type ? `type="${type}" step="any"` : ''} value="${hqE(x.l[k] ?? '')}" style="${SI};width:${w}px${type ? ';text-align:right' : ''}">`;
   const boxes = e.packs.map(p => p.no);
-  hqModal('hq-vs', `<h3 style="margin:0 0 10px;font-size:16px">${isNew ? (isHQ ? '🏢 본사 발송 인보이스 만들기' : '➡️ 직송 인보이스 만들기') : '✏️ ' + (isHQ ? '본사 발송 ' : '직송 ') + hqE(e.invNo)}</h3>
-    <div style="font-size:12.5px;color:#5D6977;margin:-4px 0 10px">${isHQ ? '본사에 입고된(보관 중인) 자재만 나옵니다.' : '직송 인보이스는 공급사마다 따로 만듭니다. Port of loading에 공급사 출발지를 입력해 주세요.'}</div>
-    ${isHQ ? '' : `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px;background:#F0FDFA;border:1px solid #99F6E4;border-radius:9px"><b style="font-size:13px;color:#0f766e">출고 공급사</b>
+  hqModal('hq-vs', `<h3 style="margin:0 0 10px;font-size:16px">${isFree ? (isNew ? '✍️ 베트남 발송 인보이스 바로 작성' : '✏️ ' + hqE(e.invNo)) : isNew ? (isHQ ? '🏢 본사 발송 인보이스 만들기' : '➡️ 직송 인보이스 만들기') : '✏️ ' + (isHQ ? '본사 발송 ' : '직송 ') + hqE(e.invNo)}</h3>
+    <div style="font-size:12.5px;color:#5D6977;margin:-4px 0 10px">${isFree ? '발주·본사 입고 등록 없이 ERP 자재 목록에서 골라 바로 작성합니다. 베트남 법인은 이 인보이스로 자재 입고를 등록합니다.' : isHQ ? '본사에 입고된(보관 중인) 자재만 나옵니다.' : '직송 인보이스는 공급사마다 따로 만듭니다. Port of loading에 공급사 출발지를 입력해 주세요.'}</div>
+    ${isFree ? hqVNFreePicker() : isHQ ? '' : `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px;background:#F0FDFA;border:1px solid #99F6E4;border-radius:9px"><b style="font-size:13px;color:#0f766e">출고 공급사</b>
       <select onchange="hqVNSup(this.value)" style="${HQ_IN};width:auto;min-width:200px">${[...new Set([e.sup || '', ...hqVNDirectSups(e.id)])].map(v => `<option value="${hqE(v)}" ${(e.sup || '') === v ? 'selected' : ''}>${hqE(v || '(공급사 미정)')}</option>`).join('')}</select>
       <span style="font-size:12px;color:#5D6977">이 공급사의 직송 발주만 아래에 나옵니다</span></div>`}
     <div style="display:flex;gap:6px;margin-bottom:10px">${Object.entries(HQ_SHIP_MODES).map(([k, l]) => `<button onclick="hqVNMode('${k}')" style="flex:1;padding:9px;border-radius:9px;border:2px solid ${e.mode===k?'#7c3aed':'#DCE1E7'};background:${e.mode===k?'#F5F3FF':'#fff'};font-weight:700;cursor:pointer">${l}</button>`).join('')}</div>
@@ -16884,13 +16901,17 @@ function hqVNRender(){
       ${f('contact','수하인 담당자·연락처')}${f('cbm','CBM','number')}${f('note','비고 (내부용)')}
     </div>
     <h4 style="margin:14px 0 6px;font-size:13.5px">자재 <span style="font-weight:400;color:#8A95A3;font-size:12px">— Item·Spec·HS·원산지는 같은 자재를 지난번에 보낼 때 쓴 값이 미리 들어갑니다</span></h4>
-    <div class="tw"><table style="font-size:12px"><thead><tr><th>발주번호 · 자재</th><th style="text-align:right">보낼 수 있는</th><th>이번 발송</th><th>Item</th><th>Spec</th><th>HS Code</th><th>Origin</th><th>N.W (kg)</th><th>포장 No</th></tr></thead><tbody>${
-      cand.length ? cand.map(x => `<tr><td style="min-width:170px;max-width:230px;white-space:normal;line-height:1.35"><span style="font-family:monospace;font-size:11px;color:#8A95A3">${hqE(x.p.poNo||'')}</span> <span style="font-size:10.5px;font-weight:700;color:${x.p.route === 'hq' ? '#7c3aed' : '#0f766e'}">${x.p.route === 'hq' ? '🏢 본사 보관' : '➡️ 직송 · ' + hqE(x.p.supplier || '')}</span><br>${hqE(x.p.name)}</td>
+    <div class="tw"><table style="font-size:12px"><thead><tr><th>${isFree ? '자재' : '발주번호 · 자재'}</th><th style="text-align:right">${isFree ? '단가 · 통화' : '보낼 수 있는'}</th><th>이번 발송</th><th>Item</th><th>Spec</th><th>HS Code</th><th>Origin</th><th>N.W (kg)</th><th>포장 No</th></tr></thead><tbody>${
+      cand.length ? cand.map(x => isFree ? `<tr><td style="min-width:170px;max-width:230px;white-space:normal;line-height:1.35"><button onclick="hqVNFreeDel('${hqE(x.p.id)}')" title="빼기" style="float:right;border:0;background:none;color:#b91c1c;cursor:pointer">✕</button><span style="font-family:monospace;font-size:11px;color:#8A95A3">${hqE(x.p.code || '(코드 없음)')}</span><br>${hqE(x.p.name)} <span style="color:#8A95A3">${hqE(x.p.unit || '')}</span></td>
+        <td style="white-space:nowrap">${li(x, 'price', 70, 'number')} <select class="hqv-l" data-id="${hqE(x.p.id)}" data-k="cur" style="${SI};width:62px">${['USD','KRW','VND','CNY'].map(c => `<option ${(x.l.cur || 'USD') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
+        <td>${li(x, 'qty', 80, 'number')}</td>
+        <td>${li(x, 'item', 90)}</td><td>${li(x, 'spec', 150)}</td><td>${li(x, 'hs', 85)}</td><td><select class="hqv-l" data-id="${hqE(x.p.id)}" data-k="origin" style="${SI};width:92px">${[...new Set([...HQ_ORIGINS, x.l.origin || 'KOREA'])].map(v => `<option ${(x.l.origin || 'KOREA')===v?'selected':''}>${hqE(v)}</option>`).join('')}</select></td>
+        <td>${li(x, 'nw', 70, 'number')}</td><td><select class="hqv-l" data-id="${hqE(x.p.id)}" data-k="box" style="${SI};width:56px">${boxes.map(b => `<option ${+x.l.box===+b?'selected':''}>${b}</option>`).join('')}</select></td></tr>` : `<tr><td style="min-width:170px;max-width:230px;white-space:normal;line-height:1.35"><span style="font-family:monospace;font-size:11px;color:#8A95A3">${hqE(x.p.poNo||'')}</span> <span style="font-size:10.5px;font-weight:700;color:${x.p.route === 'hq' ? '#7c3aed' : '#0f766e'}">${x.p.route === 'hq' ? '🏢 본사 보관' : '➡️ 직송 · ' + hqE(x.p.supplier || '')}</span><br>${hqE(x.p.name)}</td>
         <td style="text-align:right;white-space:nowrap">${hqN(x.avail)} ${hqE(x.p.unit||'')}${(c => c ? `<div style="font-size:11px;color:#185FA5">📅 ${c.k}/${c.n}차 ${hqE(c.date.slice(5).replace('-', '/'))} · ${hqN(c.qty)}</div>` : '')(hqVNNextChunk(x.p, x.avail, e.id))}</td>
         <td style="white-space:nowrap">${li(x, 'qty', 80, 'number')} <button onclick="this.previousElementSibling.value='${x.avail}'" style="font-size:11px;padding:2px 5px;border:1px solid #DCE1E7;border-radius:6px;background:#fff;cursor:pointer">전량</button></td>
         <td>${li(x, 'item', 90)}</td><td>${li(x, 'spec', 150)}</td><td>${li(x, 'hs', 85)}</td><td><select class="hqv-l" data-id="${hqE(x.p.id)}" data-k="origin" style="${SI};width:92px">${[...new Set([...HQ_ORIGINS, x.l.origin || 'KOREA'])].map(v => `<option ${(x.l.origin || 'KOREA')===v?'selected':''}>${hqE(v)}</option>`).join('')}</select></td><td>${li(x, 'nw', 65, 'number')}</td>
         <td><select class="hqv-l" data-id="${hqE(x.p.id)}" data-k="box" style="${SI};width:56px">${boxes.map(b => `<option ${+x.l.box===+b?'selected':''}>${b}</option>`).join('')}</select></td></tr>`).join('')
-      : '<tr><td colspan="9" class="empty">보낼 자재가 없습니다. 본사 경유 자재는 먼저 "📥 본사 입고"를 등록하세요.</td></tr>'}</tbody></table></div>
+      : `<tr><td colspan="9" class="empty">${isFree ? '위에서 자재를 검색해 [➕ 추가]를 누르세요.' : '보낼 자재가 없습니다. 본사 경유 자재는 먼저 "📥 본사 입고"를 등록하세요.'}</td></tr>`}</tbody></table></div>
     <h4 style="margin:14px 0 6px;font-size:13.5px">포장 (Packing)</h4>
     <div class="tw"><table style="font-size:12px"><thead><tr><th>포장 No</th><th>종류</th><th>G.W (kg)</th><th>크기 SIZE (mm)</th><th></th></tr></thead><tbody>${
       e.packs.map((p, i) => `<tr><td style="font-weight:700">${p.no}</td>
@@ -16908,6 +16929,35 @@ function hqVNRender(){
     const h3 = box.querySelector('h3'); if (h3 && !box.querySelector('.hq-need-lg')) h3.insertAdjacentHTML('beforeend', ' <span class="hq-need-lg" style="font-size:12px;font-weight:600;color:#92400e;background:#FEF3C7;border:1px solid #F59E0B;border-radius:6px;padding:2px 8px;margin-left:8px">노란 칸 = 직접 입력</span>');
   }
 }
+// ✍️ 바로 작성용 자재 고르기 — ERP 자재(원자재 KR·VN, 소모품) + 지난 인보이스 자재
+function hqVNFreeMats(){
+  const m = new Map(), add = (code, name, unit, cat) => { const k = String(code || '').trim(); if (k && !m.has(k)) m.set(k, {code: k, name: name || k, unit: unit || '', cat: cat || ''}); };
+  try { [['kr','KR'],['vn','VN'],['vtth','VTTH']].forEach(([k, c]) => (DB[k] || []).forEach(x => add(x.code, x.name, x.unit, c))); } catch (e) {}
+  (HQS.hqship || []).forEach(h => (h.lines || []).forEach(l => add(l.code, l.name, l.unit, l.cat)));
+  (typeof SPO !== 'undefined' ? SPO : []).forEach(p => add(p.code, p.name, p.unit, p.cat));
+  return [...m.values()];
+}
+function hqVNFreePicker(){
+  const ms = hqVNFreeMats();
+  return `<div style="display:flex;gap:6px;align-items:center;margin:0 0 10px;padding:8px 10px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:9px;flex-wrap:wrap">
+    <b style="font-size:13px;color:#7c3aed">자재 추가</b>
+    <input id="hqv-fpick" list="hqv-fmats" placeholder="자재 코드·이름 검색 (예: NPL34, CORE)" onkeydown="if(event.key==='Enter'){event.preventDefault();hqVNFreeAdd()}" style="${HQ_IN};flex:1;min-width:260px">
+    <datalist id="hqv-fmats">${ms.map(x => `<option value="${hqE(x.code)} | ${hqE(x.name)}">`).join('')}</datalist>
+    <button onclick="hqVNFreeAdd()" style="padding:6px 12px;border-radius:7px;border:1px solid #7c3aed;background:#7c3aed;color:#fff;font-weight:600;cursor:pointer">➕ 추가</button>
+    <span style="font-size:11.5px;color:#5D6977;width:100%">목록에 없는 자재는 이름을 그대로 쓰고 추가하면 됩니다 (코드가 없으면 베트남 입고 때 자재를 직접 골라야 합니다).</span></div>`;
+}
+function hqVNFreeAdd(){
+  hqVNGrab(); const e = HQS.ed, inp = document.getElementById('hqv-fpick'), raw = String(inp && inp.value || '').trim(); if (!raw) return;
+  const code = raw.split('|')[0].trim(), ms = hqVNFreeMats();
+  const hit = ms.find(x => x.code.toUpperCase() === code.toUpperCase()) || ms.find(x => x.name.toUpperCase() === raw.toUpperCase());
+  const fp = hit ? {id: 'f:' + hit.code, code: hit.code, name: hit.name, unit: hit.unit, cat: hit.cat}
+                 : {id: 'f:x' + Date.now(), code: '', name: raw, unit: prompt('단위 (예: EA, KG, ROLL)', 'EA') || '', cat: ''};
+  e.free = e.free || [];
+  if (e.free.some(x => x.id === fp.id)) { hqToast('이미 추가된 자재입니다'); return; }
+  e.free.push(fp); hqVNRender();
+  setTimeout(() => { const q = document.querySelector(`#hq-vs .hqv-l[data-id="${CSS.escape(fp.id)}"][data-k="qty"]`); if (q) q.focus(); }, 50);
+}
+function hqVNFreeDel(id){ hqVNGrab(); const e = HQS.ed; e.free = (e.free || []).filter(x => x.id !== id); delete e.sel[id]; hqVNRender(); }
 function hqVNGrab(){
   const e = HQS.ed; if (!e || !document.getElementById('hq-vs')) return;
   ['invNo','shipDate','etd','eta','carrier','blNo','loadPort','destPort','incoterm','contact','cbm','note'].forEach(k => { const i = document.getElementById('hqv-' + k); if (i) e[k] = i.value.trim(); });
@@ -16940,7 +16990,12 @@ async function hqVNShipSave(print){
   if (!e.invNo) { err.textContent = 'Invoice No를 입력해 주세요.'; return; }
   if (HQS.hqship.some(x => x.id !== e.id && x.invNo === e.invNo)) { err.textContent = '같은 Invoice No가 이미 있습니다.'; return; }
   const lines = [];
-  for (const [sid, v] of Object.entries(e.sel)) {
+  if (e.route === 'free') for (const fp of (e.free || [])) {   // ✍️ 바로 작성: 발주 없이 자재 목록에서 고른 줄
+    const v = e.sel[fp.id] || {}, qty = +v.qty; if (!(qty > 0)) continue;
+    lines.push({spoId: fp.id, poNo: '', code: fp.code || '', name: fp.name, unit: fp.unit || '', cat: fp.cat || '', qty, hs: v.hs || '', item: v.item || '', spec: v.spec || fp.name, origin: v.origin || HQ_CIPL.origin,
+      nw: v.nw === '' || v.nw == null ? '' : +v.nw, box: +v.box || 1, price: v.price === '' || v.price == null ? '' : +v.price, cur: v.cur || 'USD', supplier: ''});
+  }
+  for (const [sid, v] of Object.entries(e.route === 'free' ? {} : e.sel)) {
     const qty = +v.qty; if (!(qty > 0)) continue;
     const p = SPO.find(s => String(s.id) === String(sid)); if (!p) continue;
     const max = hqVNAvail(p, e.id);
