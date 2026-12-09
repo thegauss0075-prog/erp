@@ -14181,6 +14181,8 @@ const HQ_ROUTES = {direct: '직송 (공급사 → 베트남)', hq: '본사 경�
 const HQ_STAGES_WIRE = ['발주','공급사 출고','외주업체 입고'];
 const HQ_SHIP_MODES = {AIR: '✈️ 항공', SEA: '🚢 해상', EXPRESS: '📦 특송'};
 const HQ_SHIP_ST = ['준비','발송','도착','통관','입고 완료'];
+// ✅ [2026-12-09] '입고 완료'는 베트남 수입검사 합격으로만 자동 변경 — 본사 화면 선택지에서 뺀다 (이미 입고 완료인 기록은 그대로 보이고, 법인장은 예외로 고칠 수 있음)
+function hqShipStOpts(cur){ const base = ['준비','발송','도착','통관','취소']; return (cur === '입고 완료' || isMaster) ? ['준비','발송','도착','통관','입고 완료','취소'] : base; }
 const HQ_STAGE_VI = {'발주':'Đặt hàng','공급사 출고':'NCC xuất','선적(출항)':'Xuất cảng','도착':'Đến cảng','통관':'Thông quan','입고 완료':'Nhập kho'};
 const hqE = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const hqN = v => (Math.round((+v||0)*1000)/1000).toLocaleString();
@@ -16708,7 +16710,7 @@ function hqInvAttEdit(id){
       ${hqFld('Invoice No *', '', `<input id="hqia-no" value="${hqE(h ? h.invNo : '')}" placeholder="예: TG20261208" style="${HQ_IN}">`)}
       ${hqFld('발송일 *', '', `<input id="hqia-date" type="date" value="${hqE(h ? h.shipDate : hqToday())}" style="${HQ_IN}">`)}
       ${hqFld('구분', '', `<select id="hqia-route" style="${HQ_IN}"><option value="hq" ${!h || h.route !== 'direct' ? 'selected' : ''}>🏢 본사 발송</option><option value="direct" ${h && h.route === 'direct' ? 'selected' : ''}>➡️ 공급사 직송</option></select>`)}
-      ${h ? hqFld('상태', '', `<select id="hqia-st" style="${HQ_IN}">${['발송','취소'].map(x => `<option ${h.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`) : '<div></div>'}
+      ${h ? hqFld('상태', '', `<select id="hqia-st" style="${HQ_IN}">${hqShipStOpts(h.status).map(x => `<option ${h.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`) : '<div></div>'}
       ${hqFld('인보이스 파일 (PDF·엑셀·사진, 20MB 이하)' + (f ? ' — 바꿀 때만 선택' : ' *'), '', `${f ? `<div style="font-size:12.5px;margin-bottom:4px">현재: <a href="${hqE(f.url)}" target="_blank" rel="noopener">${hqE(f.name)}</a></div>` : ''}<input id="hqia-file" type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png" style="${HQ_IN}">`, true)}
       ${hqFld('또는 파일 링크 (Google Drive 등)', '', `<input id="hqia-link" placeholder="https://…" style="${HQ_IN}">`, true)}
       ${hqFld('메모 (선택)', '', `<input id="hqia-note" value="${hqE(h ? h.note || '' : '')}" placeholder="예: 코어·와이어, 해상 / B/L 번호" style="${HQ_IN}">`, true)}
@@ -16961,7 +16963,7 @@ function hqVNRender(){
     <div style="display:flex;gap:6px;margin-bottom:10px">${Object.entries(HQ_SHIP_MODES).map(([k, l]) => `<button onclick="hqVNMode('${k}')" style="flex:1;padding:9px;border-radius:9px;border:2px solid ${e.mode===k?'#7c3aed':'#DCE1E7'};background:${e.mode===k?'#F5F3FF':'#fff'};font-weight:700;cursor:pointer">${l}</button>`).join('')}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
       ${f('invNo','Invoice No')}${f('shipDate','Invoice 날짜','date')}
-      ${hqFld('상태','', `<select id="hqv-status" style="${HQ_IN}">${HQ_SHIP_ST.concat(['취소']).map(s => `<option ${e.status===s?'selected':''}>${s}</option>`).join('')}</select>`)}
+      ${hqFld('상태','', `<select id="hqv-status" style="${HQ_IN}">${hqShipStOpts(e.status).map(s => `<option ${e.status===s?'selected':''}>${s}</option>`).join('')}</select>`)}
       ${f('etd','ETD (Sailing on or about)','date')}${f('eta','ETA (도착)','date')}
       ${hqFld('Port of loading','', `<input id="hqv-loadPort" list="hqv-loads" value="${hqE(e.loadPort ?? '')}" style="${HQ_IN}"><datalist id="hqv-loads">${[...new Set(Object.values(HQ_SHIP_PORTS).flatMap(x => x.loads || [x.load]))].map(v => `<option value="${hqE(v)}">`).join('')}</datalist>${e.mode === 'SEA' && e.route !== 'direct' ? `<div style="display:flex;gap:4px;margin-top:4px">${HQ_SHIP_PORTS.SEA.loads.map(v => `<button type="button" onclick="document.getElementById('hqv-loadPort').value='${v}'" style="font-size:11px;padding:2px 8px;border:1px solid #DCE1E7;border-radius:6px;background:#fff;cursor:pointer">${v.startsWith('BUSAN') ? '부산항' : '인천항'}</button>`).join('')}</div>` : ''}`)}
       ${f('destPort','Final destination')}${f('carrier', P.carLbl)}${f('blNo', P.blLbl)}${hqFld('Incoterm','', `<select id="hqv-incoterm" style="${HQ_IN}">${[...new Set([...HQ_INCOTERMS, e.incoterm || 'DDP'])].map(v => `<option ${(e.incoterm || 'DDP')===v?'selected':''}>${hqE(v)}</option>`).join('')}</select>`)}
@@ -17054,6 +17056,7 @@ function hqVNMode(m){
 async function hqVNShipSave(print){
   if (!hqCan('buy','W')) { alert('구매 입력·수정 권한이 없습니다.'); return; }
   hqVNGrab(); const e = HQS.ed, err = document.getElementById('hqv-err');
+  { const o = HQS.hqship.find(x => String(x.id) === String(e.id)); if (e.status === '입고 완료' && !isMaster && (!o || o.status !== '입고 완료')) { err.textContent = "'입고 완료'는 베트남 수입검사 합격 시 자동으로 바뀝니다. 발송·도착·통관까지만 선택해 주세요."; return; } }
   if (!e.invNo) { err.textContent = 'Invoice No를 입력해 주세요.'; return; }
   if (HQS.hqship.some(x => x.id !== e.id && x.invNo === e.invNo)) { err.textContent = '같은 Invoice No가 이미 있습니다.'; return; }
   const lines = [];
