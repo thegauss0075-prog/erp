@@ -4971,6 +4971,49 @@ let qcSelectedWorkOrder = null; // 출하검사에서 고른 완료된 작업지
 let qcWoAcResults = [];
 let qcWoAcIdx = -1;
 
+// ✈️ [2026-12-09] 수입검사 ↔ 본사 발송 인보이스 자동 연결 (법인장 요청)
+//   ① 검사 기록에 적은 Invoice No로 본사 인보이스를 찾아 기록 옆에 바로 열 수 있게 표시
+//   ② 수입검사 합격으로 그 인보이스의 자재가 모두 합격되면 본사 화면 상태를 '입고 완료'로 자동 변경
+function qcInvNoOf(r){ return String(r.invoiceNo || ((/\[인보이스: ([^\]]+)\]/.exec(r.note || '') || [])[1]) || '').trim(); }
+function qcInvShip(no){ const sh = _spoInvData || _vnShipCache; return sh ? sh.find(h => String(h.invNo || '').trim().toUpperCase() === no.toUpperCase() && h.status !== '취소') : undefined; }
+function qcInvLink(r){
+  if (r.inspType !== '수입검사' || r.site === 'HQ') return ''; const no = qcInvNoOf(r); if (!no) return '';
+  const sh = _spoInvData || _vnShipCache;
+  if (!sh) { if (!qcInvLink._req) { qcInvLink._req = true; api('getHQStore', {store: 'hqship'}).then(x => { if (x && x.ok) { _spoInvData = x.data || []; _spoInvAt = Date.now(); _vnShipCache = _spoInvData; try { _renderQCBody(); } catch (e) {} } }).catch(() => {}); } return ''; }
+  const h = qcInvShip(no); if (!h) return '';
+  const done = h.status === '입고 완료';
+  return `<a href="#" onclick="qcInvOpen('${String(no).replace(/'/g, '')}');return false" title="본사 발송 인보이스 열기 (${h.status || ''})" style="display:inline-block;margin:0 4px 2px 0;padding:1px 6px;border-radius:6px;border:1px solid ${done ? '#86efac' : '#c4b5fd'};background:${done ? '#F0FDF4' : '#F5F3FF'};color:${done ? '#166534' : '#6d28d9'};font-weight:700;text-decoration:none;font-size:11px">✈️ ${no.replace(/</g, '&lt;')}${done ? ' ✔' : ''}</a>`;
+}
+async function qcInvOpen(no){
+  let h = qcInvShip(no);
+  if (!h) { const x = await api('getHQStore', {store: 'hqship'}); if (x && x.ok) { _spoInvData = x.data || []; _vnShipCache = _spoInvData; } h = qcInvShip(no); }
+  if (!h) { alert('본사 인보이스 ' + no + '를 찾지 못했습니다.'); return; }
+  const f = (h.files || [])[0]; if (f && !(h.lines || []).length) { window.open(f.url, '_blank', 'noopener'); return; }
+  const n = v => (+v||0).toLocaleString(undefined, {maximumFractionDigits: 3}), esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const pass = code => (QC || []).filter(q => q.inspType === '수입검사' && q.result === '합격' && q.code === code && qcInvNoOf(q).toUpperCase() === no.toUpperCase()).reduce((a, q) => a + (+q.totalQty || 0), 0);
+  const m = document.createElement('div'); m.className = 'ov'; m.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9990;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = `<div style="background:#fff;border-radius:12px;max-width:720px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px">
+    <h3 style="margin:0 0 6px;font-size:16px">✈️ 본사 발송 인보이스 ${esc(h.invNo)} <span style="font-size:12px;font-weight:700;color:${h.status === '입고 완료' ? '#166534' : '#6d28d9'}">${esc(h.status || '')}</span></h3>
+    <div style="font-size:12.5px;color:#5D6977;margin-bottom:10px">발송일 ${esc(h.shipDate || '-')} · ETA ${esc(h.eta || '-')}${h.blNo ? ' · B/L ' + esc(h.blNo) : ''}${f ? ` · <a href="${esc(f.url)}" target="_blank" rel="noopener">📄 인보이스 파일</a>` : ''}</div>
+    ${(h.lines || []).length ? `<table style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">자재</th><th style="text-align:right">인보이스 수량</th><th style="text-align:right">수입검사 합격</th></tr></thead><tbody>${h.lines.map(l => { const p = pass(l.code); return `<tr><td>${esc(l.name)} <span style="color:#8A95A3;font-size:11px">${esc(l.code || '')}</span></td><td style="text-align:right">${n(l.qty)} ${esc(l.unit || '')}</td><td style="text-align:right;font-weight:700;color:${p >= (+l.qty || 0) - 1e-9 ? '#166534' : p ? '#185FA5' : '#b45309'}">${p ? n(p) : '-'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">자재 목록 없이 파일만 첨부된 인보이스입니다.</div>'}
+    <div style="text-align:right;margin-top:12px">${(h.lines || []).length ? `<button onclick="vnInvPrintVN('${esc(h.id)}')" style="padding:7px 14px;border-radius:8px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;margin-right:6px">🖨️ 인보이스 인쇄</button>` : ''}<button onclick="this.closest('.ov').remove()" style="padding:7px 14px;border-radius:8px;border:1px solid #64748b;background:#fff;cursor:pointer">닫기</button></div></div>`;
+  m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m);
+}
+function vnInvPrintVN(id){ try { if (typeof HQS !== 'undefined' && !(HQS.hqship || []).some(x => String(x.id) === String(id))) HQS.hqship = (HQS.hqship || []).concat((_spoInvData || []).filter(x => String(x.id) === String(id))); hqVNInvPrint(id); } catch (e) { alert('인쇄를 열지 못했습니다: ' + e.message); } }
+// 수입검사 합격 저장 직후: 인보이스 자재가 모두 합격이면 본사 상태를 '입고 완료'로 (파일만 첨부된 인보이스는 자재 목록이 없어 자동 변경하지 않음)
+async function qcInvAutoComplete(no){
+  if (!no) return;
+  try {
+    const x = await api('getHQStore', {store: 'hqship'}); if (!x || !x.ok) return; _spoInvData = x.data || []; _spoInvAt = Date.now(); _vnShipCache = _spoInvData;
+    const h = qcInvShip(no); if (!h || h.status === '입고 완료' || !(h.lines || []).length) return;
+    const passed = code => (QC || []).some(q => q.inspType === '수입검사' && q.result === '합격' && q.site !== 'HQ' && q.code === code && qcInvNoOf(q).toUpperCase() === no.toUpperCase());
+    if (!h.lines.every(l => !l.code || passed(l.code))) return;
+    const rec = {...h, status: '입고 완료', vnDoneAt: new Date().toISOString(), vnDoneBy: CURRENT_USER || '', updatedAt: new Date().toISOString(), updatedBy: (CURRENT_USER || '') + ' (수입검사 합격 자동)'};
+    const r = await api('saveHQStore', {store: 'hqship', rec, token: ADMIN_TOKEN, user: CURRENT_USER || ''});
+    if (r && r.ok) { const i = _spoInvData.findIndex(y => String(y.id) === String(h.id)); if (i >= 0) _spoInvData[i] = rec; if (typeof HQS !== 'undefined' && HQS.hqship) { const j = HQS.hqship.findIndex(y => String(y.id) === String(h.id)); if (j >= 0) HQS.hqship[j] = rec; }
+      try { hqToast(`✈️ 인보이스 ${no} 자재 전부 수입검사 합격 → 본사 상태 '입고 완료'`); } catch (e) {} try { _renderQCBody(); } catch (e) {} }
+  } catch (e) {}
+}
 async function loadQC() {
   if (!(API_URL || IS_GAS)) return;
   const res = await api('getQCLog', {});
@@ -5074,7 +5117,7 @@ function _renderQCBody() {
     <td><span style="color:${resultColor[r.result]||'#555'};font-weight:600">${r.result||'-'}</span></td>
     <td style="font-size:12px;color:#666">${r.inspector||'-'}</td>
     <td style="font-size:12px;color:#666">${fmtDt(r.inspDate)}</td>
-    <td style="font-size:12px;color:#888">${inboundFailedBadge}${r.note||'-'}</td>
+    <td style="font-size:12px;color:#888">${inboundFailedBadge}${qcInvLink(r)}${r.note||'-'}</td>
     <td class="no-print" style="white-space:nowrap">
       ${(r.inspType==='수입검사' && r.result==='합격') ? `<button class="edit-btn" onclick="printQCLotQR(${r.id})" title="LOT QR 라벨 인쇄 (창고 보관/자재출고용)">🔖</button>` : ''}
       ${((isAdmin || isMaster || USER_ROLE === 'admin' || USER_ROLE === 'user') && r.inboundFailed) ? `<button class="edit-btn" onclick="retryQCInbound(${r.id})" title="재고 반영 재시도" style="color:#b91c1c">🔄</button>` : ''}
@@ -5706,6 +5749,7 @@ async function submitQC() {
     qcEditTarget = null;
     closeOv('qc-add-ov');
     await renderQC();
+    if (QC_SITE !== 'HQ' && inspType === '수입검사' && result === '합격' && body.invoiceNo) qcInvAutoComplete(body.invoiceNo);
     if (document.getElementById('tab-hq') && document.getElementById('tab-hq').classList.contains('on')) { try { await loadQC(); renderHQ(); } catch(e) {} }
     if (QC_SITE === 'HQ' && isNew) alert('✅ 본사 수입검사를 저장했습니다 (법인 재고는 바뀌지 않음).');
     if (inboundOk === true) {
@@ -5889,7 +5933,7 @@ async function autoInboundFromQC(qcBody, totalQty, unit) {
   const txEntry = {
     id: Date.now(), type: txType, code: qcBody.code, name: qcBody.name, cat: qcBody.cat,
     unit: unit || '', qty: totalQty,
-    note: qcBody.inspType === '출하검사' ? '[출하검사 합격] QC 자동입고' : '[수입검사 합격] QC 자동입고',
+    note: qcBody.inspType === '출하검사' ? '[출하검사 합격] QC 자동입고' : '[수입검사 합격] QC 자동입고' + (qcBody.invoiceNo ? ` [INV ${qcBody.invoiceNo}]` : ''),
     lot: qcBody.lot || '', dt, dest: ''
   };
   let res = await api('addTx', { ...txEntry, token: ADMIN_TOKEN, user: CURRENT_USER || '' });
