@@ -4985,6 +4985,7 @@ function qcInvLink(r){
   return `<a href="#" onclick="qcInvOpen('${String(no).replace(/'/g, '')}');return false" title="본사 발송 인보이스 열기 (${h.status || ''})" style="display:inline-block;margin:0 4px 2px 0;padding:1px 6px;border-radius:6px;border:1px solid ${done ? '#86efac' : '#c4b5fd'};background:${done ? '#F0FDF4' : '#F5F3FF'};color:${done ? '#166534' : '#6d28d9'};font-weight:700;text-decoration:none;font-size:11px">✈️ ${no.replace(/</g, '&lt;')}${done ? ' ✔' : ''}</a>`;
 }
 async function qcInvOpen(no){
+  vnHqcfgEnsure();   // 인쇄 버튼을 누르기 전에 도장 설정을 받아 둔다
   let h = qcInvShip(no);
   if (!h) { const x = await api('getHQStore', {store: 'hqship'}); if (x && x.ok) { _spoInvData = x.data || []; _vnShipCache = _spoInvData; } h = qcInvShip(no); }
   if (!h) { alert('본사 인보이스 ' + no + '를 찾지 못했습니다.'); return; }
@@ -4999,7 +5000,16 @@ async function qcInvOpen(no){
     <div style="text-align:right;margin-top:12px">${(h.lines || []).length ? `<button onclick="vnInvPrintVN('${esc(h.id)}')" style="padding:7px 14px;border-radius:8px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;margin-right:6px">🖨️ 인보이스 인쇄</button>` : ''}<button onclick="this.closest('.ov').remove()" style="padding:7px 14px;border-radius:8px;border:1px solid #64748b;background:#fff;cursor:pointer">닫기</button></div></div>`;
   m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m);
 }
-function vnInvPrintVN(id){ try { if (typeof HQS !== 'undefined' && !(HQS.hqship || []).some(x => String(x.id) === String(id))) HQS.hqship = (HQS.hqship || []).concat((_spoInvData || []).filter(x => String(x.id) === String(id))); hqVNInvPrint(id); } catch (e) { alert('인쇄를 열지 못했습니다: ' + e.message); } }
+// 베트남 화면에서 본사 인보이스 인쇄: 본사 설정(도장·품명 등, hqcfg)을 미리 받아 두었다가 본사와 똑같이(도장 포함) 인쇄
+function vnHqcfgEnsure(){ if (typeof HQS === 'undefined' || (HQS.hqcfg || []).length || vnHqcfgEnsure._p) return vnHqcfgEnsure._p || Promise.resolve();
+  return (vnHqcfgEnsure._p = api('getHQStore', {store: 'hqcfg'}).then(r => { if (r && r.ok) HQS.hqcfg = r.data || []; }).catch(() => {}).finally(() => { vnHqcfgEnsure._p = null; })); }
+function vnInvPrintVN(id){
+  try {
+    if (typeof HQS !== 'undefined' && !(HQS.hqship || []).some(x => String(x.id) === String(id))) HQS.hqship = (HQS.hqship || []).concat((_spoInvData || []).filter(x => String(x.id) === String(id)));
+    if (typeof HQS !== 'undefined' && !(HQS.hqcfg || []).length) { vnHqcfgEnsure(); alert('도장·본사 설정을 불러오는 중입니다. 잠시 후 다시 눌러 주세요.'); return; }
+    hqVNInvPrint(id);
+  } catch (e) { alert('인쇄를 열지 못했습니다: ' + e.message); }
+}
 // 수입검사 합격 저장 직후: 인보이스 자재가 모두 합격이면 본사 상태를 '입고 완료'로 (파일만 첨부된 인보이스는 자재 목록이 없어 자동 변경하지 않음)
 async function qcInvAutoComplete(no){
   if (!no) return;
