@@ -710,7 +710,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
             <option value="ACHROMAT">ACHROMAT</option>
           </select>
         </div>
-        <div class="fr"><label>본사 Invoice No / Số Invoice</label><input id="in-inv" placeholder="본사 발주 자재면 자동입력 / Tự động"><div id="in-inv-hint" style="font-size:11.5px;color:#0f766e;margin-top:3px"></div></div>
+        <div class="fr"><label>본사 Invoice No / Số Invoice</label><input id="in-inv" list="in-inv-dl" placeholder="본사 발주 자재면 자동입력 / Tự động" onfocus="vnInvList()"><datalist id="in-inv-dl"></datalist><div id="in-inv-hint" style="font-size:11.5px;color:#0f766e;margin-top:3px"></div></div>
         <div class="fr"><label>비고 / Ghi chú</label><input id="in-note" placeholder="(선택사항)"></div>
       </div>
       <div class="form-actions"><button class="btn-confirm-in" onclick="showCP('in')">✅ 등록 확인 / Xác nhận</button></div>
@@ -3718,6 +3718,14 @@ function acPick(dir,i){
 // 📥 자재 입고: 본사 발주(SUPPLY_PO)로 들어오는 자재면 본사가 만든 베트남 발송 인보이스(HQ_SHIP)의 번호를 찾아 넣는다 (2026-11-10)
 let _vnShipCache = null;
 function vnInvNote(dir, note){ if (dir !== 'in') return note; const v = ((document.getElementById('in-inv') || {}).value || '').trim(); return v && !String(note || '').includes(v) ? `[INV ${v}]` + (note ? ' ' + note : '') : note; }
+// 본사가 올린 베트남 발송 인보이스 번호를 고를 수 있게 (최근 발송 순)
+async function vnInvList(){
+  const dl = document.getElementById('in-inv-dl'); if (!dl || dl.dataset.ok) return;
+  try { const ships = (typeof HQS !== 'undefined' && HQS.hqship && HQS.hqship.length) ? HQS.hqship : (_vnShipCache || (_vnShipCache = ((await api('getHQStore', {store: 'hqship'})) || {}).data || []));
+    dl.innerHTML = ships.filter(h => h.status !== '취소' && h.invNo).sort((a, b) => String(b.shipDate || '').localeCompare(String(a.shipDate || ''))).slice(0, 60)
+      .map(h => `<option value="${String(h.invNo).replace(/"/g, '&quot;')}">${String(h.shipDate || '')} ${h.note ? '· ' + String(h.note).replace(/</g, '&lt;') : ''}</option>`).join('');
+    dl.dataset.ok = '1'; } catch (e) {}
+}
 async function vnInvFill(code){
   const el = document.getElementById('in-inv'), hint = document.getElementById('in-inv-hint'); if (!el) return;
   el.value = ''; if (hint) hint.textContent = '';
@@ -14468,7 +14476,7 @@ async function loadHQ(force){
 const HQ_DEPTS = [
   {k:'exec',  l:'📊 경영', vi:'Điều hành', col:'#0f172a', tabs:[['exec','📊 경영 요약']]},
   {k:'sales', l:'💼 영업', vi:'Kinh doanh', col:'#5b21b6', tabs:[['quote','📝 견적서'],['cpo','📥 주문서 (고객 PO)'],['sale','🧾 판매'],['ar','💰 수금·채권'],['cust','🏷️ 거래처']]},
-  {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
+  {k:'buy',   l:'🛒 구매', vi:'Mua hàng',   col:'#b45309', tabs:[['vninv','📎 베트남 발송 인보이스'],['mrp','🧮 자재 소요 계산'],['pr','📝 구매요청·승인'],['ship','🚢 발주서·선적·입고'],['hqwh','🏢 본사 입고·베트남 발송'],['purch','🧾 구매(매입)'],['ap','💸 지급·채무'],['sup','🏭 공급사'],['bprice','💲 자재 단가']]},
   {k:'qa',    l:'🔬 품질', vi:'Chất lượng', col:'#0f766e', tabs:[['qain','📥 본사 수입검사'],['qadr','📈 월별 불량률'],['qa','📊 검사 현황'],['qang','❌ 불합격·조건부']]},
   {k:'rep',   l:'📑 출력물', vi:'Báo cáo',    col:'#334155', tabs:[['rep','📑 출력물']]},
   {k:'users', l:'👥 사용자', vi:'', col:'#0f172a', tabs:[['users','👥 본사 사용자·권한'],['vnusers','🏭 법인 직원 계정'],['backup','💾 백업·복구'],['syschg','🛠 시스템 변경 대장']]}];
@@ -14632,7 +14640,7 @@ async function renderHQ(opts){
   hqNav();
   const warn = HQ.err === 'server' ? '<div style="background:#FEF3C7;color:#92400e;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px">⚠️ 서버(Code.gs)를 새 버전으로 배포해야 본사 업무 데이터가 저장·조회됩니다.</div>' : '';
   HQS._bal = null;
-  el.innerHTML = warn + (HQ.tab === 'syschg' ? scView() : HQ.tab === 'backup' ? bkpView() : HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
+  el.innerHTML = warn + (HQ.tab === 'syschg' ? scView() : HQ.tab === 'backup' ? bkpView() : HQ.tab === 'vnusers' ? vnuView() : HQ.tab === 'exec' ? hqExecView() : HQ.tab === 'users' ? hqUsersView() : HQ.tab === 'rep' ? hqRepView() : HQ.tab === 'purch' ? hqPurchView() : HQ.tab === 'ap' ? hqAPView() : HQ.tab === 'sup' ? hqSupView() : HQ.tab === 'bprice' ? hqBPView() : HQ.tab === 'quote' ? hqQuoteView() : HQ.tab === 'sale' ? hqSaleView() : HQ.tab === 'ar' ? hqARView() : HQ.tab === 'cust' ? hqCustView() : HQ.tab === 'cpo' ? hqCPOView() : HQ.tab === 'mrp' ? hqMRPView() : HQ.tab === 'pr' ? hqPRView() : HQ.tab === 'ship' ? hqShipView() : HQ.tab === 'hqwh' ? hqWhView() : HQ.tab === 'vninv' ? hqInvAttView() : HQ.tab === 'qadr' ? hqDefectView() : HQ.tab === 'qain' ? hqQAView(false, true) : hqQAView(HQ.tab === 'qang'));
   hqApplyRO(el);
 }
 function hqSetTab(k){ HQ.tab = k; const d = HQ_DEPTS.find(x => x.tabs.some(t => t[0] === k)); if (d) HQ.dept = d.k; HQ.q = ''; HQ.st = ''; renderHQ(); }
@@ -16588,6 +16596,72 @@ function hqWhView(){
       : '<div class="empty">아직 베트남 발송 기록이 없습니다.</div>'}
     <div style="font-size:11.5px;color:#8A95A3;margin-top:6px">본사 보관 = 본사 입고 − 베트남 발송. 한 발주를 여러 번 나눠 보낼 수 있습니다. 베트남에 도착하면 법인에서 자재 입고를 등록하고, 그 수량이 발주 입고 수량에 자동 반영됩니다.</div>`;
 }
+// ═══ 📎 [2026-12-09] 베트남 발송 인보이스 첨부 — 발주·본사 입고와 연결하지 않고, 베트남으로 보낸 자재의 인보이스 파일만 올린다
+//     (법인장 요청: 본사 구매는 다른 단계는 무시하고 인보이스만 첨부). 기록은 기존 베트남 발송(hqship)에 함께 저장 → 법인 자재 입고에서 번호 선택 가능
+function hqInvFile(h){ return (h.files || [])[0] || null; }
+function hqInvAttView(){
+  const q = HQ.q.trim().toLowerCase();
+  const rows = (HQS.hqship || []).filter(h => (HQ.st === '전체' || h.status !== '취소') && (!q || [h.invNo, h.note, (hqInvFile(h) || {}).name, ...(h.lines || []).map(l => l.name)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => String(b.shipDate || '').localeCompare(String(a.shipDate || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const can = hqCan('buy', 'W');
+  return `<div style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.6">
+      베트남 법인으로 보낸 자재의 <b>인보이스(CIPL) 파일</b>만 올려 주세요. 발주·본사 입고 등록은 필요 없습니다.<br>
+      <span style="color:#5D6977">베트남 법인은 자재가 도착하면 이 인보이스 번호로 입고·수입검사를 등록합니다. / Pháp nhân VN dùng số Invoice này khi nhập kho.</span></div>
+    ${hqsToolbar(can ? hqsBtn('📎 인보이스 첨부', 'hqInvAttEdit(null)', '#7c3aed', true) : '', 'Invoice No·자재·메모 검색',
+      `<label style="font-size:12.5px;display:flex;align-items:center;gap:4px"><input type="checkbox" ${HQ.st==='전체'?'checked':''} onchange="HQ.st=this.checked?'전체':'';renderHQ()"> 취소된 것도 보기</label>`)}
+    ${rows.length ? `<div class="tw"><table><thead><tr><th>Invoice No</th><th>발송일</th><th>구분</th><th>인보이스 파일</th><th>메모</th><th>등록</th><th></th></tr></thead><tbody>${rows.map(h => { const f = hqInvFile(h), dir = hqVNRoute(h) === 'direct';
+      return `<tr${h.status === '취소' ? ' style="opacity:.5"' : ''}><td style="font-family:monospace;font-weight:700">${hqE(h.invNo || '')}</td><td style="white-space:nowrap">${hqE(h.shipDate || '')}</td>
+        <td style="white-space:nowrap;font-size:12px;font-weight:700;color:${dir ? '#0f766e' : '#7c3aed'}">${dir ? '➡️ 공급사 직송' : '🏢 본사 발송'}</td>
+        <td>${f ? `<a href="${hqE(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 ${hqE(f.name || '파일 열기')}</a>` : (h.lines || []).length ? `<button onclick="hqVNInvPrint('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer">🖨️ ERP 작성 인보이스</button>` : '<span style="color:#b91c1c">파일 없음</span>'}</td>
+        <td style="font-size:12.5px">${hqE(h.note || '')}${h.status === '취소' ? ' <b style="color:#b91c1c">(취소)</b>' : ''}</td>
+        <td style="font-size:11.5px;color:#8A95A3;white-space:nowrap">${hqE(h.createdBy || h.updatedBy || '')}<div>${hqE(String(h.createdAt || h.updatedAt || '').slice(0, 10))}</div></td>
+        <td style="white-space:nowrap">${can && h.kind === 'attach' ? `<button onclick="hqInvAttEdit('${hqE(h.id)}')" style="padding:3px 8px;border-radius:6px;border:1px solid #64748b;background:#fff;cursor:pointer">✏️ 수정</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+      : '<div class="empty">아직 올린 인보이스가 없습니다. [📎 인보이스 첨부]를 눌러 주세요.</div>'}`;
+}
+function hqInvAttEdit(id){
+  if (!hqCan('buy', 'W')) { alert('구매 입력·수정 권한이 없습니다.'); return; }
+  const h = id ? (HQS.hqship || []).find(x => String(x.id) === String(id)) : null, f = h ? hqInvFile(h) : null;
+  hqModal('hq-ia', `<h3 style="margin:0 0 10px;font-size:16px">📎 ${h ? '인보이스 수정' : '베트남 발송 인보이스 첨부'}</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      ${hqFld('Invoice No *', '', `<input id="hqia-no" value="${hqE(h ? h.invNo : '')}" placeholder="예: TG20261208" style="${HQ_IN}">`)}
+      ${hqFld('발송일 *', '', `<input id="hqia-date" type="date" value="${hqE(h ? h.shipDate : hqToday())}" style="${HQ_IN}">`)}
+      ${hqFld('구분', '', `<select id="hqia-route" style="${HQ_IN}"><option value="hq" ${!h || h.route !== 'direct' ? 'selected' : ''}>🏢 본사 발송</option><option value="direct" ${h && h.route === 'direct' ? 'selected' : ''}>➡️ 공급사 직송</option></select>`)}
+      ${h ? hqFld('상태', '', `<select id="hqia-st" style="${HQ_IN}">${['발송','취소'].map(x => `<option ${h.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`) : '<div></div>'}
+      ${hqFld('인보이스 파일 (PDF·엑셀·사진, 20MB 이하)' + (f ? ' — 바꿀 때만 선택' : ' *'), '', `${f ? `<div style="font-size:12.5px;margin-bottom:4px">현재: <a href="${hqE(f.url)}" target="_blank" rel="noopener">${hqE(f.name)}</a></div>` : ''}<input id="hqia-file" type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png" style="${HQ_IN}">`, true)}
+      ${hqFld('또는 파일 링크 (Google Drive 등)', '', `<input id="hqia-link" placeholder="https://…" style="${HQ_IN}">`, true)}
+      ${hqFld('메모 (선택)', '', `<input id="hqia-note" value="${hqE(h ? h.note || '' : '')}" placeholder="예: 코어·와이어, 해상 / B/L 번호" style="${HQ_IN}">`, true)}
+    </div>
+    <div id="hqia-err" style="color:#b91c1c;font-size:12.5px;min-height:1.2em;margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px">${hqsBtn('닫기', "hqClose('hq-ia')", '#64748b')}${hqsBtn('💾 저장', `hqInvAttSave('${h ? hqE(h.id) : ''}')`, '#7c3aed', true)}</div>`, 560);
+}
+async function hqInvAttSave(id){
+  if (!hqCan('buy', 'W')) { alert('구매 입력·수정 권한이 없습니다.'); return; }
+  const v = k => (document.getElementById('hqia-' + k) || {}).value || '', err = t => { document.getElementById('hqia-err').textContent = t; };
+  const old = id ? (HQS.hqship || []).find(x => String(x.id) === String(id)) : null;
+  const invNo = v('no').trim(), date = v('date'), link = v('link').trim(), fi = document.getElementById('hqia-file'), file = fi && fi.files && fi.files[0];
+  if (!invNo) return err('Invoice No를 입력해 주세요.');
+  if (!date) return err('발송일을 입력해 주세요.');
+  if ((HQS.hqship || []).some(x => String(x.id) !== String(id || '') && String(x.invNo || '').trim().toUpperCase() === invNo.toUpperCase())) return err('같은 Invoice No가 이미 있습니다.');
+  let files = old ? (old.files || []) : [];
+  if (file) {
+    if (file.size > 20 * 1024 * 1024) return err('파일이 너무 큽니다 (최대 20MB).');
+    err('⏳ 파일 올리는 중… ' + file.name);
+    try { const b = await readFileAsBase64(file);
+      const r = await apiAuto('saveQMFile', {base64: b.base64, mime: file.type || b.mimeType || 'application/octet-stream', name: '베트남발송인보이스_' + invNo.replace(/[\\/:*?"<>|]/g, '_') + '_' + file.name});
+      if (!r || !r.ok || !r.url) return err('파일 업로드 실패: ' + ((r && r.error) || '서버 응답 없음') + ' — 파일을 Google Drive 등에 올리고 링크를 넣어도 됩니다.');
+      files = [{url: r.url, name: file.name, by: CURRENT_USER || '', at: new Date().toISOString()}];
+    } catch (e) { return err('파일 업로드 실패: ' + e.message); }
+  } else if (link) {
+    if (!/^https?:\/\//i.test(link)) return err('링크는 https:// 로 시작해야 합니다.');
+    files = [{url: link, name: '링크 — ' + link.replace(/^https?:\/\//, '').slice(0, 40), by: CURRENT_USER || '', at: new Date().toISOString()}];
+  }
+  if (!files.length) return err('인보이스 파일을 선택하거나 링크를 넣어 주세요.');
+  const rec = {...(old || {}), id: old ? old.id : 'ia' + Date.now(), kind: 'attach', invNo, shipDate: date, route: v('route') || 'hq', status: old ? (v('st') || old.status || '발송') : '발송',
+    lines: old ? (old.lines || []) : [], files, note: v('note').trim()};
+  hqsStamp(rec, !old); err('⏳ 저장 중…');
+  if (await hqsSave('hqship', rec)) { _vnShipCache = null; hqClose('hq-ia'); renderHQ(); hqToast(`📎 ${invNo} 인보이스 ${old ? '수정' : '첨부'} 완료`); }
+  else err('저장하지 못했습니다. 다시 시도해 주세요.');
+}
 // 📥 본사 입고 등록
 function hqRecvEdit(id){
   const p = SPO.find(s => String(s.id) === String(id)); if (!p) return;
@@ -16771,6 +16845,7 @@ function hqVNDefLine(p){
 }
 function hqVNRoute(h){ if (h.route) return h.route; const l = (h.lines||[])[0]; const p = l && SPO.find(s => String(s.id) === String(l.spoId)); return p && p.route !== 'hq' ? 'direct' : 'hq'; }
 function hqVNShipEdit(id, poNo, route){
+  { const a = id && (HQS.hqship || []).find(x => String(x.id) === String(id)); if (a && a.kind === 'attach') return hqInvAttEdit(id); }   // 첨부형 인보이스는 첨부 화면으로
   const h = id ? HQS.hqship.find(x => String(x.id) === String(id)) : null;
   if (h) { HQS.ed = JSON.parse(JSON.stringify(h)); HQS.ed.route = hqVNRoute(h); HQS.ed.sel = {}; (h.lines||[]).forEach(l => HQS.ed.sel[l.spoId] = {...l}); if (!Array.isArray(HQS.ed.packs)) HQS.ed.packs = [{no: 1, type: +h.plt ? 'PALLET' : 'BOX', gw: h.gw || '', size: ''}]; }
   else HQS.ed = {id: String(Date.now()), invNo: hqVNInvNo(), shipDate: hqToday(), mode: 'SEA', status: '준비', loadPort: HQ_SHIP_PORTS.SEA.load, destPort: HQ_SHIP_PORTS.SEA.dest,
@@ -16904,6 +16979,7 @@ function hqCIPLData(h){
     loadPort: h.loadPort || (dir ? hqSupCountryEn((L[0] || {}).supplier) : P.load), dest: h.destPort || (dir ? HQ_CIPL.destDirect : P.dest), incoterm: h.incoterm || HQ_CIPL.incoterm, contact: h.contact ?? (dir ? HQ_CIPL.contactDirect : HQ_CIPL.contact), total: hqPackTxt({packs})};
 }
 function hqVNInvPrint(id){
+  { const a = (HQS.hqship || []).find(x => String(x.id) === String(id)); if (a && a.kind === 'attach') { const f = hqInvFile(a); if (f) window.open(f.url, '_blank', 'noopener'); else alert('첨부 파일이 없습니다.'); return; } }
   const h = HQS.hqship.find(x => String(x.id) === String(id)); if (!h) return;
   const E = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
   const D = hqCIPLData(h), num = (v, dp) => (+v||0).toLocaleString('en-US', {minimumFractionDigits: dp ?? 0, maximumFractionDigits: dp ?? 4});
@@ -16965,6 +17041,7 @@ function hqVNInvPrint(id){
   w.document.close();
 }
 function hqVNInvExcel(id){
+  { const a = (HQS.hqship || []).find(x => String(x.id) === String(id)); if (a && a.kind === 'attach') { const f = hqInvFile(a); if (f) window.open(f.url, '_blank', 'noopener'); else alert('첨부 파일이 없습니다.'); return; } }
   if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리를 불러오지 못했습니다.'); return; }
   const h = HQS.hqship.find(x => String(x.id) === String(id)); if (!h) return;
   const D = hqCIPLData(h), C = HQ_CIPL.consignee, ct = D.contact ? [D.contact] : [];
