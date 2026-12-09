@@ -17331,10 +17331,10 @@ async function spoInvBoard(){
       <div class="tw" style="margin-bottom:14px"><table style="width:100%"><thead><tr><th>발송일</th><th>Invoice No</th><th>구분</th><th>자재 · 수량 (입고)</th><th>ETA</th><th>인보이스</th><th>상태</th></tr></thead><tbody>${rows.map(x => { const h = x.h, f = (h.files || [])[0];
         const route = h.route === 'direct' ? '➡️ 직송' : h.route === 'free' ? '✍️ 본사 작성' : h.kind === 'attach' ? '📎 파일' : '🏢 본사 발송';
         const st = x.done ? ['입고 완료','#166534'] : x.part ? ['일부 입고','#185FA5'] : ['입고 대기','#b45309'];
-        return `<tr><td style="white-space:nowrap">${esc(h.shipDate || '-')}</td><td style="font-family:monospace;font-weight:700">${esc(h.invNo)}</td><td style="white-space:nowrap;font-size:12px">${route}</td>
+        return `<tr><td style="white-space:nowrap">${esc(h.shipDate || '-')}</td><td style="font-family:monospace;font-weight:700"><a href="#" onclick="qcInvOpen('${esc(h.invNo).replace(/'/g, '')}');return false" title="인보이스 내용 보기·인쇄" style="color:#6d28d9;text-decoration:underline">${esc(h.invNo)}</a></td><td style="white-space:nowrap;font-size:12px">${route}</td>
           <td style="font-size:12.5px;line-height:1.5">${x.ls.length ? x.ls.map(l => `${esc(l.name)} <span style="color:#8A95A3;font-size:11px">${esc(l.code || '')}</span> <b>${n(l.qty)}</b> ${esc(l.unit || '')}${l.got ? ` <span style="color:#166534">(입고 ${n(l.got)})</span>` : ''}`).join('<br>') : `<span style="color:#8A95A3">자재 목록 없음 — 파일 확인${h.note ? ' · ' + esc(h.note) : ''}</span>${x.nIn ? ` <span style="color:#166534">(입고 ${x.nIn}건 등록)</span>` : ''}`}</td>
           <td style="white-space:nowrap">${esc(h.eta || '-')}</td>
-          <td style="white-space:nowrap">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 열기</a>` : x.ls.length ? '<span style="font-size:12px;color:#5D6977">ERP 작성</span>' : '-'}</td>
+          <td style="white-space:nowrap">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:#185FA5;font-weight:600">📄 열기</a>` : x.ls.length ? `<a href="#" onclick="qcInvOpen('${esc(h.invNo).replace(/'/g, '')}');return false" style="color:#185FA5;font-weight:600">🧾 보기·인쇄</a>` : '-'}</td>
           <td><span style="font-size:12px;font-weight:700;color:${st[1]}">${st[0]}</span></td></tr>`; }).join('')}</tbody></table></div>`;
   } catch (e) { el.innerHTML = ''; }
 }
