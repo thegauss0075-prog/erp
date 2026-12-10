@@ -849,10 +849,25 @@ async function asgLoad(){
   if (!AS.day) AS.day = ymd(new Date());
   const r = await sb.from('assignments').select('*').eq('work_date', AS.day).order('process_code'); AS.list = r.error ? [] : (r.data || []); AS.err = r.error ? r.error.message : '';
 }
-function asgProcs(){
-  const items = new Set((M.wo || []).filter(w => !['완료','취소'].includes(w.status)).map(w => w.code)), rt = M.route.filter(r => !items.size || items.has(r.item_code));
-  const used = new Set((rt.length ? rt : M.route).map(r => r.process_code));
-  return M.proc.filter(p => p.active !== false && used.has(p.code)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+function asgProcs(){ return [...new Map(asgModels().flatMap(m => m.procs).map(p => [p.code, p])).values()]; }
+// 모델별 공정 순서 (2026-12-10): 진행 중 작업지시 모델 → 그 모델의 공정 순서(BTP → 완제품, seq 순). 배치는 공정 단위라 여러 모델이 같이 쓰는 공정은 각 모델에 똑같이 나온다.
+function asgModels(){
+  const mk = c => String(c || '').replace(/-BTP$/i, ''), isB = r => String(r.cat || 'TP').toUpperCase() === 'BTP', mods = new Map();
+  const live = new Set(activeWO().map(w => mk(w.code)));
+  M.route.filter(r => inScope(r.item_code)).forEach(r => { const k = mk(r.item_code); if (!mods.has(k)) mods.set(k, []); mods.get(k).push(r); });
+  let out = [...mods].map(([k, rows]) => {
+    const w = M.wo.find(x => mk(x.code) === k && !isB(x) && !/테스트/.test(x.name || '')) || M.wo.find(x => mk(x.code) === k);
+    const name = w ? String(w.name || k).replace(/^\[테스트\]\s*/, '').replace(/\s*-?\s*\(?BTP\)?\s*$/i, '') : k;
+    rows.sort((a, b) => (isB(a) === isB(b) ? 0 : isB(a) ? -1 : 1) || a.seq - b.seq);
+    const procs = []; rows.forEach(r => { const p = M.proc.find(x => x.code === r.process_code); if (p && p.active !== false && !procs.some(x => x.code === p.code)) procs.push({...p, btp: isB(r)}); });
+    return {key: k, name, live: live.has(k), procs};
+  }).filter(m => m.procs.length);
+  if (out.some(m => m.live)) out = out.filter(m => m.live);   // 진행 중 작업지시가 있으면 그 모델만
+  out.sort((a, b) => a.name.localeCompare(b.name, 'ko', {numeric: true}));
+  const used = new Set(out.flatMap(m => m.procs.map(p => p.code)));
+  const rest = M.proc.filter(p => !used.has(p.code) && AS.list.some(a => a.process_code === p.code)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  if (rest.length) out.push({key: '', name: '기타 공정', live: false, procs: rest});   // 이미 배치됐는데 모델 공정 순서에 없는 공정도 숨기지 않음
+  return out;
 }
 function asgChk(wk, pc){   // 자격 판정: ok / sup(감독하) / bad(자격 없음·만료·교육 중) / none(그 공정 자격 관리 안 함)
   if (!skillOn(pc)) return ['none', ''];
@@ -860,16 +875,19 @@ function asgChk(wk, pc){   // 자격 판정: ok / sup(감독하) / bad(자격 �
   return k.level === 2 ? ['sup', '감독하'] : ['ok', 'L' + k.level];
 }
 function asgHtml(){
-  const ad = ME.role === 'admin', ps = asgProcs(), ws = M.work.filter(w => w.active !== false);
+  const ad = ME.role === 'admin', ws = M.work.filter(w => w.active !== false);
   const col = {ok: ['#DCFCE7', '#166534'], sup: ['#FEF3C7', '#92400E'], bad: ['#FEE2E2', '#B91C1C'], none: ['#F1F5F9', '#334155']};
-  let warn = 0;
-  const rows = ps.map(p => { const L = AS.list.filter(a => a.process_code === p.code);
-    const chips = L.map(a => { const [c, t] = asgChk(a.worker_code, p.code); if (c === 'bad') warn++; return `<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;padding:4px 8px;border-radius:14px;background:${col[c][0]};color:${col[c][1]};font-weight:700;font-size:13px">${E(workName(a.worker_code))}${t ? ` <span style="font-weight:400;font-size:11px">${t}</span>` : ''}${ad ? ` <a href="#" onclick="event.preventDefault();asgDel(${a.id})" style="color:inherit;text-decoration:none">✕</a>` : ''}</span>`; }).join('');
+  const mods = asgModels(), seenWarn = new Set(); let warn = 0;
+  const shareOf = pc => mods.filter(m => m.key && m.procs.some(p => p.code === pc));
+  const rowOf = (p, i, m) => { const L = AS.list.filter(a => a.process_code === p.code), first = !seenWarn.has(p.code); seenWarn.add(p.code);   // 공통 공정은 경고를 한 번만 센다
+    const chips = L.map(a => { const [c, t] = asgChk(a.worker_code, p.code); if (c === 'bad' && first) warn++; return `<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;padding:4px 8px;border-radius:14px;background:${col[c][0]};color:${col[c][1]};font-weight:700;font-size:13px">${E(workName(a.worker_code))}${t ? ` <span style="font-weight:400;font-size:11px">${t}</span>` : ''}${ad ? ` <a href="#" onclick="event.preventDefault();asgDel(${a.id})" style="color:inherit;text-decoration:none">✕</a>` : ''}</span>`; }).join('');
     const sup = L.some(a => asgChk(a.worker_code, p.code)[0] === 'sup') && !L.some(a => ['ok'].includes(asgChk(a.worker_code, p.code)[0]));
-    if (sup) warn++;
+    if (sup && first) warn++;
+    const sh = m.key ? shareOf(p.code).filter(x => x.key !== m.key) : [];
     const opts = ws.filter(w => !L.some(a => a.worker_code === w.code)).map(w => { const [c, t] = asgChk(w.code, p.code); return `<option value="${E(w.code)}">${E(w.name)}${t ? ' · ' + t : ''}${c === 'bad' ? ' ⚠' : ''}</option>`; }).join('');
-    return `<tr><td style="white-space:nowrap"><b>${E(p.name)}</b>${ctqTag(p.code)}<div class="muted" style="font-size:11px">${E(p.code)}</div></td><td>${chips || '<span class="muted">미배치</span>'}${sup ? '<div style="color:#B45309;font-size:12px;font-weight:700">⚠ 감독하 작업자만 있음 — 단독(L3) 이상 1명 필요</div>' : ''}</td>
-      <td>${ad ? `<select onchange="asgAdd('${E(p.code)}',this.value)" style="padding:6px"><option value="">+ 작업자 추가</option>${opts}</select>` : ''}</td></tr>`; }).join('');
+    return `<tr><td class="muted" style="width:34px;text-align:center">${m.key ? i + 1 : ''}</td><td style="white-space:nowrap"><b>${E(p.name)}</b>${ctqTag(p.code)}${p.btp ? ' <span class="muted" style="font-size:11px">BTP</span>' : ''}<div class="muted" style="font-size:11px">${E(p.code)}${sh.length ? ' · 공통: ' + sh.map(x => E(x.name)).join(', ') : ''}</div></td><td>${chips || '<span class="muted">미배치</span>'}${sup ? '<div style="color:#B45309;font-size:12px;font-weight:700">⚠ 감독하 작업자만 있음 — 단독(L3) 이상 1명 필요</div>' : ''}</td>
+      <td>${ad ? `<select onchange="asgAdd('${E(p.code)}',this.value)" style="padding:6px"><option value="">+ 작업자 추가</option>${opts}</select>` : ''}</td></tr>`; };
+  const rows = mods.map(m => `<tr><td colspan="4" style="background:#E7F1F8;font-weight:700;font-size:14px">${E(m.name)}${m.key ? ` <span class="muted" style="font-weight:400;font-size:12px">${E(m.key)} · 공정 ${m.procs.length}개</span>` : ''}</td></tr>` + m.procs.map((p, i) => rowOf(p, i, m)).join('')).join('');
   const placed = new Set(AS.list.map(a => a.worker_code)), idle = ws.filter(w => !placed.has(w.code));
   const multi = [...placed].filter(w => AS.list.filter(a => a.worker_code === w).length > 1);
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn" onclick="asgMove(-1)">◀</button><input type="date" value="${AS.day}" onchange="AS.day=this.value;loadReport()" class="btn" style="padding:8px"><button class="btn" onclick="asgMove(1)">▶</button>
@@ -879,7 +897,7 @@ function asgHtml(){
       <span style="padding:4px 10px;border-radius:8px;background:#F1F5F9">배치 ${placed.size}명 / 전체 ${ws.length}명</span>
       <span style="padding:4px 10px;border-radius:8px;background:${warn ? '#FEE2E2;color:#B91C1C;font-weight:700' : '#DCFCE7;color:#166534'}">${warn ? '⚠ 자격 문제 ' + warn + '건' : '✔ 자격 일치'}</span>
       <span class="muted">초록 = 자격 OK · 노랑 = 감독하(L2) · 빨강 = 자격 없음·만료·교육 중</span></div>
-    <div id="asg-doc"><table><thead><tr><th>공정</th><th>배치 작업자</th><th style="width:220px"></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="muted">공정이 없습니다.</td></tr>'}</tbody></table>
+    <div id="asg-doc"><table><thead><tr><th>순서</th><th>공정</th><th>배치 작업자</th><th style="width:220px"></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">공정이 없습니다.</td></tr>'}</tbody></table>
     <p style="margin-top:10px;font-size:13px"><b>미배치:</b> ${idle.map(w => E(w.name)).join(', ') || '-'}${multi.length ? `<br><b>여러 공정:</b> ${multi.map(w => E(workName(w))).join(', ')}` : ''}</p></div>
     ${ad ? '' : '<p class="muted">배치 변경은 관리자 계정에서 합니다.</p>'}`;
 }
