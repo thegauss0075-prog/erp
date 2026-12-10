@@ -4334,9 +4334,9 @@ function _renderWOBody() {
       <td class="no-print wo-actions">
         ${isAdmin ? `<button class="edit-btn" onclick="openEditWO(${r.id})" title="수정">✏️</button>` : ''}
         ${qcSt[r.id] && qcSt[r.id].k === 'wait' ? `<button class="edit-btn" onclick="woStartShipQC(${r.id})" title="출하검사 등록 / Kiểm tra xuất hàng" style="background:#FFFBEB;border-color:#d97706">🔬</button>` : ''}
-        <button class="edit-btn" onclick="openWOProd(${r.id})" title="${isMesWO(r) ? 'PCDU는 MES에서 입력' : '실적 입력'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>📈</button>
+        <button class="edit-btn" onclick="openWOProd(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '실적 입력'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>📈</button>
         <button class="edit-btn" onclick="openWOTrace(${r.id})" title="전공정 추적">🔗</button>
-        <button class="edit-btn" onclick="openWOProcess(${r.id})" title="${isMesWO(r) ? 'PCDU는 MES에서 입력' : '공정별 작업일지'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>🏭</button>
+        <button class="edit-btn" onclick="openWOProcess(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '공정별 작업일지'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>🏭</button>
         <button class="edit-btn" onclick="printWO(${r.id})" title="작업지시서 인쇄 (자재 요청/자재부서 서명란 포함)">🖨️</button>
         <button class="edit-btn" onclick="printWOQR(${r.id})" title="QR 라벨 인쇄 (MES에서 스캔용)">🔖</button>
         <button class="edit-btn" onclick="cycleWOStatus(${r.id},'${r.status||'대기'}')" title="상태 변경">🔁</button>
@@ -4783,10 +4783,14 @@ async function submitEditWO() {
 }
 
 // ── 실적 입력 ──────────────────────────────
-// ✅ PCDU 제품은 MES(/erp/mes/)에서만 실적·공정일지를 입력한다 (ERP 중복 입력 방지)
-const isMesWO = w => !!w && /PCDU/i.test(String(w.code || '') + ' ' + String(w.name || ''));
+// ✅ MES 적용 제품은 MES(/erp/mes/)에서만 실적·공정일지를 입력한다 (ERP 중복 입력 방지) — mes/index.html의 MES_SCOPE와 같은 규칙
+//   200kW PCDU 전체 · 솔루엠 3.2KW OUT-L은 2026-12-14 이후 만든 작업지시부터
+const isMesWO = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || '');
+  if (/PCDU/i.test(s)) return true;
+  if (/(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s)) return (+w.id || 0) >= new Date('2026-12-14T00:00:00+07:00').getTime();
+  return false; };
 function mesOnlyAlert(w) {
-  if (confirm(`${w.orderNo || ''} ${w.name || ''}\n\nPCDU 제품은 MES에서만 실적·공정 작업일지를 입력합니다.\nERP에서는 입력할 수 없습니다.\n\nMES를 열까요?`)) window.open('mes/', '_blank');
+  if (confirm(`${w.orderNo || ''} ${w.name || ''}\n\n이 제품(PCDU·3.2KW OUT-L)은 MES에서만 실적·공정 작업일지를 입력합니다.\nERP에서는 입력할 수 없습니다.\n\nMES를 열까요?`)) window.open('mes/', '_blank');
 }
 function openWOProd(id) {
   const wo = WO.find(r => r.id === id); if (!wo) return;
