@@ -20616,12 +20616,17 @@ async function qmSkBSave(){
   const add = ids.filter(id => B.chg[id]).length, del = ids.length - add;
   if (!confirm(`자격 ${add}건 저장${del ? ` · ${del}건 삭제` : ''}\n인증일 ${B.c || '-'} · 유효기간 ${B.v || '무기한'}${B.e ? ' · 평가자 ' + B.e : ''}\n\n저장할까요?`)) return;
   const btn = document.getElementById('qm-skb-save'); let ok = 0, fail = 0;
-  for (const id of ids) { const [wk, ...rest] = id.split('|'), pc = rest.join('|'), lv = B.chg[id], old = (HQS.qskill || []).find(x => x.id === id) || {};
-    const rec = lv ? {...old, id, worker_code: wk, process_code: pc, level: lv, removed: false, certified_on: B.c || old.certified_on || '', valid_until: B.v, evaluator: B.e || old.evaluator || ''} : {...old, id, removed: true, level: 0};
-    if (!lv && !old.id) { delete B.chg[id]; continue; }
-    if (btn) btn.textContent = `저장 중… ${ok + fail + 1}/${ids.length}`;
-    if (await qmPut('qskill', rec)) { ok++; delete B.chg[id]; } else { fail++; break; } }
-  if (!fail) QM.skBulk = null; qmRender(); if (typeof toast === 'function') toast(`💾 자격 ${ok}건 저장`); if (fail) alert(`${ok}건 저장 후 실패했습니다. 남은 칸은 노란색으로 남아 있습니다 — 다시 저장을 누르세요.`);
+  const recs = []; ids.forEach(id => { const [wk, ...rest] = id.split('|'), pc = rest.join('|'), lv = B.chg[id], old = (HQS.qskill || []).find(x => x.id === id) || {};
+    if (!lv && !old.id) { delete B.chg[id]; return; }
+    recs.push(lv ? {...old, id, worker_code: wk, process_code: pc, level: lv, removed: false, certified_on: B.c || old.certified_on || '', valid_until: B.v, evaluator: B.e || old.evaluator || ''} : {...old, id, removed: true, level: 0}); });
+  // ✅ 여러 건을 묶어서 한 번에 보낸다 (saveHQStoreBulk · 60건씩) — 한 건씩 보내면 200건에 몇 분 걸림
+  const now = new Date().toISOString(); recs.forEach(r => { r.updatedBy = CURRENT_USER || ''; r.updatedAt = now; });
+  for (let i = 0; i < recs.length; i += 60) { const part = recs.slice(i, i + 60); if (btn) btn.textContent = `저장 중… ${Math.min(i + 60, recs.length)}/${recs.length}`;
+    const res = await retrySafe(() => apiAuto('saveHQStoreBulk', {store: 'qskill', recs: part, user: CURRENT_USER || ''}));
+    if (!res || !res.ok) { if (/unknown|bad store/i.test((res && res.error) || '')) { for (const r of part) { if (await qmPut('qskill', r)) { ok++; delete B.chg[r.id]; } else { fail++; break; } } if (fail) break; continue; }
+      alert('저장 실패: ' + ((res && res.error) || '서버 응답 없음')); fail++; break; }
+    const arr = HQS.qskill = HQS.qskill || []; part.forEach(r => { const k = arr.findIndex(x => String(x.id) === String(r.id)); if (k >= 0) arr[k] = r; else arr.push(r); delete B.chg[r.id]; ok++; }); }
+  if (!fail) QM.skBulk = null; qmSkR(); if (fail) alert(`${ok}건 저장 후 실패했습니다. 남은 칸은 노란색으로 남아 있습니다 — 다시 저장을 누르세요.`); else alert(`💾 자격 ${ok}건을 저장했습니다.`);
 }
 async function qmSkillSave(wk, pc, del){
   const id = wk + '|' + pc, old = (HQS.qskill || []).find(x => x.id === id) || {};
