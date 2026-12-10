@@ -572,7 +572,7 @@ async function camScan(){
 // 품목별 설비: 공정 순서에 설비를 지정했으면 그 설비만, 아니면 그 공정 설비 전부
 // 반복 공정(경화 2차 = CURE2 등)은 원래 공정(CURE)의 설비를 같이 쓴다 → 경화로 1대로 1·2차 모두 가능
 const procBase = pc => { const b = String(pc || '').replace(/\d+$/, ''); return b && b !== pc && M.proc.some(p => p.code === b) ? b : pc; };
-const machIn = (m, pc) => m.process_code === pc || m.process_code === procBase(pc);
+const machIn = (m, pc) => !!m.process_code && (m.process_code === pc || procBase(m.process_code) === procBase(pc));   // 설비를 2차 공정(CURE2)으로 등록해도 1차(CURE)에서 같이 씀
 function machsFor(w){ const base = M.mach.filter(m => m.active !== false && (!m.process_code || machIn(m, S.proc)));
   const r = w ? routeOf(w).find(p => p.code === S.proc) : null, al = r && r.machines && r.machines.length ? r.machines : null;
   return al ? base.filter(m => al.includes(m.code)) : base; }
