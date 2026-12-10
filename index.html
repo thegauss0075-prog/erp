@@ -20535,7 +20535,10 @@ function qmMesSkillHtml(){
   const ps = qmSkillProcs(), ws = ((QM.mes && QM.mes.workers) || []).slice(), ks = qmSkills(), t = qmToday(), soon = qmAddMonths(t, 1);
   ks.forEach(k => { if (!ws.some(w => w.c === k.worker_code)) ws.push({c: k.worker_code, n: k.worker_code}); });
   const on = pc => ks.some(k => k.process_code === pc);
+  const B = QM.skBulk;
   const cell = (w, p) => { const k = ks.find(x => x.worker_code === w.c && x.process_code === p.c);
+    if (B) { const id = w.c + '|' + p.c, ch = Object.prototype.hasOwnProperty.call(B.chg, id), lv = ch ? B.chg[id] : (k ? +k.level : 0), c = lv ? (QM_SKL[lv] || QM_SKL[1]) : null;   // 일괄 입력: 칸을 누르면 고른 단계로 (다시 누르면 원래대로)
+      return `<td style="text-align:center;cursor:pointer;padding:4px;${ch ? 'background:#FEF9C3' : ''}" onclick="qmSkB('${hqE(w.c)}','${hqE(p.c)}')">${c ? `<span style="display:inline-block;min-width:30px;padding:3px 6px;border-radius:6px;background:${c[2]};color:${c[3]};font-weight:800;${ch ? 'outline:2px dashed #CA8A04' : ''}">${lv}</span>` : `<span style="color:${ch ? '#b91c1c' : '#CBD5E1'};font-weight:${ch ? 800 : 400}">${ch ? '✕' : '－'}</span>`}</td>`; }
     if (!k) return `<td style="text-align:center;cursor:pointer" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span style="color:#CBD5E1">－</span></td>`;
     const c = QM_SKL[k.level] || QM_SKL[1], ex = k.valid_until && k.valid_until < t, sn = !ex && k.valid_until && k.valid_until <= soon;
     return `<td style="text-align:center;cursor:pointer;padding:4px" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span title="${hqE(c[0])}${k.valid_until ? ' ~' + hqE(k.valid_until) : ''}" style="display:inline-block;min-width:30px;padding:3px 6px;border-radius:6px;background:${c[2]};color:${c[3]};font-weight:800;${ex ? 'outline:2px solid #b91c1c' : sn ? 'outline:2px solid #F59E0B' : ''}">${k.level}</span>${k.link ? '<sup title="평가지 첨부됨" style="font-size:9px">📎</sup>' : ''}</td>`; };
@@ -20543,10 +20546,22 @@ function qmMesSkillHtml(){
   return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:16px">🪪 작업자 자격표 <span style="font-size:12px;color:#8A95A3;font-weight:400">${ks.length}건</span></h3>${exN ? qmBadge('유효기간 지남 ' + exN, 'r') : ''}<span style="flex:1"></span>
     ${!qmGauges().length && !ks.length ? `<button onclick="qmImportFromMES()" style="padding:7px 12px;border-radius:7px;border:1px solid #185FA5;background:#185FA5;color:#fff;font-size:12.5px;cursor:pointer;font-weight:600">⬇ MES에 있던 계측기·자격 가져오기 (최초 1회)</button>` : ''}
     <label style="padding:7px 12px;border-radius:7px;border:1px solid #0d9488;background:#fff;color:#0d9488;font-size:12.5px;cursor:pointer;font-weight:600" title="자격인증 엑셀의 'ERP_자격등록' 시트(사번·공정코드·레벨·인증일·유효기간·평가자)를 읽어 등록">📥 엑셀 가져오기<input type="file" accept=".xlsx,.xls" style="display:none" onchange="qmSkillImport(this.files[0]);this.value=''"></label>
+    ${B ? '' : `<button onclick="QM.skBulk={lv:4,chg:{},c:qmToday(),v:qmAddMonths(qmToday(),12),e:''};qmRender()" style="padding:7px 12px;border-radius:7px;border:1px solid #CA8A04;background:#fff;color:#A16207;font-size:12.5px;cursor:pointer;font-weight:600">✏️ 일괄 입력</button>`}
     <button onclick="qmSkillPrint()" style="padding:7px 12px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-size:12.5px;cursor:pointer">🖨 자격 인증 현황표</button></div>${qmSrcNote()}
+  ${B ? `<div style="border:2px solid #FACC15;background:#FFFBEB;border-radius:10px;padding:10px 12px;margin:8px 0">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:13px">✏️ 일괄 입력</b><span style="font-size:12px;color:#64748b">단계를 고르고 칸을 누르세요 · 공정 이름을 누르면 그 열 전체, 작업자 이름을 누르면 그 줄 전체</span><span style="flex:1"></span>
+      ${Object.entries(QM_SKL).map(([n, v]) => `<button onclick="QM.skBulk.lv=${n};qmSkR()" style="padding:6px 10px;border-radius:7px;border:1px solid #DCE1E7;background:${v[2]};color:${v[3]};font-weight:800;cursor:pointer;${B.lv === +n ? 'outline:3px solid #0f766e' : ''}">${n} ${v[0]}</button>`).join('')}
+      <button onclick="QM.skBulk.lv=0;qmSkR()" style="padding:6px 10px;border-radius:7px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;font-weight:700;cursor:pointer;${B.lv === 0 ? 'outline:3px solid #b91c1c' : ''}">✕ 삭제</button></div>
+    <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:8px;font-size:12px">
+      <label>인증일<br><input type="date" value="${hqE(B.c)}" onchange="QM.skBulk.c=this.value" style="${HQ_IN};width:150px"></label>
+      <label>유효기간 (비우면 무기한)<br><input type="date" value="${hqE(B.v)}" onchange="QM.skBulk.v=this.value" style="${HQ_IN};width:150px"></label>
+      <label>평가자<br><input value="${hqE(B.e)}" onchange="QM.skBulk.e=this.value" style="${HQ_IN};width:140px"></label>
+      <span style="flex:1"></span><span style="font-size:12.5px;color:#A16207;font-weight:700">바뀐 칸 ${Object.keys(B.chg).length}개</span>
+      <button onclick="QM.skBulk=null;qmRender()" style="padding:8px 14px;border-radius:7px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">취소</button>
+      <button id="qm-skb-save" onclick="qmSkBSave()" style="padding:8px 18px;border-radius:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-weight:700;cursor:pointer">💾 한번에 저장</button></div></div>` : ''}
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:12px">${Object.entries(QM_SKL).map(([k, v]) => `<span><span style="display:inline-block;padding:1px 7px;border-radius:6px;background:${v[2]};color:${v[3]};font-weight:800">${k}</span> ${v[0]}${+k === 1 ? ' (작업 불가)' : ''}</span>`).join('')}<span style="color:#8A95A3">칸을 눌러 등록·수정 · 빨간 테두리 = 유효기간 지남</span></div>
-  <div class="tw" id="qm-skill-mx" style="margin-bottom:18px"><table style="width:100%;font-size:12.5px"><thead><tr><th>작업자</th>${ps.map(p => `<th style="text-align:center;white-space:nowrap">${hqE(p.n)}${on(p.c) ? '' : '<div style="font-size:10.5px;color:#8A95A3;font-weight:400">관리 안 함</div>'}</th>`).join('')}</tr></thead>
-  <tbody>${ws.map(w => `<tr><td style="white-space:nowrap"><b>${hqE(w.n)}</b> <span style="font-size:11px;color:#8A95A3">${hqE(w.c)}${w.t ? ' · ' + hqE(w.t) : ''}</span></td>${ps.map(p => cell(w, p)).join('')}</tr>`).join('') || `<tr><td colspan="${ps.length + 1}" class="empty">작업자 명단이 없습니다. 이 브라우저에서 MES에 한 번 로그인하면 명단을 받아옵니다.</td></tr>`}</tbody></table></div>
+  <div class="tw" id="qm-skill-mx" style="margin-bottom:18px"><table style="width:100%;font-size:12.5px"><thead><tr><th>작업자</th>${ps.map(p => `<th style="text-align:center;white-space:nowrap;${B ? 'cursor:pointer;text-decoration:underline dotted' : ''}" ${B ? `onclick="qmSkBCol('${hqE(p.c)}')"` : ''}>${hqE(p.n)}${on(p.c) ? '' : '<div style="font-size:10.5px;color:#8A95A3;font-weight:400">관리 안 함</div>'}</th>`).join('')}</tr></thead>
+  <tbody>${ws.map(w => `<tr><td style="white-space:nowrap;${B ? 'cursor:pointer' : ''}" ${B ? `onclick="qmSkBRow('${hqE(w.c)}')"` : ''}><b>${hqE(w.n)}</b> <span style="font-size:11px;color:#8A95A3">${hqE(w.c)}${w.t ? ' · ' + hqE(w.t) : ''}</span></td>${ps.map(p => cell(w, p)).join('')}</tr>`).join('') || `<tr><td colspan="${ps.length + 1}" class="empty">작업자 명단이 없습니다. 이 브라우저에서 MES에 한 번 로그인하면 명단을 받아옵니다.</td></tr>`}</tbody></table></div>
   <div style="font-size:11.5px;color:#8A95A3;margin:-10px 0 16px">공정에 자격이 하나라도 등록되면, MES에서 그 공정은 자격 없는 작업자가 작업을 시작할 수 없습니다. 작업자 입사·퇴사는 MES 작업자 명단에서 관리합니다.</div>`;
 }
 // ✅ [2026-11-19] 자격인증 엑셀 → ERP 자격 등록 ('ERP_자격등록' 시트: 사번 | … | 공정코드 | … | 판정 | 레벨 | 인증일 | 유효기간 | 평가자)
@@ -20588,6 +20603,25 @@ function qmSkillDlg(wk, pc){
       ${hqFld('평가자', '', `<input id="qs-e" value="${hqE(k.evaluator || '')}" style="${HQ_IN}">`)}${hqFld('비고 (평가 문서 번호 등)', '', `<input id="qs-n" value="${hqE(k.note || '')}" style="${HQ_IN}">`)}</div>
     <div style="margin-top:10px">${hqFld('평가지 (서명본 스캔 — 📎 첨부하거나 교육 기록의 링크 붙여넣기)', '', qmFileField(k.link))}</div>
     <div style="display:flex;gap:8px;margin-top:14px">${k.level ? `<button onclick="qmSkillSave('${hqE(wk)}','${hqE(pc)}',true)" style="padding:8px 14px;border-radius:7px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;cursor:pointer">자격 삭제</button>` : ''}<span style="flex:1"></span><button onclick="qmClose()" style="padding:8px 14px;border-radius:7px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">취소</button><button onclick="qmSkillSave('${hqE(wk)}','${hqE(pc)}')" style="padding:8px 18px;border-radius:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-weight:700;cursor:pointer">💾 저장</button></div>`);
+}
+// ✅ [2026-12-10] 자격표 일괄 입력 — 여러 칸을 바꾼 뒤 한번에 저장
+function qmSkR(){ const el = document.getElementById('qm-skill-mx'), x = el ? el.scrollLeft : 0, y = window.scrollY; qmRender(); const e2 = document.getElementById('qm-skill-mx'); if (e2) e2.scrollLeft = x; window.scrollTo(0, y); }   // 다시 그려도 표 스크롤 위치 유지
+function qmSkB(wk, pc){ const B = QM.skBulk; if (!B) return; const id = wk + '|' + pc, k = qmSkills().find(x => x.id === id || (x.worker_code === wk && x.process_code === pc)), cur = k ? +k.level : 0;
+  if (Object.prototype.hasOwnProperty.call(B.chg, id) && B.chg[id] === B.lv) delete B.chg[id]; else if (B.lv === cur) delete B.chg[id]; else B.chg[id] = B.lv; qmSkR(); }
+function qmSkBSet(wk, pc){ const B = QM.skBulk, id = wk + '|' + pc, k = qmSkills().find(x => x.worker_code === wk && x.process_code === pc), cur = k ? +k.level : 0; if (B.lv === cur) delete B.chg[id]; else B.chg[id] = B.lv; }
+function qmSkBCol(pc){ const ws = ((QM.mes && QM.mes.workers) || []); ws.forEach(w => qmSkBSet(w.c, pc)); qmSkR(); }
+function qmSkBRow(wk){ qmSkillProcs().forEach(p => qmSkBSet(wk, p.c)); qmSkR(); }
+async function qmSkBSave(){
+  const B = QM.skBulk; if (!B) return; const ids = Object.keys(B.chg); if (!ids.length) { alert('바뀐 칸이 없습니다.'); return; }
+  const add = ids.filter(id => B.chg[id]).length, del = ids.length - add;
+  if (!confirm(`자격 ${add}건 저장${del ? ` · ${del}건 삭제` : ''}\n인증일 ${B.c || '-'} · 유효기간 ${B.v || '무기한'}${B.e ? ' · 평가자 ' + B.e : ''}\n\n저장할까요?`)) return;
+  const btn = document.getElementById('qm-skb-save'); let ok = 0, fail = 0;
+  for (const id of ids) { const [wk, ...rest] = id.split('|'), pc = rest.join('|'), lv = B.chg[id], old = (HQS.qskill || []).find(x => x.id === id) || {};
+    const rec = lv ? {...old, id, worker_code: wk, process_code: pc, level: lv, removed: false, certified_on: B.c || old.certified_on || '', valid_until: B.v, evaluator: B.e || old.evaluator || ''} : {...old, id, removed: true, level: 0};
+    if (!lv && !old.id) { delete B.chg[id]; continue; }
+    if (btn) btn.textContent = `저장 중… ${ok + fail + 1}/${ids.length}`;
+    if (await qmPut('qskill', rec)) { ok++; delete B.chg[id]; } else { fail++; break; } }
+  if (!fail) QM.skBulk = null; qmRender(); if (typeof toast === 'function') toast(`💾 자격 ${ok}건 저장`); if (fail) alert(`${ok}건 저장 후 실패했습니다. 남은 칸은 노란색으로 남아 있습니다 — 다시 저장을 누르세요.`);
 }
 async function qmSkillSave(wk, pc, del){
   const id = wk + '|' + pc, old = (HQS.qskill || []).find(x => x.id === id) || {};
