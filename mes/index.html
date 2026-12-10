@@ -1482,7 +1482,7 @@ async function erpPush(){
     const q = await sb.from('prod_records').select('*').eq('status','done').is('erp_sent_at', null).order('created_at').limit(20000);
     if (q.error) { alert('실적을 읽지 못했습니다: ' + q.error.message); return; }
     const g = {};
-    (q.data || []).filter(x => x.wo_id && (+x.good_qty||0) > 0 && (woOf(x.wo_id) || {}).status !== '삭제됨' && isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code))
+    (q.data || []).filter(x => x.wo_id && !String(x.wo_id).startsWith('SIM-') && (+x.good_qty||0) > 0 && (woOf(x.wo_id) || {}).status !== '삭제됨' && isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code))
       .forEach(x => { const o = g[x.wo_id] = g[x.wo_id] || {wo: woOf(x.wo_id), order_no: x.order_no, name: x.item_name, ids: [], qty: 0}; o.ids.push(x.id); o.qty += +x.good_qty || 0; });
     const list = Object.entries(g);
     if (!list.length) { toast('보낼 완성 수량이 없습니다.'); return; }
@@ -2155,6 +2155,7 @@ async function ncrScrap(id){
   const x = NC.rows.find(r => r.id === id); if (!x) return;
   const token = erpToken();
   if (!token) { alert('ERP 로그인 정보가 없습니다.\n이 브라우저에서 ERP(…/erp/) 화면에 먼저 로그인한 뒤 다시 누르세요.'); return; }
+  if (String(x.wo_id || '').startsWith('SIM-') || /^TEST-/.test(String(x.order_no || ''))) { alert('테스트 작업지시의 부적합은 ERP로 보내지 않습니다.'); return; }
   if (!confirm(`ERP 불량 재고로 입고합니다.\n\n${x.item_name || x.item_code}  ${N(x.scrap_qty)}개\n${ncNo(x)} · ${x.order_no || ''} · LOT ${x.lot || '-'}\n\n보낼까요?`)) return;
   const ts = new Date().toISOString();
   const c = await sb.from('ncr').update({erp_sent_at: ts}).match({id, status: 'approved'}).is('erp_sent_at', null).select();
