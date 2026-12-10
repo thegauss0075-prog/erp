@@ -20393,10 +20393,16 @@ async function qmMesLoad(force){
   const old = (HQS.qmes || []).find(x => x.id === 'snap');
   const sb = await qmSbLive();
   if (sb) {
-    const [w, p, rt] = await Promise.all([sb.from('workers').select('code,name,team,active').order('name'), sb.from('processes').select('code,name,active,seq').order('seq'), sb.from('routings').select('item_code,process_code,seq').order('seq')]);
+    const [w, p, rt, wo] = await Promise.all([sb.from('workers').select('code,name,team,active').order('name'), sb.from('processes').select('code,name,active,seq').order('seq'), sb.from('routings').select('item_code,cat,process_code,seq').order('seq'), sb.from('work_orders').select('code,name').limit(2000)]);
     if (!w.error && !p.error) {
-      const pcs = [...new Set((rt.data || []).filter(r => /PCDU/i.test(r.item_code)).map(r => r.process_code))];
-      const snap = {id: 'snap', at: new Date().toISOString(), workers: (w.data || []).filter(x => x.active !== false).map(x => ({c: x.code, n: x.name, t: x.team || ''})), procs: (p.data || []).filter(x => x.active !== false).map(x => ({c: x.code, n: x.name})), scope: pcs};
+      // ✅ [2026-12-10] 자격은 모델별: PCDU = 공정코드, 다른 MES 모델 = "공정코드@품목코드" (MES skKey와 같은 규칙) — 반제품→완제품 순서로
+      const base = c => String(c || '').replace(/-BTP$/i, ''), pn = Object.fromEntries((p.data || []).map(x => [x.code, x.name]));
+      const mName = b => { const r = (wo.data || []).find(x => base(x.code) === b && !/테스트/.test(x.name || '')) || (wo.data || []).find(x => base(x.code) === b); return r ? String(r.name).replace(/^\[테스트\]\s*/, '').replace(/\s*\(?BTP\)?\s*$/i, '') : b; };
+      const rts = (rt.data || []).slice().sort((a, b) => (String(a.cat).toUpperCase() === 'BTP' ? 0 : 1) - (String(b.cat).toUpperCase() === 'BTP' ? 0 : 1) || a.seq - b.seq);
+      const key = r => /PCDU/i.test(r.item_code) ? r.process_code : r.process_code + '@' + base(r.item_code);
+      const pcs = [...new Set(rts.filter(r => /PCDU/i.test(r.item_code)).map(key))].concat([...new Set(rts.filter(r => !/PCDU/i.test(r.item_code)).map(key))]);
+      const extra = pcs.filter(k => k.includes('@')).map(k => { const [c, b] = k.split('@'); return {c: k, n: (pn[c] || c) + ' · ' + mName(b)}; });
+      const snap = {id: 'snap', at: new Date().toISOString(), workers: (w.data || []).filter(x => x.active !== false).map(x => ({c: x.code, n: x.name, t: x.team || ''})), procs: (p.data || []).filter(x => x.active !== false).map(x => ({c: x.code, n: x.name})).concat(extra), scope: pcs};
       QM.mes = {...snap, live: true};
       const sig = o => JSON.stringify([o.workers, o.procs, o.scope]);
       if (!old || sig(old) !== sig(snap)) apiAuto('saveHQStore', {store: 'qmes', rec: snap}).then(r => { if (r && r.ok) HQS.qmes = [snap]; }).catch(() => {});

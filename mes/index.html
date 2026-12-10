@@ -235,6 +235,15 @@ const MES_SCOPE = [{t: s => /PCDU/i.test(s)},
   {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2026-12-14'}];
 const inScope = (code, name) => { if (!name && code && typeof M !== 'undefined') { const c = String(code), w = (M.wo || []).find(x => x.code === c) || (M.erpItems || []).find(x => x.code === c) || (M.wo || []).find(x => x.code === c.replace(/-BTP$/i, '')) || (M.erpItems || []).find(x => x.code === c.replace(/-BTP$/i, '')); if (w) name = w.name; }   // 공정 순서처럼 코드만 있을 때는 작업지시의 품명으로 판단
   const s = String(code || '') + ' ' + String(name || ''); return MES_SCOPE.some(x => x.t(s)); };   // 품목 기준 (공정 순서는 시작일 전에 미리 등록 가능)
+// ✅ [2026-12-10] 모델 구분 — 공정 코드(권선·디핑·특성검사)를 여러 모델이 같이 쓰므로 표준서·패트롤·자격을 모델별로 가른다
+//   modelKey: PCDU 제품은 'PCDU', 그 밖의 MES 품목은 품목코드(반제품 -BTP 뺀 것, 예 ML27A040118A)
+const modelKey = w => { if (!w) return ''; const s = String(w.code || '') + ' ' + String(w.name || ''); return /PCDU/i.test(s) ? 'PCDU' : String(w.code || '').replace(/-BTP$/i, ''); };
+//   문서·패트롤 항목 글자에 모델 표시가 있으면 그 모델 전용 (없으면 공통)
+const MODEL_TAGS = [{k: 'PCDU', re: /PCDU/i}, {k: 'ML27A040118A', re: /(^|[^\d.])3[.,]2\s*KW|3200WT|ML27A040118A/i}];
+const fitsModel = (txt, w) => { if (!w) return true; const tg = MODEL_TAGS.filter(x => x.re.test(String(txt || ''))).map(x => x.k); return !tg.length || tg.includes(modelKey(w)); };
+//   작업자 자격 키: PCDU는 공정코드 그대로, 다른 모델은 "공정코드@품목코드" (예 WIND@ML27A040118A) — ERP 자격 매트릭스에 모델별 칸으로 나온다
+const skKey = (pc, w) => { const m = modelKey(w); return !m || m === 'PCDU' ? pc : pc + '@' + m; };
+const skPC = () => skKey(S.proc, woOf(S.wo));
 const woInScope = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || ''), id = +(w.id || w.wo_id) || 0;
   return MES_SCOPE.some(x => x.t(s) && (!x.from || !id || id >= new Date(x.from + 'T00:00:00+07:00').getTime())); };
 async function syncWO(silent){
@@ -291,7 +300,7 @@ async function qmErpFetch(){
   // ✅ [2026-11-19] 작업표준서·검사기준서: ERP 문서관리에서 '유효'(현재 개정 승인됨)이고 적용 공정이 있는 것만
   if (d && d.ok) QME.d = (d.data || []).filter(x => !x.removed && x.status === '유효' && x.approvedAt && String(x.approvedRev || '') === String(x.rev || '') && String(x.process || '').trim())
     .map(x => { let pl = {}; try { pl = JSON.parse(x.pagesLinks || '{}') || {}; } catch (e) {}
-      return {docNo: x.docNo, title: x.title, kind: x.kind, rev: x.rev, link: x.link || '', pl, process: String(x.process).toUpperCase().split(/[\s,·]+/).filter(Boolean), at: x.approvedAt}; });
+      return {docNo: x.docNo, title: x.title, code: x.code || '', kind: x.kind, rev: x.rev, link: x.link || '', pl, process: String(x.process).toUpperCase().split(/[\s,·]+/).filter(Boolean), at: x.approvedAt}; });
   if (g && g.ok) QME.g = (g.data || []).filter(x => !x.removed);
   if (k && k.ok) QME.k = (k.data || []).filter(x => !x.removed && +x.level);
   if ((g && g.ok) || (k && k.ok) || (d && d.ok)) { QME.at = Date.now(); try { localStorage.setItem('mes_qm_erp', JSON.stringify({g: QME.g, k: QME.k, d: QME.d})); } catch (e) {} }
@@ -512,7 +521,7 @@ function floorView(){
           <div style="text-align:center;flex:none">${woQrImg(sel.order_no, 92)}<button class="btn" style="display:block;margin-top:4px;padding:3px 8px;font-size:12px;width:100%" onclick="woQrPrint('${E(sel.wo_id)}')" title="작업지시 QR 라벨 인쇄">🔖 QR 인쇄</button></div></div>
         ${curNote ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>📋 ${E(procName(S.proc))} 관리기준 / Tiêu chuẩn quản lý</b>${ctqTag(S.proc)}<br>${E(curNote)}</div>` : ''}
         ${c4Open(S.proc).map(c => `<div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>🔁 4M 변경 적용 중 — 초품 검사 필요</b> <span class="vi">Thay đổi 4M — kiểm tra sản phẩm đầu</span><br>${E(C4K[c.kind])} · ${E(c.title)}${c.doc_no ? ' · ' + E(c.doc_no) : ''}</div>`).join('')}
-        ${skillOn(S.proc) ? (k => `<div class="muted" style="margin-bottom:8px">🎓 ${E(workName(S.worker))} 자격 / Tay nghề: ${k && !k.expired ? `<b style="color:${SKL[k.level][3]}">${SKL[k.level][0]} / ${SKL[k.level][1]}</b>${k.valid_until ? ' (~' + E(k.valid_until) + ')' : ''}` : '<b style="color:var(--bad)">없음 / Không có</b>'}</div>`)(skillOf(S.worker, S.proc)) : ''}
+        ${skillOn(skPC()) ? (k => `<div class="muted" style="margin-bottom:8px">🎓 ${E(workName(S.worker))} 자격 / Tay nghề: ${k && !k.expired ? `<b style="color:${SKL[k.level][3]}">${SKL[k.level][0]} / ${SKL[k.level][1]}</b>${k.valid_until ? ' (~' + E(k.valid_until) + ')' : ''}` : '<b style="color:var(--bad)">없음 / Không có</b>'}</div>`)(skillOf(S.worker, skPC())) : ''}
         <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px"><button class="btn pri big" onclick="startJob()">▶ 작업 시작<span class="vi" style="color:#DCEBF5">Bắt đầu</span></button><button class="btn big" onclick="finishDlg(null)">＋ 실적만 입력<span class="vi">Nhập kết quả</span></button></div>
         <table><thead><tr><th>공정</th><th class="r">양품 누계</th><th class="r">불량</th></tr></thead><tbody>${routeOf(sel).map(p => { const rs = M.rec.filter(r => r.wo_id === sel.wo_id && r.process_code === p.code && r.status === 'done');
           return `<tr onclick="S.proc='${E(p.code)}';LS.set('mes_proc',S.proc);render();toast('🔧 ${E(p.name)} 공정으로 바꿨습니다')" title="눌러서 이 공정으로 바꾸기" style="cursor:pointer;${p.code === S.proc ? 'background:#E7F1F8;font-weight:700' : ''}"><td>${p._r ? `<span class="muted">${p.seq}</span> ` : ''}${E(p.name)}${p.is_final ? ' <span class="tag m-run">완성</span>' : ''}</td><td class="r">${N(rs.reduce((a,r) => a + (+r.good_qty||0), 0))}</td><td class="r" style="color:var(--bad)">${(v => v ? N(v) : '-')(rs.reduce((a,r) => a + (+r.ng_qty||0), 0))}</td></tr>`; }).join('')}</tbody></table>
@@ -592,9 +601,24 @@ function procGroups(){
   return groups;
 }
 // 앞 공정 실적 확인: 공정 순서상 바로 앞 공정의 누계 양품보다 많이 하려면 한 번 묻는다
+// ✅ [2026-12-10] 완제품 첫 공정은 반제품(BTP) 마지막 공정 양품 누계를 넘을 수 없다 (같은 모델 전체 기준)
+//   MES에 반제품 실적이 하나도 없는 모델(MES 이전 재고로 생산)은 검사하지 않음 · 관리자(admin)는 확인 후 진행 가능
+async function btpGate(w, addQty){
+  if (String(w.cat || 'TP').toUpperCase() === 'BTP') return true;
+  const base = String(w.code || '').replace(/-BTP$/i, ''), fin = M.route.find(r => r.is_final && String(r.cat).toUpperCase() === 'BTP' && String(r.item_code).replace(/-BTP$/i, '') === base); if (!fin) return true;
+  const bw = M.wo.filter(x => String(x.cat || '').toUpperCase() === 'BTP' && String(x.code).replace(/-BTP$/i, '') === base).map(x => x.wo_id);
+  const tw = M.wo.filter(x => String(x.cat || 'TP').toUpperCase() !== 'BTP' && x.code === w.code).map(x => x.wo_id); if (!bw.length) return true;
+  const [b, t] = await Promise.all([sb.from('prod_records').select('good_qty').in('wo_id', bw).eq('process_code', fin.process_code).eq('status', 'done').limit(10000), sb.from('prod_records').select('good_qty').in('wo_id', tw).eq('process_code', S.proc).eq('status', 'done').limit(10000)]);
+  if (b.error || t.error || !(b.data || []).length) return true;
+  const have = (b.data || []).reduce((a, x) => a + (+x.good_qty || 0), 0), used = (t.data || []).reduce((a, x) => a + (+x.good_qty || 0), 0), need = used + (addQty === null ? 1 : addQty);
+  if (need <= have) return true;
+  const msg = `⛔ 반제품이 부족합니다.\nKhông đủ bán thành phẩm.\n\n반제품 완성(${procName(fin.process_code)}) 누계 ${N(have)}개 · 이 공정 사용 누계 ${N(used)}개${addQty === null ? '' : ' + 이번 ' + N(addQty) + '개'}\n반제품을 먼저 완성하세요.`;
+  if (ME.role === 'admin') return confirm(msg + '\n\n[관리자] MES 이전 재고 등으로 그래도 진행할까요?');
+  alert(msg + '\n관리자에게 알리세요.'); return false;
+}
 async function checkPrev(w, addQty){
   const rt = routeOf(w); if (!rt.some(p => p._r)) return true;
-  const i = rt.findIndex(p => p.code === S.proc); if (i <= 0) return true;
+  const i = rt.findIndex(p => p.code === S.proc); if (i === 0) return btpGate(w, addQty); if (i < 0) return true;
   const prev = rt[i - 1];
   const r = await sb.from('prod_records').select('process_code,good_qty').eq('wo_id', w.wo_id).eq('status','done').limit(5000);
   const sum = c => (r.data || []).filter(x => x.process_code === c).reduce((a,x) => a + (+x.good_qty||0), 0);
@@ -602,10 +626,19 @@ async function checkPrev(w, addQty){
   if (addQty === null) return pv > mine || confirm(`앞 공정 "${prev.name}" 실적이 ${pv ? N(pv) + '개로 이미 이 공정(' + N(mine) + ')만큼 했습니다' : '아직 없습니다'}.\n순서상 ${prev.name}을 먼저 해야 합니다. 그래도 시작할까요?\nCông đoạn trước "${prev.name}" chưa có kết quả.`);
   return mine + addQty <= pv || confirm(`이 공정 누계(${N(mine + addQty)})가 앞 공정 "${prev.name}" 양품(${N(pv)})보다 많아집니다. 그래도 저장할까요?`);
 }
+// ✅ [2026-12-10] 찍은 LOT이 MES 반제품 작업지시의 LOT이면, 그 반제품이 마지막 공정까지 끝났는지 확인 (미완성 반제품 투입 방지)
+async function btpLotGate(lots){
+  const hits = (lots || []).map(v => parseLot(v)).map(l => ({l, w: M.wo.find(x => String(x.cat || '').toUpperCase() === 'BTP' && x.lot && x.lot === l.lot)})).filter(x => x.w);
+  for (const {l, w} of hits) { const fin = routeOf(w).find(p => p.is_final); if (!fin) continue;
+    const r = await sb.from('prod_records').select('good_qty').eq('wo_id', w.wo_id).eq('process_code', fin.code).eq('status', 'done').limit(5000); if (r.error) continue;
+    if (!(r.data || []).reduce((a, x) => a + (+x.good_qty || 0), 0)) { alert(`⛔ 반제품 LOT ${l.lot}은(는) 아직 "${fin.name}" 공정이 끝나지 않았습니다.\nLOT bán thành phẩm chưa hoàn thành công đoạn cuối.\n\n${w.order_no} ${w.name}\n완성된 반제품만 투입하세요.`); return false; } }
+  return true;
+}
 async function startJob2(w){
   if (!(await checkPrev(w, null))) return;
   await qcxLoad();
   const sd = await startDlg(w); if (!sd) return;
+  if (!(await btpLotGate(sd.lots))) return;
   const mach = sd.mach, lots = sd.lots, wk = sd.worker;
   const dup = M.rec.find(r => r.status === 'running' && r.wo_id === w.wo_id && r.process_code === S.proc && r.worker_code === wk && (r.machine_code || '') === (mach || ''));
   if (dup) { toast(`⏱ ${workName(wk)}이(가) ${hm(dup.start_at)}에 시작한 작업이 있습니다. 위 "진행 중"에서 종료하세요.`, 3500); return; }
@@ -628,7 +661,8 @@ const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo); return (w &
 function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
   // 작업자도 이 창에서 고른다 (태블릿 1대를 여러 명이 쓸 때 이름이 섞이지 않게). 호기마다 마지막 작업자를 기억.
-  const wkList = M.work.filter(x => x.active !== false && (!skillOn(S.proc) || (k => k && !k.expired && k.level >= 2)(skillOf(x.code, S.proc))));
+  const reqM = !!((routeOf(w).find(p => p.code === S.proc) || {}).machines || []).length;   // 공정 순서에 설비를 지정한 공정은 설비 필수
+  const SK = skKey(S.proc, w), wkList = M.work.filter(x => x.active !== false && (!skillOn(SK) || (k => k && !k.expired && k.level >= 2)(skillOf(x.code, SK))));
   const mw = c => LS.get('mes_mw|' + c, '');
   const st = {mach: ms.length ? undefined : '', lots: lotMem(w), worker: wkList.some(x => x.code === S.worker) ? S.worker : (wkList[0] || {}).code || S.worker};
   const SL = slotsFor(), slot = SL.map(x => { const i = st.lots.findIndex(v => slotHit(x, v)); return i >= 0 ? st.lots.splice(i, 1)[0] : ''; });
@@ -643,8 +677,8 @@ function startDlg(w){
     const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'sd'; document.body.appendChild(ov);
     const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) st.lots.push(v); draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
     const draw = () => { ov.innerHTML = `<div class="box"><h2>▶ 작업 시작 <span class="vi">Bắt đầu</span></h2><div class="muted" style="margin-bottom:10px">${E(w.order_no)} · ${E(w.name)} · ${E(procName(S.proc))}</div>
-      ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button></div>` : ''}
-      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(S.proc) ? '<span class="muted">(이 공정 자격 있는 사람만)</span>' : ''}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, S.proc))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
+      ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
+      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
       ${SL.map((x, k) => `<div style="margin-top:12px;font-weight:700">${E(x.label)} LOT <span class="vi">${E(x.vi)}</span> <span style="color:var(--bad)">(필수)</span> <span class="muted">${E(x.code)}</span></div>
         <div style="display:flex;gap:6px;margin-top:4px;align-items:center"><input id="sd-slot-${k}" placeholder="${E(x.label)} 라벨 스캔 / Quét ${E(x.vi)}" style="flex:1;padding:10px 12px;border:2px solid ${slot[k] ? 'var(--ok)' : '#F59E0B'};border-radius:9px;font-size:15px">${slot[k] ? `<span class="tag m-idle">${lotChip(slot[k])} <a href="#" data-sdel="${k}">✕</a></span>` : ''}</div>`).join('')}
       <div style="margin-top:12px;font-weight:700">${SL.length ? '기타 ' : ''}투입 자재 LOT ${req && !SL.length ? '<span style="color:var(--bad)">(필수)</span>' : '<span class="muted">(선택)</span>'} <span class="muted">· 지금 올리는 자재 라벨을 찍으세요. 지난번 LOT이 들어 있으면 같은 자재인지 확인하세요.</span></div>
@@ -670,7 +704,7 @@ function startDlg(w){
         const pend = $('sd-lot').value.trim(); if (pend) add(pend);
         SL.forEach((x, k) => { const pv = $('sd-slot-' + k) && $('sd-slot-' + k).value.trim(); if (pv) setSlot(k, pv); });
         { const mk = SL.findIndex((x, k) => !slot[k]); if (mk >= 0) { draw(); alert(`${SL[mk].label}${SL[mk].code ? '(' + SL[mk].code + ')' : ''} LOT을 찍으세요.\nQuét LOT ${SL[mk].vi}.`); setTimeout(() => $('sd-slot-' + mk) && $('sd-slot-' + mk).focus(), 30); return; } }
-        if (st.mach === undefined) { alert('설비를 고르세요. (없으면 "설비 없음")\nChọn máy.'); return; }
+        if (st.mach === undefined || (reqM && !st.mach)) { alert(reqM ? '설비를 고르세요. 이 공정은 설비 기록이 필수입니다.\nChọn máy (bắt buộc).' : '설비를 고르세요. (없으면 "설비 없음")\nChọn máy.'); return; }
         if (st.mach) { const mm = M.mach.find(x => x.code === st.mach); if (mm && chkItemsFor(mm).length && !chkToday(mm.code)) { if (confirm(`${mm.name} 오늘 일상점검을 아직 안 했습니다. 점검한 뒤 시작하세요.\nChưa kiểm tra máy hôm nay.\n\n[확인]을 누르면 점검 창을 엽니다.`)) { const sib = ms.filter(x => x.code !== mm.code && chkItemsFor(x).length && !chkToday(x.code)).map(x => x.code);
             // ✅ [2026-11-11] 점검을 마치면 이 시작 창으로 돌아와 그대로 시작한다 (설비를 다시 고를 필요 없음)
             ov.style.display = 'none'; checkDlg([mm.code, ...sib], {worker: st.worker, onCancel: () => { ov.style.display = ''; }, onDone: ok => { ov.style.display = ''; if (ok) { const g = ov.querySelector('[data-go]'); if (g) g.click(); } }}); } return; }  if (mm && chkToday(mm.code) && !chkToday(mm.code).all_ok) { alert(`⛔ ${mm.name} 오늘 점검에 NG가 있습니다 (${chkToday(mm.code).note || ''}).\n조치한 뒤 다시 점검해서 전부 OK여야 시작할 수 있습니다.\nMáy có NG — sửa xong rồi kiểm tra lại.`); needChk(mm.code); return; } }
@@ -770,6 +804,7 @@ async function fdSave(){
   const w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
   const done = M.rec.filter(r => r.wo_id === f.wo.wo_id && r.process_code === S.proc && r.status === 'done').reduce((a,r) => a + (+r.good_qty||0), 0);
   if (w && !(await checkPrev(w, good))) return;
+  if (!(await btpLotGate(f.lots))) return;
   if (plan && done + good > plan * 1.1 && !confirm(`이 공정 양품 누계가 계획(${N(plan)})보다 많아집니다 (${N(done + good)}). 그래도 저장할까요?`)) return;
   const lots = f.lots.map(parseLot);
   const mach = $('f-mach') ? $('f-mach').value : f.mach;
@@ -956,8 +991,8 @@ const skillOn = pc => M.skill.some(x => x.process_code === pc);
 function skillGate(wk){   // true = 진행 가능
   wk = wk || S.worker;
   if (!asgGate(wk)) return false;
-  if (!skillOn(S.proc)) return true;
-  const k = skillOf(wk, S.proc), pn = procName(S.proc), wn = workName(wk);
+  if (!skillOn(skPC())) return true;
+  const k = skillOf(wk, skPC()), pn = procName(S.proc), wn = workName(wk);
   if (!k || k.expired || k.level < 2) { alert(`${wn}은(는) "${pn}" 공정 ${!k ? '자격이 없습니다' : k.expired ? `자격 유효기간(${k.valid_until})이 지났습니다` : '교육 중입니다'}.\nChưa đủ điều kiện làm công đoạn này.\n\n자격이 있는 작업자로 바꾸거나, 관리자가 🛠 기준정보 → 작업자 자격에서 등록하세요.`); return false; }
   if (k.level === 2) return confirm(`${wn}은(는) "${pn}" 공정 "감독하 작업" 단계입니다.\nLàm việc có giám sát.\n\n감독자(단독 작업 이상)가 옆에 있으면 [확인]을 누르세요.`);
   return true;
@@ -988,7 +1023,7 @@ function valNum(v){ const m = String(v || '').replace(/,/g, '.').match(/-?\d+(?:
 // ✅ [2026-11-19] 공정 패트롤 (초·중·종물, 하루 3회) — 권선 재단 와이어 핀홀 등 (영화테크·현대차 요청)
 //   항목: patrol_items(공정별) · 기록: patrol_checks (일자·초/중/종·작업지시·와이어 LOT·항목별 결과)
 const PAT_SLOTS = ['초','중','종'];
-const patItems = pc => (M.patItem || []).filter(i => i.active !== false && i.process_code === pc).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+const patItems = (pc, w) => (M.patItem || []).filter(i => i.active !== false && i.process_code === pc && (!i.model || !(w === undefined ? woOf(S.wo) : w) || i.model === modelKey(w === undefined ? woOf(S.wo) : w))).sort((a, b) => (a.seq || 0) - (b.seq || 0));
 const patVal = (c, key) => { const x = (c.results || []).find(r => String(r.item).includes(key)); return x ? (x.value ?? '') : ''; };
 // ✅ [2026-11-19] 이 공정의 작업표준서·검사기준서 (ERP 문서관리 승인본만) — 작업자는 항상 최신판을 연다
 // ✅ [2026-11-20] 태블릿에 Google 계정이 없으면 Drive 링크가 Drive 앱으로 넘어가 "Google 계정을 찾을 수 없습니다"로 꺼진다
@@ -1077,7 +1112,7 @@ function tvStopBanner(){
   return `<style>@keyframes lsblink{0%,100%{background:#B91C1C}50%{background:#7F1D1D}}</style><div style="animation:lsblink 1.2s infinite;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#fff;font-size:24px;line-height:1.5;border:3px solid #FCA5A5">${items.map(t => `<div>${t}</div>`).join('')}</div>`;
 }
 function wiBar(pc){
-  if (!pc) return ''; const docs = (QME.d || []).filter(x => x.process.includes(String(pc).toUpperCase()));
+  if (!pc) return ''; const cw = woOf(S.wo), docs = (QME.d || []).filter(x => x.process.includes(String(pc).toUpperCase()) && fitsModel([x.docNo, x.title, x.code].join(' '), cw));   // 고른 작업지시 모델의 표준서만 (모델 표시 없는 공통 문서는 그대로)
   if (!docs.length) return `<div class="card" style="margin-bottom:12px;padding:8px 14px;border-color:#FDE68A;background:#FFFBEB;font-size:13px">📘 <b>작업표준서</b> <span class="vi">Hướng dẫn công việc</span> — <span style="color:#92400E">이 공정에 승인된 작업표준서가 없습니다. (ERP 문서관리에서 '적용 공정'에 ${E(pc)} 입력 + 승인) / Công đoạn này chưa có hướng dẫn công việc đã duyệt.</span></div>`;
   const P = String(pc).toUpperCase();
   // ✅ [2026-12-07] 이 공정 작업표준서·검사기준서(주) 와 전 공정 공통 대응 기준(부적합 절차서·라인 정지 기준 등)을 나눠서 보여준다
@@ -1155,7 +1190,7 @@ function patMatrix(list){
   const pcs = [...new Set([...(M.patItem || []).filter(i => i.active !== false).map(i => i.process_code), ...list.map(c => c.process_code)])];
   const cell = c => c ? `<td style="${c.all_ok ? '' : 'color:#B91C1C;font-weight:700'}">${hm(c.created_at)}</td><td style="font-family:monospace;font-size:11px">${E(c.lot || '')}</td><td>${E(patVal(c, '핀홀'))}</td><td>${c.all_ok ? '✔' : '✕'}</td><td>${E(workName(c.worker_code))}</td>` : '<td colspan="5" style="color:#94A3B8">－</td>';
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0">공정 패트롤 점검표 (초·중·종물)</h2><span style="flex:1"></span><button class="btn" onclick="patPrint()">🖨 점검표 인쇄</button></div>
-  <div id="pat-mx">${pcs.map(pc => { const it = patItems(pc);
+  <div id="pat-mx">${pcs.map(pc => { const it = patItems(pc, null);
     return `<h3 style="margin:10px 0 4px">${E(procName(pc))}${ctqTag(pc)}</h3><div style="font-size:12px;color:#5D6977;margin-bottom:4px">점검 항목: ${it.map(x => E(x.item) + (x.standard ? ' (' + E(x.standard) + ')' : '')).join(' · ')}</div>
     <div style="overflow:auto"><table><thead><tr><th rowspan="2">일자</th>${PAT_SLOTS.map(sl => `<th colspan="5">${sl}물</th>`).join('')}</tr><tr>${PAT_SLOTS.map(() => '<th>시각</th><th>와이어 LOT</th><th>핀홀</th><th>판정</th><th>검사자</th>').join('')}</tr></thead><tbody>
     ${days.map(d => `<tr><td>${d.slice(5)}</td>${PAT_SLOTS.map(sl => cell(list.filter(c => c.process_code === pc && c.check_date === d && c.slot === sl).slice(-1)[0])).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('')}</div>`;
@@ -1268,6 +1303,8 @@ function availability(code, fromMs, toMs){
 // 설비를 공정 순서대로 묶기: PCDU 공정 순서(BTP → TP) 순, 그다음 나머지 공정
 // 현황판: 모델별로 그 모델 공정 순서에 쓰는 설비를 묶는다 (공정 순서에 설비를 지정했으면 그 설비만, 아니면 그 공정 설비 전부)
 //   같은 설비를 두 모델이 쓰면 양쪽에 다 나오고, 타일에 지금 돌고 있는 모델 이름이 나온다
+const mesModelNames = () => [...new Set(M.route.filter(r => inScope(r.item_code)).map(r => { const b = String(r.item_code).replace(/-BTP$/i, ''), w = M.wo.find(x => String(x.code).replace(/-BTP$/i, '') === b && !/테스트/.test(x.name || '')) || M.wo.find(x => String(x.code).replace(/-BTP$/i, '') === b);
+  return w ? String(w.name || b).replace(/^\[테스트\]\s*/, '').replace(/\s*\(?BTP\)?\s*$/i, '').replace(/^200KW PCDU INDUCTOR$/i, '200kW PCDU') : b; }))].join(' · ') || '200kW PCDU';
 function machModels(ms){
   const mk = c => String(c || '').replace(/-BTP$/i, ''), mods = new Map();
   M.route.filter(r => inScope(r.item_code)).forEach(r => { const k = mk(r.item_code); if (!mods.has(k)) mods.set(k, []); mods.get(k).push(r); });
@@ -1322,7 +1359,7 @@ function tvCTQ(recs){
   const ncr = M.ncrOpen || [], cell = (v, c) => `<td style="padding:8px;font-size:18px;font-weight:700;${c ? 'color:' + c : ''}">${v}</td>`;
   const rows = ps.map(p => { const rs = recs.filter(r => r.process_code === p.code), ok = rs.reduce((a, r) => a + (+r.good_qty || 0), 0), ng = rs.reduce((a, r) => a + (+r.ng_qty || 0), 0), rate = ok + ng ? ng / (ok + ng) * 100 : null;
     const ms = M.mach.filter(m => m.active !== false && m.process_code === p.code && chkItemsFor(m).length), ckOk = ms.filter(m => (chkToday(m.code) || {}).all_ok === true).length, ckNg = ms.filter(m => chkToday(m.code) && !chkToday(m.code).all_ok).length;
-    const pat = patItems(p.code).length ? PAT_SLOTS.map(sl => { const c = (M.pat || []).filter(x => x.process_code === p.code && x.slot === sl).slice(-1)[0]; return `<span style="display:inline-block;min-width:34px;text-align:center;padding:3px 6px;margin-right:3px;border-radius:6px;font-size:14px;background:${c ? (c.all_ok ? '#166534' : '#B91C1C') : '#334155'};color:#fff">${sl}${c ? (c.all_ok ? '✔' : '✕') : ''}</span>`; }).join('') : '<span class="muted">-</span>';
+    const pat = patItems(p.code, null).length ? PAT_SLOTS.map(sl => { const c = (M.pat || []).filter(x => x.process_code === p.code && x.slot === sl).slice(-1)[0]; return `<span style="display:inline-block;min-width:34px;text-align:center;padding:3px 6px;margin-right:3px;border-radius:6px;font-size:14px;background:${c ? (c.all_ok ? '#166534' : '#B91C1C') : '#334155'};color:#fff">${sl}${c ? (c.all_ok ? '✔' : '✕') : ''}</span>`; }).join('') : '<span class="muted">-</span>';
     const reasons = {}; rs.filter(r => +r.ng_qty > 0).forEach(r => { const k = r.ng_reason || '사유 없음'; reasons[k] = (reasons[k] || 0) + (+r.ng_qty || 0); }); const top = Object.entries(reasons).sort((a, b) => b[1] - a[1])[0];
     const on = ncr.filter(n => n.process_code === p.code).length;
     return `<tr><td style="padding:8px;font-size:18px;font-weight:800">${E(p.name)} <span class="ctq">CTQ</span></td>${cell(rs.length ? N(ok) : '-')}${cell(ng ? N(ng) : '-', ng ? '#F87171' : '')}${cell(rate === null ? '-' : rate.toFixed(2) + '%', rate === null ? '' : rate > 1.5 ? '#F87171' : rate > 0.5 ? '#FBBF24' : '#4ADE80')}
@@ -1954,7 +1991,7 @@ function skillDlg(wk, pc){
 function skillPrint(){
   const mx = $('skill-mx'); if (!mx) return; const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>작업자 자격 인증 현황표</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:4px 3px;text-align:center}td:first-child{text-align:left}.sg{float:right;margin-bottom:6px}.sg td{width:66px;height:42px;vertical-align:top}.muted{color:#777;font-size:9px}</style></head><body>
-    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">작업자 자격 인증 현황표 (Skill Matrix)</h1><div style="margin-bottom:6px">THE GAUSS VINA · 200kW PCDU · 기준일 ${ymd(new Date())} · ${Object.entries(SKL).map(([k, v]) => k + ' ' + v[0]).join(' / ')}</div>
+    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">작업자 자격 인증 현황표 (Skill Matrix)</h1><div style="margin-bottom:6px">THE GAUSS VINA · ${E(mesModelNames())} · 기준일 ${ymd(new Date())} · ${Object.entries(SKL).map(([k, v]) => k + ' ' + v[0]).join(' / ')}</div>
     ${mx.innerHTML}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
 // ── 4M 변경 대장: 문서(변경 신청서·고객 승인)가 원본, 여기서는 적용 시점·LOT과 초품 결과를 연결
@@ -2015,7 +2052,7 @@ function c4Print(){
   const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   const rows = M.c4.map((c, i) => `<tr><td>${M.c4.length - i}</td><td>${E(C4K[c.kind] || c.kind)}</td><td style="text-align:left">${E(c.title)}<br><small>${E(c.detail || '')}</small></td><td>${E(c.process_code ? procName(c.process_code) : '전체')}</td><td>${E(c.doc_no || '')}</td><td>${E(c.chg_date || '')}</td><td>${E(c.cust_notice || '')}</td><td>${E(c.cust_approval || '')}</td><td>${c.applied_at ? E(ymd(c.applied_at)) : ''}</td><td>${E([c.start_order_no, c.start_lot].filter(Boolean).join(' / '))}</td><td>${E(c.fa_result || '')} ${E(c.fa_date || '')}</td><td>${E(c.status)}</td></tr>`).join('');
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>4M 변경 관리 대장</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:"Malgun Gothic",sans-serif;font-size:10.5px}h1{font-size:17px;text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:4px 4px;text-align:center}th{background:#EEE}.sg{float:right;margin-bottom:6px}.sg td{width:66px;height:42px;vertical-align:top}</style></head><body>
-    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">4M 변경 관리 대장</h1><div style="margin-bottom:6px">THE GAUSS VINA · 200kW PCDU · 기준일 ${ymd(new Date())}</div>
+    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">4M 변경 관리 대장</h1><div style="margin-bottom:6px">THE GAUSS VINA · ${E(mesModelNames())} · 기준일 ${ymd(new Date())}</div>
     <table><thead><tr><th>No</th><th>구분</th><th>변경 내용</th><th>공정</th><th>문서 번호</th><th>변경 예정일</th><th>고객 통보</th><th>고객 승인</th><th>적용일</th><th>첫 작업지시 / LOT</th><th>초품 검사</th><th>상태</th></tr></thead><tbody>${rows || '<tr><td colspan="12">기록 없음</td></tr>'}</tbody></table>
     <script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
 }
@@ -2174,7 +2211,7 @@ function ncrPrint(){
   const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   const tr = rows.map(x => `<tr><td>${ncNo(x)}</td><td>${E(ymd(x.created_at))}</td><td>${E(x.order_no || '')}<br><small>${E(x.lot || '')}</small></td><td>${E(procName(x.process_code))}</td><td>${E(workName(x.worker_code))}</td><td>${N(x.qty)}</td><td>${E(x.reason || '')}</td><td style="text-align:left">${E(x.cause || '')}</td><td style="text-align:left">${E(x.action || '')}</td><td>${E(x.disp ? NCD[x.disp] : '')}${x.accept_ref ? '<br><small>' + E(x.accept_ref) + '</small>' : ''}${x.rework_ok != null ? '<br><small>양품 ' + N(x.rework_ok) + ' / 폐기 ' + N(x.rework_ng) + '</small>' : ''}</td><td>${E(x.decided_by || '')}</td><td>${E(x.approved_by || '')}<br><small>${E(ymd(x.approved_at))}</small></td><td>${E((NCS[x.status] || [x.status])[0])}</td></tr>`).join('');
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>부적합품 관리 대장</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:"Malgun Gothic",sans-serif;font-size:10px}h1{font-size:17px;text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:3px 4px;text-align:center}th{background:#EEE}.sg{float:right;margin-bottom:6px}.sg td{width:66px;height:42px;vertical-align:top}</style></head><body>
-    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">부적합품 관리 대장 (NCR Log)</h1><div style="margin-bottom:6px">THE GAUSS VINA · 200kW PCDU · 기간 ${E(NC.from)} ~ ${E(NC.to)} · 출력일 ${ymd(new Date())}</div>
+    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">부적합품 관리 대장 (NCR Log)</h1><div style="margin-bottom:6px">THE GAUSS VINA · ${E(mesModelNames())} · 기간 ${E(NC.from)} ~ ${E(NC.to)} · 출력일 ${ymd(new Date())}</div>
     <table><thead><tr><th>번호</th><th>발생일</th><th>작업지시 / LOT</th><th>공정</th><th>작업자</th><th>수량</th><th>불량 사유</th><th>발생 원인</th><th>재발 방지 대책</th><th>처리</th><th>결정</th><th>승인</th><th>상태</th></tr></thead><tbody>${tr || '<tr><td colspan="13">기록 없음</td></tr>'}</tbody></table>
     <h2 style="font-size:13px;margin-top:14px">불량 사유 파레토</h2>${ncrPareto(rows)}
     <script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
