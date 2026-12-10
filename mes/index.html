@@ -569,7 +569,10 @@ async function camScan(){
   } catch (e) { stop(); alert('카메라를 열 수 없습니다: ' + e.message); }
 }
 // 품목별 설비: 공정 순서에 설비를 지정했으면 그 설비만, 아니면 그 공정 설비 전부
-function machsFor(w){ const base = M.mach.filter(m => m.active !== false && (!m.process_code || m.process_code === S.proc));
+// 반복 공정(경화 2차 = CURE2 등)은 원래 공정(CURE)의 설비를 같이 쓴다 → 경화로 1대로 1·2차 모두 가능
+const procBase = pc => { const b = String(pc || '').replace(/\d+$/, ''); return b && b !== pc && M.proc.some(p => p.code === b) ? b : pc; };
+const machIn = (m, pc) => m.process_code === pc || m.process_code === procBase(pc);
+function machsFor(w){ const base = M.mach.filter(m => m.active !== false && (!m.process_code || machIn(m, S.proc)));
   const r = w ? routeOf(w).find(p => p.code === S.proc) : null, al = r && r.machines && r.machines.length ? r.machines : null;
   return al ? base.filter(m => al.includes(m.code)) : base; }
 function machPicker(sel){ const ms = machsFor(woOf(S.wo)); return ms.length ? `<label class="field"><span>설비 / Máy</span><select id="f-mach"><option value="">(선택 안 함)</option>${ms.map(m => `<option value="${E(m.code)}" ${sel === m.code ? 'selected' : ''}>${E(m.name)}</option>`).join('')}</select></label>` : ''; }
@@ -634,7 +637,7 @@ function startDlg(w){
     if (!slotHit(want, v)) { const o = SL.findIndex(x => slotHit(x, v));
       alert(o >= 0 ? `⛔ ${want.label} 칸에 ${SL[o].label}(${l.code})를 찍었습니다. ${want.label}${want.code ? '(' + want.code + ')' : ''} 라벨을 찍으세요.\nSai chất: cần ${want.vi}.` : `⛔ ${want.label}${want.code ? '(' + want.code + ')' : ''}가 아닙니다: ${l.code}\nSai NVL.`); return; }
     if (!lotOk(v)) return; slot[k] = v; };
-  const busy = c => M.rec.find(r => r.status === 'running' && r.machine_code === c);
+  const busy = c => (M.mach.find(m => m.code === c) || {}).batch ? null : M.rec.find(r => r.status === 'running' && r.machine_code === c);   // 동시 투입 설비(경화로)는 사용 중 경고 안 함
   return new Promise(res => {
     const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'sd'; document.body.appendChild(ov);
     const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) st.lots.push(v); draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
@@ -1013,7 +1016,7 @@ function lsBar(pc){
     <button class="btn" style="background:#fff;color:#7F1D1D;font-weight:800;font-size:16px;padding:10px 16px" onclick="lsResume(${x.id})">▶ 재가동 승인 <span class="vi" style="color:#7F1D1D">Duyệt chạy lại</span></button></div>`; }).join('');
 }
 function lsStart(pc){
-  const ms = M.mach.filter(m => m.active !== false && m.process_code === pc);
+  const ms = M.mach.filter(m => m.active !== false && machIn(m, pc));
   const ov = document.createElement('div'); ov.className = 'ov';
   ov.innerHTML = `<div class="box" style="max-width:640px"><h2 style="color:#B91C1C">⛔ 이상 발생 · 라인 정지 <span class="vi">Báo bất thường · Dừng line</span></h2>
     <div class="muted" style="margin-bottom:8px">${E(procName(pc))} — 보고 / Người báo: <b>${E(workName(S.worker))}</b></div>
@@ -1566,7 +1569,7 @@ function rpCSV(){ if (!RPD.rows.length) { alert('내보낼 자료가 없습니�
 const AD = {t: 'processes'};
 const AD_DEF = {
   processes: {l:'공정', key:'code', f:[['code','코드'],['name','이름'],['name_vi','이름(VN)'],['seq','순서','number'],['is_final','최종 공정','bool'],['in_default','기본 공정','bool'],['active','사용','bool']]},
-  machines:  {l:'설비', key:'code', f:[['code','코드'],['name','이름'],['process_code','공정','proc'],['seq','공정 안 순서','number'],['active','사용','bool']]},
+  machines:  {l:'설비', key:'code', f:[['code','코드'],['name','이름'],['process_code','공정','proc'],['seq','공정 안 순서','number'],['batch','여러 LOT 동시 투입(경화로 등)','bool'],['active','사용','bool']]},
   workers:   {l:'작업자', key:'code', f:[['code','사번/코드'],['name','이름'],['team','조/팀'],['active','사용','bool']]},
   gauges:    {l:'계측기', key:'code', f:[['code','관리번호'],['name','이름'],['model','모델'],['serial_no','S/N'],['process_code','사용 공정','proc'],['location','위치'],['cycle_months','교정 주기(월)','number'],['cal_org','교정 기관'],['active','사용','bool']]},
   stop_reasons: {l:'비가동 사유', key:'code', f:[['code','코드'],['name','이름'],['name_vi','이름(VN)'],['planned','계획 정지','bool'],['seq','순서','number']]}};
@@ -1585,12 +1588,12 @@ function routeAdmin(){
       <tr style="background:#F8FAFB"><td><input id="rt-seq-new" type="number" value="${(rows.length ? rows[rows.length-1].seq : 0) + 10}" style="width:70px;padding:6px"></td><td><select id="rt-proc-new" style="padding:6px">${M.proc.filter(p => !rows.some(r => r.process_code === p.code)).map(p => `<option value="${E(p.code)}">${E(p.name)}</option>`).join('')}${rows.length ? `<optgroup label="같은 공정 한 번 더 (2차·3차)">${rows.map(r => `<option value="rep:${E(r.process_code)}">↻ ${E(procName(r.process_code))} 한 번 더</option>`).join('')}</optgroup>` : ''}</select></td><td><input id="rt-fin-new" type="checkbox" style="width:20px;height:20px"></td><td><input id="rt-lot-new" type="checkbox" style="width:20px;height:20px"></td><td style="white-space:nowrap"><input id="rt-up-new" type="number" min="1" placeholder="1" style="width:52px;padding:6px"><input id="rt-un-new" placeholder="가닥" style="width:56px;padding:6px"> = 1개</td><td class="muted" style="font-size:12px">추가 후 지정</td><td><input id="rt-note-new" style="padding:6px;width:100%"></td><td><button class="btn pri" style="padding:6px 10px" onclick="rtSave(-1)">＋ 추가</button></td></tr></tbody></table></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">${rows.length ? `<button class="btn pri" onclick="rtSaveAll()">💾 전체 저장</button><span class="muted">위 표의 공정·순서·마지막·관리기준을 한 번에 저장합니다. 공정 이름 자체를 고치려면 ✎를 누르세요.</span>` : ''}<span style="flex:1"></span><span class="muted">새 공정 이름이 필요하면 "공정" 탭에서 먼저 만드세요.</span></div></div>`;
 }
-function rtMachBtn(r){ const all = M.mach.filter(m => m.active !== false && m.process_code === r.process_code), sel = (r.machines || []).filter(c => M.mach.some(m => m.code === c));
+function rtMachBtn(r){ const all = M.mach.filter(m => m.active !== false && machIn(m, r.process_code)), sel = (r.machines || []).filter(c => M.mach.some(m => m.code === c));
   const label = sel.length ? sel.map(c => machName(c)).join(', ') : (all.length ? `전체 ${all.length}대` : '설비 없음');
   return `<button class="btn" style="padding:4px 8px;font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis;${sel.length ? 'background:#E7F1F8;font-weight:700' : 'color:var(--sub)'}" title="${E(label)}" onclick="rtMachEdit('${E(r.item_code)}','${E(r.cat)}','${E(r.process_code)}')">🛠 ${E(label)}</button>`; }
 function rtMachEdit(code, cat, pc){
   const r = M.route.find(x => x.item_code === code && x.cat === cat && x.process_code === pc); if (!r) return;
-  const all = M.mach.filter(m => m.active !== false && m.process_code === pc);
+  const all = M.mach.filter(m => m.active !== false && machIn(m, pc));
   if (!all.length) { alert(procName(pc) + ' 공정에 등록된 설비가 없습니다. "설비" 탭에서 먼저 등록하세요.'); return; }
   const cur = new Set(r.machines || []), ov = document.createElement('div');
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
