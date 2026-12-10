@@ -341,7 +341,7 @@ const machName = c => (M.mach.find(p => p.code === c) || {}).name || c || '-';
 const woOf = id => M.wo.find(w => w.wo_id === String(id)) || null;
 // 품목별 공정 순서(라우팅). 등록 안 된 품목은 전체 공정을 쓴다
 function routeOf(w){ if (!w) return []; const r = M.route.filter(x => x.item_code === w.code && String(x.cat||'TP').toUpperCase() === String(w.cat||'TP').toUpperCase()).sort((a,b) => a.seq - b.seq);
-  return r.length ? r.map(x => ({...(M.proc.find(p => p.code === x.process_code) || {code: x.process_code, name: x.process_code}), seq: x.seq, is_final: x.is_final, note: x.note, lot_required: !!x.lot_required, unit_name: x.unit_name || '', unit_per: +x.unit_per > 1 ? +x.unit_per : 1, _r: true})) : M.proc.filter(p => p.active !== false && p.in_default !== false); }   // 공정 순서가 없는 품목은 '기본 공정'만
+  return r.length ? r.map(x => ({...(M.proc.find(p => p.code === x.process_code) || {code: x.process_code, name: x.process_code}), seq: x.seq, is_final: x.is_final, note: x.note, lot_required: !!x.lot_required, unit_name: x.unit_name || '', unit_per: +x.unit_per > 1 ? +x.unit_per : 1, machines: x.machines || [], _r: true})) : M.proc.filter(p => p.active !== false && p.in_default !== false); }   // 공정 순서가 없는 품목은 '기본 공정'만
 // 고른 공정에 해당하는 작업지시가 없을 때: 다른 작업지시를 보여 주고, 누르면 그 품목의 첫 공정으로 바꾼다
 // ✅ [2026-11-11] 지금 공정의 작업지시가 있어도 다른 품목(예: 반제품 공정 선택 중일 때 완제품 지시서)을 아래에 함께 보여 준다
 function woOther(hasMine){
@@ -568,7 +568,11 @@ async function camScan(){
     loop();
   } catch (e) { stop(); alert('카메라를 열 수 없습니다: ' + e.message); }
 }
-function machPicker(sel){ const ms = M.mach.filter(m => m.active !== false && (!m.process_code || m.process_code === S.proc)); return ms.length ? `<label class="field"><span>설비 / Máy</span><select id="f-mach"><option value="">(선택 안 함)</option>${ms.map(m => `<option value="${E(m.code)}" ${sel === m.code ? 'selected' : ''}>${E(m.name)}</option>`).join('')}</select></label>` : ''; }
+// 품목별 설비: 공정 순서에 설비를 지정했으면 그 설비만, 아니면 그 공정 설비 전부
+function machsFor(w){ const base = M.mach.filter(m => m.active !== false && (!m.process_code || m.process_code === S.proc));
+  const r = w ? routeOf(w).find(p => p.code === S.proc) : null, al = r && r.machines && r.machines.length ? r.machines : null;
+  return al ? base.filter(m => al.includes(m.code)) : base; }
+function machPicker(sel){ const ms = machsFor(woOf(S.wo)); return ms.length ? `<label class="field"><span>설비 / Máy</span><select id="f-mach"><option value="">(선택 안 함)</option>${ms.map(m => `<option value="${E(m.code)}" ${sel === m.code ? 'selected' : ''}>${E(m.name)}</option>`).join('')}</select></label>` : ''; }
 let _starting = false;
 async function startJob(){
   const w = woOf(S.wo); if (!w || _starting) return;
@@ -618,7 +622,7 @@ const slotCodeN = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpp
 const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.re && x.re.test(nm))); };
 const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo); return (w && !/PCDU/i.test(String(w.code || '') + ' ' + String(w.name || ''))) ? [] : (LOT_SLOTS[S.proc] || []); };   // MOLD·CASE 자재 칸은 PCDU 전용
 function startDlg(w){
-  const ms = M.mach.filter(m => m.active !== false && (!m.process_code || m.process_code === S.proc)), req = lotReq(w);
+  const ms = machsFor(w), req = lotReq(w);
   // 작업자도 이 창에서 고른다 (태블릿 1대를 여러 명이 쓸 때 이름이 섞이지 않게). 호기마다 마지막 작업자를 기억.
   const wkList = M.work.filter(x => x.active !== false && (!skillOn(S.proc) || (k => k && !k.expired && k.level >= 2)(skillOf(x.code, S.proc))));
   const mw = c => LS.get('mes_mw|' + c, '');
@@ -1575,11 +1579,30 @@ function routeAdmin(){
   const [code, cat] = (AD.item || '|').split('|'), rows = M.route.filter(r => r.item_code === code && r.cat === cat).sort((a,b) => a.seq - b.seq);
   return adminTabs() + `<div class="card"><h2>품목별 공정 순서 <span class="muted">작업지시를 고르면 이 순서대로 공정이 나옵니다. MES 적용 품목: 200kW PCDU · 솔루엠 3.2KW OUT-L(12/14 이후 작업지시부터)</span></h2>
     <select onchange="AD.item=this.value;render()" style="padding:8px;border-radius:8px;border:1px solid var(--line);margin-bottom:10px;min-width:320px">${items.map(i => `<option value="${E(i.code + '|' + i.cat)}" ${AD.item === i.code + '|' + i.cat ? 'selected' : ''}>[${E(i.cat)}] ${E(i.name)} (${E(i.code)})</option>`).join('')}</select>
-    <div style="overflow:auto"><table><thead><tr><th>순서</th><th>공정</th><th>마지막(완성)</th><th>자재 LOT 필수</th><th>입력 단위</th><th>관리기준·메모 (현장 화면에 표시)</th><th></th></tr></thead><tbody>
+    <div style="overflow:auto"><table><thead><tr><th>순서</th><th>공정</th><th>마지막(완성)</th><th>자재 LOT 필수</th><th>입력 단위</th><th>사용 설비</th><th>관리기준·메모 (현장 화면에 표시)</th><th></th></tr></thead><tbody>
       ${rows.map((r, i) => `<tr><td><input id="rt-seq-${i}" type="number" value="${r.seq}" style="width:70px;padding:6px"></td><td style="white-space:nowrap"><select id="rt-pc-${i}" style="padding:6px;max-width:190px;font-weight:700">${M.proc.filter(p => p.code === r.process_code || !rows.some(x => x.process_code === p.code)).map(p => `<option value="${E(p.code)}" ${p.code === r.process_code ? 'selected' : ''}>${E(p.name)}</option>`).join('')}</select> <a href="#" title="공정 이름 고치기" onclick="event.preventDefault();procRename('${E(r.process_code)}')">✎</a> <button class="btn" style="padding:3px 8px;font-size:12px;${isCTQ(r.process_code) ? 'background:#DC2626;color:#fff;border-color:#DC2626' : 'color:var(--sub)'}" title="CTQ 중점관리 공정 지정/해제 (모든 품목 공통)" onclick="procCTQ('${E(r.process_code)}')">CTQ${isCTQ(r.process_code) ? ' ✔' : ''}</button></td><td><input id="rt-fin-${i}" type="checkbox" ${r.is_final ? 'checked' : ''} style="width:20px;height:20px"></td><td><input id="rt-lot-${i}" type="checkbox" ${r.lot_required ? 'checked' : ''} style="width:20px;height:20px"></td><td style="white-space:nowrap"><input id="rt-up-${i}" type="number" min="1" value="${+r.unit_per > 1 ? +r.unit_per : ''}" placeholder="1" style="width:52px;padding:6px"><input id="rt-un-${i}" value="${E(r.unit_name||'')}" placeholder="가닥" style="width:56px;padding:6px"> = 1개</td>
-        <td><input id="rt-note-${i}" value="${E(r.note||'')}" style="padding:6px;width:100%;min-width:260px"></td><td style="white-space:nowrap"><button class="btn" style="padding:6px 10px" onclick="rtSave(${i})">저장</button> <button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="rtDel(${i})">빼기</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 공정 순서가 없습니다. 아래에서 추가하세요.</td></tr>'}
-      <tr style="background:#F8FAFB"><td><input id="rt-seq-new" type="number" value="${(rows.length ? rows[rows.length-1].seq : 0) + 10}" style="width:70px;padding:6px"></td><td><select id="rt-proc-new" style="padding:6px">${M.proc.filter(p => !rows.some(r => r.process_code === p.code)).map(p => `<option value="${E(p.code)}">${E(p.name)}</option>`).join('')}${rows.length ? `<optgroup label="같은 공정 한 번 더 (2차·3차)">${rows.map(r => `<option value="rep:${E(r.process_code)}">↻ ${E(procName(r.process_code))} 한 번 더</option>`).join('')}</optgroup>` : ''}</select></td><td><input id="rt-fin-new" type="checkbox" style="width:20px;height:20px"></td><td><input id="rt-lot-new" type="checkbox" style="width:20px;height:20px"></td><td style="white-space:nowrap"><input id="rt-up-new" type="number" min="1" placeholder="1" style="width:52px;padding:6px"><input id="rt-un-new" placeholder="가닥" style="width:56px;padding:6px"> = 1개</td><td><input id="rt-note-new" style="padding:6px;width:100%"></td><td><button class="btn pri" style="padding:6px 10px" onclick="rtSave(-1)">＋ 추가</button></td></tr></tbody></table></div>
+        <td style="white-space:nowrap">${rtMachBtn(r)}</td><td><input id="rt-note-${i}" value="${E(r.note||'')}" style="padding:6px;width:100%;min-width:260px"></td><td style="white-space:nowrap"><button class="btn" style="padding:6px 10px" onclick="rtSave(${i})">저장</button> <button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="rtDel(${i})">빼기</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">아직 공정 순서가 없습니다. 아래에서 추가하세요.</td></tr>'}
+      <tr style="background:#F8FAFB"><td><input id="rt-seq-new" type="number" value="${(rows.length ? rows[rows.length-1].seq : 0) + 10}" style="width:70px;padding:6px"></td><td><select id="rt-proc-new" style="padding:6px">${M.proc.filter(p => !rows.some(r => r.process_code === p.code)).map(p => `<option value="${E(p.code)}">${E(p.name)}</option>`).join('')}${rows.length ? `<optgroup label="같은 공정 한 번 더 (2차·3차)">${rows.map(r => `<option value="rep:${E(r.process_code)}">↻ ${E(procName(r.process_code))} 한 번 더</option>`).join('')}</optgroup>` : ''}</select></td><td><input id="rt-fin-new" type="checkbox" style="width:20px;height:20px"></td><td><input id="rt-lot-new" type="checkbox" style="width:20px;height:20px"></td><td style="white-space:nowrap"><input id="rt-up-new" type="number" min="1" placeholder="1" style="width:52px;padding:6px"><input id="rt-un-new" placeholder="가닥" style="width:56px;padding:6px"> = 1개</td><td class="muted" style="font-size:12px">추가 후 지정</td><td><input id="rt-note-new" style="padding:6px;width:100%"></td><td><button class="btn pri" style="padding:6px 10px" onclick="rtSave(-1)">＋ 추가</button></td></tr></tbody></table></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">${rows.length ? `<button class="btn pri" onclick="rtSaveAll()">💾 전체 저장</button><span class="muted">위 표의 공정·순서·마지막·관리기준을 한 번에 저장합니다. 공정 이름 자체를 고치려면 ✎를 누르세요.</span>` : ''}<span style="flex:1"></span><span class="muted">새 공정 이름이 필요하면 "공정" 탭에서 먼저 만드세요.</span></div></div>`;
+}
+function rtMachBtn(r){ const all = M.mach.filter(m => m.active !== false && m.process_code === r.process_code), sel = (r.machines || []).filter(c => M.mach.some(m => m.code === c));
+  const label = sel.length ? sel.map(c => machName(c)).join(', ') : (all.length ? `전체 ${all.length}대` : '설비 없음');
+  return `<button class="btn" style="padding:4px 8px;font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis;${sel.length ? 'background:#E7F1F8;font-weight:700' : 'color:var(--sub)'}" title="${E(label)}" onclick="rtMachEdit('${E(r.item_code)}','${E(r.cat)}','${E(r.process_code)}')">🛠 ${E(label)}</button>`; }
+function rtMachEdit(code, cat, pc){
+  const r = M.route.find(x => x.item_code === code && x.cat === cat && x.process_code === pc); if (!r) return;
+  const all = M.mach.filter(m => m.active !== false && m.process_code === pc);
+  if (!all.length) { alert(procName(pc) + ' 공정에 등록된 설비가 없습니다. "설비" 탭에서 먼저 등록하세요.'); return; }
+  const cur = new Set(r.machines || []), ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+  ov.innerHTML = `<div class="card" style="min-width:340px;max-width:92vw;max-height:80vh;overflow:auto"><h2>${E(procName(pc))} — 사용 설비</h2>
+    <p class="muted" style="margin:0 0 8px">${E(code)} 작업지시에서 이 공정에 고를 수 있는 설비입니다. 하나도 체크하지 않으면 이 공정의 설비 전부가 나옵니다.</p>
+    ${all.map(m => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;font-size:15px"><input type="checkbox" value="${E(m.code)}" ${cur.has(m.code) ? 'checked' : ''} style="width:20px;height:20px">${E(m.name)} <span class="muted">${E(m.code)}</span></label>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="rtm-ok">저장</button><button class="btn" id="rtm-x">닫기</button></div></div>`;
+  document.body.appendChild(ov); ov.querySelector('#rtm-x').onclick = () => ov.remove();
+  ov.querySelector('#rtm-ok').onclick = async () => { const v = [...ov.querySelectorAll('input:checked')].map(x => x.value);
+    const res = await sb.from('routings').update({machines: v.length ? v : null}).match({item_code: code, cat, process_code: pc});
+    if (res.error) { alert('저장 실패: ' + res.error.message); return; }
+    ov.remove(); await loadMaster(); render(); toast(v.length ? `🛠 ${procName(pc)}: 설비 ${v.length}대 지정` : `🛠 ${procName(pc)}: 공정 설비 전부 사용`); };
 }
 async function rtSave(i){
   const [code, cat] = AD.item.split('|'), rows = M.route.filter(r => r.item_code === code && r.cat === cat).sort((a,b) => a.seq - b.seq), k = i < 0 ? 'new' : i;
