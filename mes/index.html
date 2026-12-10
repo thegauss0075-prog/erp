@@ -1112,7 +1112,7 @@ function tvStopBanner(){
   return `<style>@keyframes lsblink{0%,100%{background:#B91C1C}50%{background:#7F1D1D}}</style><div style="animation:lsblink 1.2s infinite;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#fff;font-size:24px;line-height:1.5;border:3px solid #FCA5A5">${items.map(t => `<div>${t}</div>`).join('')}</div>`;
 }
 function wiBar(pc){
-  if (!pc) return ''; const cw = woOf(S.wo), docs = (QME.d || []).filter(x => x.process.includes(String(pc).toUpperCase()) && fitsModel([x.docNo, x.title, x.code].join(' '), cw));   // 고른 작업지시 모델의 표준서만 (모델 표시 없는 공통 문서는 그대로)
+  if (!pc) return ''; const cw = woOf(S.wo), docs = (QME.d || []).filter(x => x.process.includes(String(pc).toUpperCase()) && (!/작업표준|검사기준|작업지도/.test((x.kind || '') + ' ' + (x.title || '')) || fitsModel([x.docNo, x.title, x.code].join(' '), cw)));   // 작업표준서·검사기준서는 고른 작업지시 모델 것만 (절차서·기준 같은 공통 문서는 모든 모델에 표시)
   if (!docs.length) return `<div class="card" style="margin-bottom:12px;padding:8px 14px;border-color:#FDE68A;background:#FFFBEB;font-size:13px">📘 <b>작업표준서</b> <span class="vi">Hướng dẫn công việc</span> — <span style="color:#92400E">이 공정에 승인된 작업표준서가 없습니다. (ERP 문서관리에서 '적용 공정'에 ${E(pc)} 입력 + 승인) / Công đoạn này chưa có hướng dẫn công việc đã duyệt.</span></div>`;
   const P = String(pc).toUpperCase();
   // ✅ [2026-12-07] 이 공정 작업표준서·검사기준서(주) 와 전 공정 공통 대응 기준(부적합 절차서·라인 정지 기준 등)을 나눠서 보여준다
