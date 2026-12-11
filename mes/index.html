@@ -657,7 +657,12 @@ const LOT_SLOTS = {MOLD: [{code: 'NPL32/PCDU', label: 'A제', vi: 'Chất A'}, {
 // 슬롯 판정: 코드가 같거나, 라벨 QR의 품명(| 뒤)이 그 슬롯의 이름과 맞으면 그 슬롯 (케이스처럼 코드를 모를 때)
 const slotCodeN = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpperCase();
 const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.re && x.re.test(nm))); };
-const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo); return (w && !/PCDU/i.test(String(w.code || '') + ' ' + String(w.name || ''))) ? [] : (LOT_SLOTS[S.proc] || []); };   // MOLD·CASE 자재 칸은 PCDU 전용
+// ✅ [2026-12-11] 모델별 필수 자재 칸 — 3.2KW OUT L 코아 조립: 반제품·코어·BASE·NOMEX (BOM 기준) 다 찍어야 시작
+const LOT_SLOTS_M = {ML27A040118A: {CORE: [{code: 'ML27A040118A-BTP', label: '반제품 (권선품)', vi: 'Bán thành phẩm'},
+  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i},
+  {code: 'NPL23/L-04', label: 'BASE', vi: 'Đế (Base)', re: /BASE|베이스/i},
+  {code: 'NPL02/L-05', label: 'NOMEX', vi: 'Nomex', re: /NOMEX|노멕스/i}]}};
+const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo), m = modelKey(w); return !w || m === 'PCDU' ? (LOT_SLOTS[S.proc] || []) : ((LOT_SLOTS_M[m] || {})[S.proc] || []); };   // MOLD·CASE 칸은 PCDU 전용, 다른 모델은 LOT_SLOTS_M
 function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
   // 작업자도 이 창에서 고른다 (태블릿 1대를 여러 명이 쓸 때 이름이 섞이지 않게). 호기마다 마지막 작업자를 기억.
