@@ -2291,9 +2291,13 @@ setInterval(() => { if (sb && ME.role && (S.view === 'tv' || S.view === 'machine
 setInterval(() => { if (sb && ME.role && S.view === 'tv') loadLive().then(render); }, 5 * 60000);
 // ✅ [2026-11-14] 현황판(무인 TV): 새 버전이 올라오면 5분 안에 스스로 새로고침 — 키보드 없이도 수정 사항 적용
 let _verSig = null;
-setInterval(async () => { if (S.view !== 'tv' || document.querySelector('.ov')) return;
+// ✅ [2026-12-11] 현장 태블릿(실적 입력·설비 화면)도 — 창이 떠 있지 않고 입력 중이 아닐 때만, 고른 작업지시는 유지한 채 새로고침
+//    (브라우저가 화면을 최대 10분 기억하므로 ?v=시각을 붙여 최신 화면을 받는다)
+setInterval(async () => { if (!['tv', 'floor', 'machine'].includes(S.view) || document.querySelector('.ov') || document.getElementById('mes-kp')) return;
+  const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && String(ae.value || '').trim()) return;
   try { const t = await (await fetch(location.pathname + '?v=' + Date.now(), {cache: 'no-store'})).text(); const sig = t.length + ':' + t.slice(-400);
-    if (_verSig === null) _verSig = sig; else if (sig !== _verSig) location.reload(); } catch (e) {} }, 5 * 60000);
+    if (_verSig === null) _verSig = sig; else if (sig !== _verSig) { try { sessionStorage.setItem('mes_wo', S.wo || ''); } catch (e) {} location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) {} }, 3 * 60000);
+try { const w0 = sessionStorage.getItem('mes_wo'); if (w0) { S.wo = w0; sessionStorage.removeItem('mes_wo'); } } catch (e) {}
 // ✅ [2026-11-14] 현황판: 새 작업지시(ERP 발행·변경)가 1분 안에 보이도록 기준정보도 주기적으로 다시 읽음
 setInterval(() => { if (sb && ME.role && S.view === 'tv' && !document.querySelector('.ov')) loadMaster().then(render).catch(() => {}); }, 60000);              // 실시간이 끊겨도 5분마다 새로
 
