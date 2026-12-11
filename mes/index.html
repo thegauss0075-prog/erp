@@ -2348,6 +2348,33 @@ document.addEventListener('keydown', e => { const t = e.target;
   if (e.key !== 'Enter' || !t || t.tagName !== 'INPUT' || !/^(scan|sd-lot|fd-lot|rp-lot|c4-lot|sd-slot-\d+)$/.test(t.id || '')) return;
   if (/[ㄱ-ㆎ가-힣]/.test(t.value)) { t.value = koToEn(t.value); toast('⌨️ 한글 입력 상태로 스캔되어 영문으로 바꿨습니다. 한/영 키로 영문으로 바꿔 두세요.', 4000); } }, true);
 
+// ✅ [2026-12-11] 화면 숫자 키패드 — 태블릿에 바코드 스캐너(키보드로 인식)가 연결되면 안드로이드가 화면 키보드를 숨겨서
+//    측정값·수량 칸을 눌러도 입력할 수가 없다 → 숫자 칸을 손가락으로 누르면 MES 자체 키패드를 띄운다
+(function(){
+  const isNum = el => el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled && (/^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number');
+  let tgt = null, pad = null;
+  const set = v => { if (!tgt) return; tgt.value = v; tgt.dispatchEvent(new Event('input', {bubbles: true})); show(); };
+  const close = () => { if (pad) pad.remove(); pad = null; if (tgt) { tgt.dispatchEvent(new Event('change', {bubbles: true})); tgt.style.outline = ''; } tgt = null; };
+  const show = () => { const d = pad && pad.querySelector('[data-kd]'); if (d) d.textContent = tgt ? (tgt.value || ' ') : ''; };
+  const open = el => { if (pad) { if (tgt) tgt.style.outline = ''; pad.remove(); } tgt = el; el.style.outline = '3px solid #2563EB';
+    pad = document.createElement('div'); pad.id = 'mes-kp';
+    pad.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:100000;background:#0F172A;border-radius:14px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.45);width:272px;user-select:none;touch-action:manipulation';
+    const K = ['7','8','9','4','5','6','1','2','3','.','0','⌫'];
+    pad.innerHTML = `<div data-kd style="background:#fff;border-radius:8px;padding:8px 10px;font-size:24px;font-weight:800;text-align:right;min-height:40px;margin-bottom:8px;font-family:monospace"></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${K.map(k => `<button data-k="${k}" style="height:54px;font-size:24px;font-weight:700;border:none;border-radius:9px;background:${k === '⌫' ? '#FDE68A' : '#E2E8F0'};color:#0F172A">${k}</button>`).join('')}
+      <button data-k="-" style="height:48px;font-size:20px;border:none;border-radius:9px;background:#CBD5E1">−</button><button data-k="C" style="height:48px;font-size:18px;font-weight:700;border:none;border-radius:9px;background:#FCA5A5">지움</button><button data-k="OK" style="height:48px;font-size:18px;font-weight:800;border:none;border-radius:9px;background:#16A34A;color:#fff">확인 ✔</button></div>`;
+    document.body.appendChild(pad); show();
+    pad.addEventListener('pointerdown', e => e.preventDefault());   // 키패드를 눌러도 입력칸 포커스가 안 빠지게
+    pad.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b || !tgt) return; e.stopPropagation(); const k = b.dataset.k, v = String(tgt.value || '');
+      if (k === 'OK') { const t = tgt, all = [...document.querySelectorAll('input')].filter(x => isNum(x) && x.offsetParent), nx = all[all.indexOf(t) + 1]; close(); if (nx && t.closest('.ov') && nx.closest('.ov') === t.closest('.ov')) { nx.focus(); open(nx); } return; }
+      if (k === '⌫') return set(v.slice(0, -1)); if (k === 'C') return set('');
+      if (k === '-') return set(v.startsWith('-') ? v.slice(1) : '-' + v);
+      if (k === '.' && v.includes('.')) return; set(v + k); });
+  };
+  document.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return; const el = e.target; if (isNum(el)) open(el); else if (pad && !pad.contains(el)) close(); }, true);
+  document.addEventListener('keydown', e => { if (pad && e.key === 'Escape') close(); }, true);
+  const mo = new MutationObserver(() => { if (tgt && !document.body.contains(tgt)) { if (pad) pad.remove(); pad = null; tgt = null; } }); mo.observe(document.body, {childList: true, subtree: true});
+})();
 </script>
 <script>
 // 🇻🇳 [2026-12-02] 현장 화면 베트남어 병기 (SQ 심사 대비 — 작업자가 이해하는 언어로)
