@@ -827,9 +827,13 @@ async function fdSave(){
   else r = await dbWrite({t: 'insert', table: 'prod_records', row: {wo_id: f.wo.wo_id, order_no: f.wo.order_no, item_code: f.wo.code, item_name: f.wo.name, process_code: S.proc, worker_code: S.worker, machine_code: mach || null, start_at: new Date().toISOString(), end_at: new Date().toISOString(), good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, note: rawNote, lot_out: f.wo.lot || null, status: 'done', device: S.device}});
   if (!r) return;
   lotMemSet(f.wo, f.lots);
+  if (!f.partial && f.id) await machIdleIfFree((M.rec.find(x => x.id === f.id) || f.run || {}).machine_code, f.id);
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
 }
-async function cancelRun(id){ if (!confirm('이 작업 시작을 취소할까요? (실적 없이 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', note: '시작 취소', updated_at: new Date().toISOString()}}); if (r) { await loadLive(); render(); toast('시작을 취소했습니다'); } }
+// ✅ [2026-12-11] 작업을 마치면(완료·시작 취소) 그 설비에 다른 진행 중 작업이 없을 때 "가동" → "대기"로 (현황판 녹색이 계속 켜져 있던 문제)
+async function machIdleIfFree(mc, exceptId){ if (!mc) return; if (M.rec.some(x => x.id !== exceptId && x.status === 'running' && x.machine_code === mc)) return;
+  const cur = M.ev.find(x => x.machine_code === mc && !x.ended_at); if (cur && cur.state === 'run') await setMachine(mc, 'idle', null, null, true); }
+async function cancelRun(id){ if (!confirm('이 작업 시작을 취소할까요? (실적 없이 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', note: '시작 취소', updated_at: new Date().toISOString()}}); if (r) { await machIdleIfFree((M.rec.find(x => x.id === id) || {}).machine_code, id); await loadLive(); render(); toast('시작을 취소했습니다'); } }
 async function voidRec(id){ if (!confirm('이 실적을 취소할까요? (기록은 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', updated_at: new Date().toISOString()}}); if (r) { await loadLive(); render(); } }
 
 // ════════ ⚙️ 설비 ════════
