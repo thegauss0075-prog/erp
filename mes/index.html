@@ -675,6 +675,7 @@ function startDlg(w){
   const setSlot = (k, v) => { v = String(v||'').trim(); if (!v) return; if (!/^MAT/i.test(v)) { const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } } const l = parseLot(v), want = SL[k];
     if (!l.code) { alert(`${want.label} 칸에는 자재 라벨 QR을 찍으세요.\nQuét mã QR nhãn NVL.`); return; }
     if (!slotHit(want, v)) { const o = SL.findIndex(x => slotHit(x, v));
+      if (o >= 0) { if (!lotOk(v)) return; slot[o] = v; toast(`✔ ${SL[o].label} 칸에 넣었습니다`); return; }   // ✅ [2026-12-11] 순서 상관없이 — 다른 칸 자재면 그 칸으로 자동
       alert(o >= 0 ? `⛔ ${want.label} 칸에 ${SL[o].label}(${l.code})를 찍었습니다. ${want.label}${want.code ? '(' + want.code + ')' : ''} 라벨을 찍으세요.\nSai chất: cần ${want.vi}.` : `⛔ ${want.label}${want.code ? '(' + want.code + ')' : ''}가 아닙니다: ${l.code}\nSai NVL.`); return; }
     if (!lotOk(v)) return; slot[k] = v; };
   const busy = c => (M.mach.find(m => m.code === c) || {}).batch ? null : M.rec.find(r => r.status === 'running' && r.machine_code === c);   // 동시 투입 설비(경화로)는 사용 중 경고 안 함
