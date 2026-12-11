@@ -643,9 +643,10 @@ async function startJob2(w){
   const dup = M.rec.find(r => r.status === 'running' && r.wo_id === w.wo_id && r.process_code === S.proc && r.worker_code === wk && (r.machine_code || '') === (mach || ''));
   if (dup) { toast(`⏱ ${workName(wk)}이(가) ${hm(dup.start_at)}에 시작한 작업이 있습니다. 위 "진행 중"에서 종료하세요.`, 3500); return; }
   lotMemSet(w, lots);
-  const row = {wo_id: w.wo_id, order_no: w.order_no, item_code: w.code, item_name: w.name, process_code: S.proc, machine_code: mach || null, worker_code: wk, start_at: new Date().toISOString(), status: 'running', lots_in: lots.map(parseLot), lot_out: w.lot || null, device: S.device};
+  const more = (sd.more || []).filter(c => c && c !== mach);
+  const row = {wo_id: w.wo_id, order_no: w.order_no, item_code: w.code, item_name: w.name, process_code: S.proc, machine_code: mach || null, ...(more.length ? {extra_machines: more} : {}), worker_code: wk, start_at: new Date().toISOString(), status: 'running', lots_in: lots.map(parseLot), lot_out: w.lot || null, device: S.device};
   const r = await dbWrite({t: 'insert', table: 'prod_records', row});
-  if (r && !r.queued) { M.rec.unshift(r); if (mach) await setMachine(mach, 'run', null, w.wo_id, true); }
+  if (r && !r.queued) { M.rec.unshift(r); if (mach) await setMachine(mach, 'run', null, w.wo_id, true); for (const c of more) await setMachine(c, 'run', null, w.wo_id, true); }
   render(); toast('▶ 작업 시작');
 }
 // 작업 시작 창: 설비 고르기 + 투입 자재 LOT 스캔 (자재를 올릴 때 찍는다)
@@ -674,7 +675,9 @@ function startDlg(w){
   const asgT = (M.asg || []).filter(a => a.work_date === ymd(new Date()) && a.process_code === S.proc).map(a => a.worker_code), inL = c => wkList.some(x => x.code === c);
   wkList.sort((a, b) => (asgT.includes(b.code) ? 1 : 0) - (asgT.includes(a.code) ? 1 : 0));
   const wk0 = asgT.length ? (asgT.includes(S.worker) && inL(S.worker) ? S.worker : (asgT.find(inL) || (inL(S.worker) ? S.worker : ''))) : (inL(S.worker) ? S.worker : (wkList.length === 1 ? wkList[0].code : ''));
-  const st = {mach: ms.length ? undefined : '', lots: lotMem(w), worker: wk0};
+  const st = {mach: ms.length ? undefined : '', more: [], lots: lotMem(w), worker: wk0};
+  // ✅ [2026-12-11] 종류가 다른 설비(공정이 다른 설비, 예: 에폭시 토출기 + 경화로)는 같이 고를 수 있다 — 같은 종류는 하나만
+  const mType = c => { const m = M.mach.find(x => x.code === c) || {}; return procBase(m.process_code || ''); };
   const SL = slotsFor(), slot = SL.map(x => { const i = st.lots.findIndex(v => slotHit(x, v)); return i >= 0 ? st.lots.splice(i, 1)[0] : ''; });
   const slotCode = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpperCase();   // 작업지시서 QR은 'MAT:코드 BTP:LOT'로 바뀌어 들어온다
   const setSlot = (k, v) => { v = String(v||'').trim(); if (!v) return; if (!/^MAT/i.test(v)) { const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } } const l = parseLot(v), want = SL[k];
@@ -688,7 +691,7 @@ function startDlg(w){
     const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'sd'; document.body.appendChild(ov);
     const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) st.lots.push(v); draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
     const draw = () => { ov.innerHTML = `<div class="box"><h2>▶ 작업 시작 <span class="vi">Bắt đầu</span></h2><div class="muted" style="margin-bottom:10px">${E(w.order_no)} · ${E(w.name)} · ${E(procName(S.proc))}</div>
-      ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
+      ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code || st.more.includes(m.code) ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
       <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
       ${SL.map((x, k) => `<div style="margin-top:12px;font-weight:700">${E(x.label)} LOT <span class="vi">${E(x.vi)}</span> <span style="color:var(--bad)">(필수)</span> <span class="muted">${E(x.code)}</span></div>
         <div style="display:flex;gap:6px;margin-top:4px;align-items:center"><input id="sd-slot-${k}" inputmode="none" data-scan="1" placeholder="${E(x.label)} 라벨 스캔 / Quét ${E(x.vi)}" style="flex:1;padding:10px 12px;border:2px solid ${slot[k] ? 'var(--ok)' : '#F59E0B'};border-radius:9px;font-size:15px">${slot[k] ? `<span class="tag m-idle">${lotChip(slot[k])} <a href="#" data-sdel="${k}">✕</a></span>` : ''}</div>`).join('')}
@@ -710,12 +713,16 @@ function startDlg(w){
       if (b.dataset.cam) { window._camTarget = v => { add(v); window._camTarget = null; }; camScan(); return; }
       if (b.dataset.x) { ov.remove(); res(null); return; }
       if (b.dataset.wk) { const wk = b.dataset.wk; workerPin(wk).then(ok => { if (ok) { st.worker = wk; draw(); } }); return; }
-      if (b.dataset.c !== undefined) { st.mach = b.dataset.c; if (st.mach && mw(st.mach) && wkList.some(x => x.code === mw(st.mach))) st.worker = mw(st.mach); draw(); needChk(st.mach); return; }
+      if (b.dataset.c !== undefined && b.dataset.c && st.mach && st.mach !== b.dataset.c && mType(b.dataset.c) !== mType(st.mach)) {   // 다른 종류 설비 → 같이 선택 (다시 누르면 해제)
+        const c = b.dataset.c; if (st.more.includes(c)) st.more = st.more.filter(x => x !== c); else { st.more = st.more.filter(x => mType(x) !== mType(c)).concat(c); } draw(); if (st.more.includes(c)) needChk(c); return; }
+      if (b.dataset.c !== undefined && b.dataset.c && st.more.includes(b.dataset.c)) { st.more = st.more.filter(x => x !== b.dataset.c); draw(); return; }
+      if (b.dataset.c !== undefined) { if (!b.dataset.c) st.more = []; st.mach = b.dataset.c; if (st.mach && mw(st.mach) && wkList.some(x => x.code === mw(st.mach))) st.worker = mw(st.mach); draw(); needChk(st.mach); return; }
       if (b.dataset.go) {
         const pend = $('sd-lot').value.trim(); if (pend) add(pend);
         SL.forEach((x, k) => { const pv = $('sd-slot-' + k) && $('sd-slot-' + k).value.trim(); if (pv) setSlot(k, pv); });
         { const mk = SL.findIndex((x, k) => !slot[k]); if (mk >= 0) { draw(); alert(`${SL[mk].label}${SL[mk].code ? '(' + SL[mk].code + ')' : ''} LOT을 찍으세요.\nQuét LOT ${SL[mk].vi}.`); setTimeout(() => $('sd-slot-' + mk) && $('sd-slot-' + mk).focus(), 30); return; } }
         if (st.mach === undefined || (reqM && !st.mach)) { alert(reqM ? '설비를 고르세요. 이 공정은 설비 기록이 필수입니다.\nChọn máy (bắt buộc).' : '설비를 고르세요. (없으면 "설비 없음")\nChọn máy.'); return; }
+        { const nc = st.more.find(c => { const mm = M.mach.find(x => x.code === c); return mm && chkItemsFor(mm).length && !(chkToday(c) && chkToday(c).all_ok); }); if (nc) { needChk(nc) || alert(`${machName(nc)} 일상점검이 NG입니다. 관리자에게 알리세요.`); return; } }   // 같이 고른 설비도 오늘 점검 OK여야 시작
         if (st.mach) { const mm = M.mach.find(x => x.code === st.mach); if (mm && chkItemsFor(mm).length && !chkToday(mm.code)) { if (confirm(`${mm.name} 오늘 일상점검을 아직 안 했습니다. 점검한 뒤 시작하세요.\nChưa kiểm tra máy hôm nay.\n\n[확인]을 누르면 점검 창을 엽니다.`)) { const sib = ms.filter(x => x.code !== mm.code && chkItemsFor(x).length && !chkToday(x.code)).map(x => x.code);
             // ✅ [2026-11-11] 점검을 마치면 이 시작 창으로 돌아와 그대로 시작한다 (설비를 다시 고를 필요 없음)
             ov.style.display = 'none'; checkDlg([mm.code, ...sib], {worker: st.worker, onCancel: () => { ov.style.display = ''; }, onDone: ok => { ov.style.display = ''; if (ok) { const g = ov.querySelector('[data-go]'); if (g) g.click(); } }}); } return; }  if (mm && chkToday(mm.code) && !chkToday(mm.code).all_ok) { alert(`⛔ ${mm.name} 오늘 점검에 NG가 있습니다 (${chkToday(mm.code).note || ''}).\n조치한 뒤 다시 점검해서 전부 OK여야 시작할 수 있습니다.\nMáy có NG — sửa xong rồi kiểm tra lại.`); needChk(mm.code); return; } }
@@ -725,7 +732,7 @@ function startDlg(w){
         if (st.mach && busy(st.mach) && !confirm(`${machName(st.mach)}은(는) ${workName(busy(st.mach).worker_code)}이(가) 사용 중입니다. 그래도 시작할까요?`)) return;
         if (!skillGate(st.worker)) return;
         if (st.mach) LS.set('mes_mw|' + st.mach, st.worker);
-        ov.remove(); res({mach: st.mach, lots: [...slot.filter(Boolean), ...st.lots], worker: st.worker});
+        ov.remove(); res({mach: st.mach, more: st.more.slice(), lots: [...slot.filter(Boolean), ...st.lots], worker: st.worker});
       } };
     if (ms.length === 1 && !busy(ms[0].code)) st.mach = ms[0].code;   // 설비가 1대뿐이면 자동 선택
     draw(); if (st.mach && needChk(st.mach)) {} else setTimeout(() => { const nx = slot.findIndex(z => !z), f = $(nx >= 0 ? 'sd-slot-' + nx : 'sd-lot'); f && f.focus(); }, 50);
@@ -821,19 +828,19 @@ async function fdSave(){
   const mach = $('f-mach') ? $('f-mach').value : f.mach;
   let r;
   const now = new Date().toISOString();
-  if (f.partial && f.run) r = await dbWrite({t: 'insert', table: 'prod_records', row: {wo_id: f.run.wo_id, order_no: f.run.order_no, item_code: f.run.item_code, item_name: f.run.item_name, process_code: f.run.process_code, worker_code: f.run.worker_code, machine_code: f.run.machine_code || null, start_at: now, end_at: now, good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, note: '중간 저장 #' + f.id + (rawNote ? ' · ' + rawNote : ''), lot_out: f.run.lot_out || f.wo.lot || null, status: 'done', device: S.device}});
+  if (f.partial && f.run) r = await dbWrite({t: 'insert', table: 'prod_records', row: {wo_id: f.run.wo_id, order_no: f.run.order_no, item_code: f.run.item_code, item_name: f.run.item_name, process_code: f.run.process_code, worker_code: f.run.worker_code, machine_code: f.run.machine_code || null, ...((f.run.extra_machines || []).length ? {extra_machines: f.run.extra_machines} : {}), start_at: now, end_at: now, good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, note: '중간 저장 #' + f.id + (rawNote ? ' · ' + rawNote : ''), lot_out: f.run.lot_out || f.wo.lot || null, status: 'done', device: S.device}});
   else if (f.id) { const r0 = M.rec.find(x => x.id === f.id) || f.run || {}, prevDay = r0.created_at && new Date(r0.created_at) < today0();   // 전날 시작 → 오늘 완료: 실적 날짜를 오늘로 (현황판·생산일보가 완료한 날 기준이 되게)
     r = await dbWrite({t: 'update', table: 'prod_records', match: {id: f.id}, row: {end_at: now, good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, ...(rawNote || prevDay ? {note: [rawNote || (prevDay ? r0.note : ''), prevDay ? `전날 시작 ${String(r0.start_at || r0.created_at).slice(0, 10)}` : ''].filter(Boolean).join(' · ')} : {}), ...(prevDay ? {created_at: now} : {}), status: 'done', updated_at: now}}); }
   else r = await dbWrite({t: 'insert', table: 'prod_records', row: {wo_id: f.wo.wo_id, order_no: f.wo.order_no, item_code: f.wo.code, item_name: f.wo.name, process_code: S.proc, worker_code: S.worker, machine_code: mach || null, start_at: new Date().toISOString(), end_at: new Date().toISOString(), good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, note: rawNote, lot_out: f.wo.lot || null, status: 'done', device: S.device}});
   if (!r) return;
   lotMemSet(f.wo, f.lots);
-  if (!f.partial && f.id) await machIdleIfFree((M.rec.find(x => x.id === f.id) || f.run || {}).machine_code, f.id);
+  if (!f.partial && f.id) { const rr = M.rec.find(x => x.id === f.id) || f.run || {}; for (const c of [rr.machine_code, ...(rr.extra_machines || [])]) await machIdleIfFree(c, f.id); }
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
 }
 // ✅ [2026-12-11] 작업을 마치면(완료·시작 취소) 그 설비에 다른 진행 중 작업이 없을 때 "가동" → "대기"로 (현황판 녹색이 계속 켜져 있던 문제)
-async function machIdleIfFree(mc, exceptId){ if (!mc) return; if (M.rec.some(x => x.id !== exceptId && x.status === 'running' && x.machine_code === mc)) return;
+async function machIdleIfFree(mc, exceptId){ if (!mc) return; if (M.rec.some(x => x.id !== exceptId && x.status === 'running' && (x.machine_code === mc || (x.extra_machines || []).includes(mc)))) return;
   const cur = M.ev.find(x => x.machine_code === mc && !x.ended_at); if (cur && cur.state === 'run') await setMachine(mc, 'idle', null, null, true); }
-async function cancelRun(id){ if (!confirm('이 작업 시작을 취소할까요? (실적 없이 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', note: '시작 취소', updated_at: new Date().toISOString()}}); if (r) { await machIdleIfFree((M.rec.find(x => x.id === id) || {}).machine_code, id); await loadLive(); render(); toast('시작을 취소했습니다'); } }
+async function cancelRun(id){ if (!confirm('이 작업 시작을 취소할까요? (실적 없이 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', note: '시작 취소', updated_at: new Date().toISOString()}}); if (r) { { const rr = M.rec.find(x => x.id === id) || {}; for (const c of [rr.machine_code, ...(rr.extra_machines || [])]) await machIdleIfFree(c, id); } await loadLive(); render(); toast('시작을 취소했습니다'); } }
 async function voidRec(id){ if (!confirm('이 실적을 취소할까요? (기록은 "취소"로 남습니다)')) return; const r = await dbWrite({t: 'update', table: 'prod_records', match: {id}, row: {status: 'void', updated_at: new Date().toISOString()}}); if (r) { await loadLive(); render(); } }
 
 // ════════ ⚙️ 설비 ════════
