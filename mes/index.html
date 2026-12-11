@@ -627,8 +627,8 @@ async function checkPrev(w, addQty){
   return mine + addQty <= pv || confirm(`이 공정 누계(${N(mine + addQty)})가 앞 공정 "${prev.name}" 양품(${N(pv)})보다 많아집니다. 그래도 저장할까요?`);
 }
 // ✅ [2026-12-10] 찍은 LOT이 MES 반제품 작업지시의 LOT이면, 그 반제품이 마지막 공정까지 끝났는지 확인 (미완성 반제품 투입 방지)
-async function btpLotGate(lots){
-  const hits = (lots || []).map(v => parseLot(v)).map(l => ({l, w: M.wo.find(x => String(x.cat || '').toUpperCase() === 'BTP' && x.lot && x.lot === l.lot)})).filter(x => x.w);
+async function btpLotGate(lots, cur){
+  const hits = (lots || []).map(v => parseLot(v)).map(l => ({l, w: M.wo.find(x => String(x.cat || '').toUpperCase() === 'BTP' && x.lot && x.lot === l.lot)})).filter(x => x.w && !(cur && x.w.wo_id === cur.wo_id));   // 반제품 작업지시 안에서 자기 LOT을 찍은 경우(레이져 탈피 등)는 검사 안 함
   for (const {l, w} of hits) { const fin = routeOf(w).find(p => p.is_final); if (!fin) continue;
     const r = await sb.from('prod_records').select('good_qty').eq('wo_id', w.wo_id).eq('process_code', fin.code).eq('status', 'done').limit(5000); if (r.error) continue;
     if (!(r.data || []).reduce((a, x) => a + (+x.good_qty || 0), 0)) { alert(`⛔ 반제품 LOT ${l.lot}은(는) 아직 "${fin.name}" 공정이 끝나지 않았습니다.\nLOT bán thành phẩm chưa hoàn thành công đoạn cuối.\n\n${w.order_no} ${w.name}\n완성된 반제품만 투입하세요.`); return false; } }
@@ -638,7 +638,7 @@ async function startJob2(w){
   if (!(await checkPrev(w, null))) return;
   await qcxLoad();
   const sd = await startDlg(w); if (!sd) return;
-  if (!(await btpLotGate(sd.lots))) return;
+  if (!(await btpLotGate(sd.lots, w))) return;
   const mach = sd.mach, lots = sd.lots, wk = sd.worker;
   const dup = M.rec.find(r => r.status === 'running' && r.wo_id === w.wo_id && r.process_code === S.proc && r.worker_code === wk && (r.machine_code || '') === (mach || ''));
   if (dup) { toast(`⏱ ${workName(wk)}이(가) ${hm(dup.start_at)}에 시작한 작업이 있습니다. 위 "진행 중"에서 종료하세요.`, 3500); return; }
@@ -804,7 +804,7 @@ async function fdSave(){
   const w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
   const done = M.rec.filter(r => r.wo_id === f.wo.wo_id && r.process_code === S.proc && r.status === 'done').reduce((a,r) => a + (+r.good_qty||0), 0);
   if (w && !(await checkPrev(w, good))) return;
-  if (!(await btpLotGate(f.lots))) return;
+  if (!(await btpLotGate(f.lots, w))) return;
   if (plan && done + good > plan * 1.1 && !confirm(`이 공정 양품 누계가 계획(${N(plan)})보다 많아집니다 (${N(done + good)}). 그래도 저장할까요?`)) return;
   const lots = f.lots.map(parseLot);
   const mach = $('f-mach') ? $('f-mach').value : f.mach;
