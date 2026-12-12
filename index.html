@@ -20812,12 +20812,12 @@ async function vpLoad(){
   if (!VP._cfgP) VP._cfgP = vpCfgLoad().catch(() => {}).finally(() => { VP._cfgP = null; });
 }
 async function vpCfgLoad(){
-  try { const c = await api('getHQStore', {store: 'hqcfg'}); if (c && c.ok) { const f = id => ((c.data || []).find(x => x.id === id) || {}).d || ''; VP.seal = f('vn_seal'); VP.sign = f('vn_sig'); } } catch (e) {}
+  try { const c = await api('getHQStore', {store: 'hqcfg'}); if (c && c.ok) { const f = id => ((c.data || []).find(x => x.id === id) || {}).d || '', dl = id => !!((c.data || []).find(x => x.id === id) || {}).deleted; VP.seal = f('vn_seal'); VP.sign = f('vn_sig'); VP.sealDel = dl('vn_seal'); VP.signDel = dl('vn_sig'); } } catch (e) {}
   // 마스터가 열면: 구매용 사본이 비어 있고 인보이스 도장·서명이 있으면 자동으로 복사 (직원 화면에서도 찍히도록)
   try { if (vpCanApprove() && (!VP.seal)) { let A = '', T = ''; try { A = invImg('seal'); T = invImg('title'); } catch (e) {}
     if (!A && !T && typeof loadCost === 'function') { await loadCost(); try { A = invImg('seal'); T = invImg('title'); } catch (e) {} }
     const now = new Date().toISOString();
-    if (A && !VP.seal) { const d = await vpUrlShrink(A, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) VP.seal = d; }
+    if (A && !VP.seal && !VP.sealDel) { const d = await vpUrlShrink(A, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) VP.seal = d; }
     } } catch (e) {}
 }
 async function vpSave(rec){ rec.updatedBy = CURRENT_USER || ''; rec.updatedAt = new Date().toISOString(); return qmPut('vpur', rec); }
@@ -21043,10 +21043,11 @@ async function vpSealSet(id, file){
   if (!file && !confirm('삭제할까요?')) return;
   const d = file ? await vpImgShrink(file, id === 'vn_seal' ? 360 : 420).catch(() => '') : '';
   if (file && !d) { alert('이미지를 읽지 못했습니다.'); return; }
-  if (await qmPut('hqcfg', {id, d, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''})) { if (id === 'vn_seal') VP.seal = d; else VP.sign = d; vpSealDlg(); renderVP({local: true}); }
+  // ✅ [2026-12-12] 삭제는 '지움' 표시(deleted)로 남겨서, 인쇄 때 인보이스 도장으로 자동 재생성되지 않게 한다
+  if (await qmPut('hqcfg', {id, d, deleted: !file, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''})) { if (id === 'vn_seal') { VP.seal = d; VP.sealDel = !file; } else { VP.sign = d; VP.signDel = !file; } vpSealDlg(); renderVP({local: true}); }
 }
 // 출고 인보이스 '서류에 넣을 도장·서명'(seal: 회사 도장·서명, title: 직함 도장)이 있으면 그것을 쓴다 (원가 권한으로 불러온 경우)
-const vpSealImg = () => { try { return invImg('seal') || VP.seal; } catch (e) { return VP.seal; } };
+const vpSealImg = () => { if (VP.sealDel) return ''; try { return invImg('seal') || VP.seal; } catch (e) { return VP.seal; } };   // 삭제했으면 인보이스 도장도 쓰지 않음
 // 승인란 서명: 회사 도장·서명 이미지에서 빨간 도장을 빼고 서명 획(파랑·검정)만 뽑아낸다
 async function vpSigFromSeal(url){ try { const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
   const w = im.width, h = im.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
@@ -21058,7 +21059,7 @@ async function vpSigFromSeal(url){ try { const im = await new Promise((ok, no) =
   g.putImageData(D, 0, 0); const pd = 4; x0 = Math.max(0, x0 - pd); y0 = Math.max(0, y0 - pd); x1 = Math.min(w - 1, x1 + pd); y1 = Math.min(h - 1, y1 + pd);
   const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(cv, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
   return o.toDataURL('image/png'); } catch (e) { return ''; } }
-const vpTitleImg = () => VP.sign || '';
+const vpTitleImg = () => VP.signDel ? '' : (VP.sign || '');
 async function vpUrlShrink(url, maxW){ const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
   let w = im.width, h = im.height; const k = Math.min(1, maxW / w); w = Math.round(w * k); h = Math.round(h * k);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
@@ -21069,7 +21070,8 @@ async function vpSealFromInvoice(){
   if (!a && !b) { try { await loadCost(); a = invImg('seal'); b = invImg('title'); } catch (e) {} }
   if (!a && !b) { alert('인보이스 도장·서명을 불러오지 못했습니다. 마스터(원가 권한)로 로그인한 뒤 다시 눌러 주세요.'); return; }
   const now = new Date().toISOString();
-  if (a) { const d = await vpUrlShrink(a, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) VP.seal = d; }
+  if (a) { const d = await vpUrlShrink(a, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) { VP.seal = d; VP.sealDel = false; } }
+  if (VP.signDel) { VP.sign = ''; VP.signDel = false; }
   const sg = VP.sign ? '' : await vpSigFromSeal(a || VP.seal); if (sg && await qmPut('hqcfg', {id: 'vn_sig', d: sg, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'from seal'})) VP.sign = sg;
   vpSealDlg(); renderVP({local: true});
 }
@@ -21090,13 +21092,13 @@ const VP_FORM_CSS = `@page{size:A4 portrait;margin:8mm 8mm 10mm}*{box-sizing:bor
 async function vpEnsureSeal(){
   const has = () => { try { return !!(invImg('seal') || invImg('title')); } catch (e) { return false; } };
   {
-    try { const c = await api('getHQStore', {store: 'hqcfg'}); if (c && c.ok) { const f = id => ((c.data || []).find(x => x.id === id) || {}).d || ''; VP.seal = f('vn_seal') || VP.seal; VP.sign = f('vn_sig') || VP.sign; } } catch (e) {}
+    try { const c = await api('getHQStore', {store: 'hqcfg'}); if (c && c.ok) { const f = id => ((c.data || []).find(x => x.id === id) || {}).d || '', dl = id => !!((c.data || []).find(x => x.id === id) || {}).deleted; VP.sealDel = dl('vn_seal'); VP.signDel = dl('vn_sig'); VP.seal = VP.sealDel ? '' : (f('vn_seal') || VP.seal); VP.sign = VP.signDel ? '' : (f('vn_sig') || VP.sign); } } catch (e) {}
   }
   if (!has() && !(VP.seal && VP.sign) && (isMaster || (typeof hqCan === 'function' && hqCan('cost', 'R')))) { try { await loadCost(); } catch (e) {} }
   // 마스터·원가 권한자가 인쇄하면 구매용 사본도 만들어 둔다(직원 인쇄용)
   try { const A = invImg('seal'), T = invImg('title'), now = new Date().toISOString();
-    if (A && !VP.seal) { const d = await vpUrlShrink(A, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) VP.seal = d; }
-    if (!VP.sign) { const sg = await vpSigFromSeal(A || VP.seal); if (sg) { VP.sign = sg; if (isMaster) await qmPut('hqcfg', {id: 'vn_sig', d: sg, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'from seal'}); } } } catch (e) {}
+    if (A && !VP.seal && !VP.sealDel) { const d = await vpUrlShrink(A, 380); if (await qmPut('hqcfg', {id: 'vn_seal', d, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'invoice seal'})) VP.seal = d; }
+    if (!VP.sign && !VP.signDel) { const sg = await vpSigFromSeal(A || VP.seal); if (sg) { VP.sign = sg; if (isMaster) await qmPut('hqcfg', {id: 'vn_sig', d: sg, updatedAt: now, updatedBy: CURRENT_USER || '', src: 'from seal'}); } } } catch (e) {}
 }
 async function vpWin(title, body){ const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해 주세요.'); return; }
   w.document.write('<p style="font:14px sans-serif;padding:20px">도장·서명 불러오는 중… / Đang tải…</p>');
