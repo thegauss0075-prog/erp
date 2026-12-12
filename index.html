@@ -4478,6 +4478,20 @@ async function printWO(id) {
     </tr>`;
   }).join('') : `<tr><td colspan="3" style="${matCellBase};width:100%;text-align:center;color:#888">등록된 투입 자재가 없습니다.</td></tr>`;
 
+  // ✅ [2026-12-12] 불량·재불출 — 이 작업지시(지시번호·LOT)로 등록된 불량(완제품·반제품·자재)과 그 불량 때문에 다시 내준 자재(불량 대체 출고).
+  //    불량품은 자재팀에 인계하므로 인계·인수 서명란을 둔다. 인쇄 때 불량이 아직 없으면 빈 줄을 두어 손으로 적는다.
+  const ngKey = [wo.orderNo, wo.lot].filter(Boolean), ngCat = c => ({TP: '완제품', BTP: '반제품'})[c] || '자재';
+  const ngRows = (typeof ngLog !== 'undefined' ? ngLog : []).filter(l => l.type === 'ng-in' && ngKey.some(k => String(l.note || '').includes(k)))
+    .sort((a, b) => String(a.dt).localeCompare(String(b.dt)));
+  const reIss = WO_MAT.filter(r => r.workOrderId === wo.id && (r.ngRefId || r.ngRefLabel));
+  const reOf = l => reIss.filter(r => String(r.ngRefId) === String(l.id));
+  const reTxt = r => `${r.name || r.code} ${(+r.qty || 0).toLocaleString()}${r.unit || ''}${r.lot && r.lot !== '__nolot__' ? ' <span style="font-family:monospace">(' + r.lot + ')</span>' : ''}`;
+  const ngLines = ngRows.map(l => `<tr><td style="${matCellBase}">${ngCat(l.cat)}</td><td style="${matCellBase}">${l.name || ''} <span style="font-weight:700;font-family:monospace">${l.code || ''}</span></td>
+      <td style="${matCellBase};text-align:right">${(+l.qty || 0).toLocaleString()} ${l.unit || ''}</td><td style="${matCellBase}">${[l.reason, String(l.note || '').replace(/\[실적 [^\]]*\]\s*/, '')].filter(Boolean).join(' · ')}</td>
+      <td style="${matCellBase}">${reOf(l).map(reTxt).join('<br>')}</td></tr>`);
+  reIss.filter(r => !ngRows.some(l => String(l.id) === String(r.ngRefId))).forEach(r => ngLines.push(`<tr><td style="${matCellBase}">-</td><td style="${matCellBase};color:#555">${r.ngRefLabel ? String(r.ngRefLabel).slice(0, 60) : '(불량 건 미지정)'}</td><td style="${matCellBase}"></td><td style="${matCellBase}"></td><td style="${matCellBase}">${reTxt(r)}</td></tr>`));
+  while (ngLines.length < 3) ngLines.push(`<tr>${('<td style="' + matCellBase + ';height:22px"></td>').repeat(5)}</tr>`);
+  const ngTot = ngRows.reduce((a, l) => a + (l.cat === 'TP' || l.cat === 'BTP' ? (+l.qty || 0) : 0), 0);
   document.getElementById('wo-print-area').innerHTML = `
     <div style="font-family:'Malgun Gothic','맑은 고딕',Arial,sans-serif;color:#000;padding:0;max-width:194mm;margin:0 auto">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px">
@@ -4518,6 +4532,24 @@ async function printWO(id) {
       <table style="width:100%;border-collapse:collapse;table-layout:fixed;break-inside:avoid">
         <colgroup><col style="width:50%"><col style="width:50%"></colgroup>
         <tr>${signBox('생산팀')}${signBox('자재팀')}</tr>
+      </table>
+
+      <div style="font-size:12.5px;font-weight:700;margin:12px 0 5px;break-after:avoid">■ 불량 · 재불출${ngTot ? ` <span style="font-weight:400;font-size:11px">(제품 불량 ${ngTot.toLocaleString()} ${wo.unit || ''} · 계획 ${(+wo.planQty || 0).toLocaleString()} / 실적 ${(+wo.producedQty || 0).toLocaleString()})</span>` : ''}</div>
+      <table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:8px;break-inside:avoid">
+        <colgroup><col style="width:10%"><col style="width:32%"><col style="width:12%"><col style="width:20%"><col style="width:26%"></colgroup>
+        <thead><tr>
+          <th style="${matCellBase};background:#fff1f2;text-align:left">구분</th>
+          <th style="${matCellBase};background:#fff1f2;text-align:left">불량 품목</th>
+          <th style="${matCellBase};background:#fff1f2;text-align:right">불량 수량</th>
+          <th style="${matCellBase};background:#fff1f2;text-align:left">불량 사유</th>
+          <th style="${matCellBase};background:#fff1f2;text-align:left">재불출 자재 (LOT)</th>
+        </tr></thead>
+        <tbody>${ngLines.join('')}</tbody>
+      </table>
+      <div style="font-size:12.5px;font-weight:700;margin-bottom:5px;break-after:avoid">■ 불량품 인계 · 재불출 확인 (서명)</div>
+      <table style="width:100%;border-collapse:collapse;table-layout:fixed;break-inside:avoid">
+        <colgroup><col style="width:50%"><col style="width:50%"></colgroup>
+        <tr>${signBox('생산팀 (불량품 인계 · 재불출 수령)')}${signBox('자재팀 (불량품 인수 · 재불출)')}</tr>
       </table>
     </div>`;
 
