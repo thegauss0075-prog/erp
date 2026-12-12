@@ -21218,10 +21218,12 @@ function vpFilters(){
     ${vpDeptSeg()}
     <select class="pl-btn" onchange="VP.cat=this.value;renderVP({local:true})"><option value="">전체 종류</option>${Object.entries(VP_CAT).map(([k, v]) => `<option value="${k}" ${VP.cat === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 }
-function vpLedgerRows(){ const q = VP.q.toLowerCase(); return vpLedger().filter(x => x.y === VP.year && (!VP.dept || x.d.dept === VP.dept) && (!VP.cat || x.l.cat === VP.cat) && (!VP.sup || x.l.sup === VP.sup) && (!q || [x.l.name, x.l.spec, x.l.sup, x.d.no].join(' ').toLowerCase().includes(q))); }
+function vpLedgerRows(){ const q = VP.q.toLowerCase(); return vpLedger().filter(x => x.y === VP.year && (!VP.lmon || x.m === +VP.lmon) && (!VP.dept || x.d.dept === VP.dept) && (!VP.cat || x.l.cat === VP.cat) && (!VP.sup || x.l.sup === VP.sup) && (!q || [x.l.name, x.l.spec, x.l.sup, x.d.no].join(' ').toLowerCase().includes(q))); }
 function vpLedgerHtml(){
   const R = vpLedgerRows().sort((a, b) => String(b.od).localeCompare(String(a.od))), tot = R.reduce((a, x) => a + x.amt, 0), miss = R.filter(x => x.miss > 0);
-  return `<div class="pl-head"><div><div class="pl-title">구매 대장</div><div class="pl-period">발주된 품목 전체 · ${R.length}건 · ${vpN(tot)} VND${miss.length ? ` · <b class="part">미입고 ${miss.length}건</b>` : ''}</div></div><span style="flex:1"></span>${vpFilters()}
+  // ✅ [2026-12-12] 월별 보기 — 주문일 기준 (연도 + 월)
+  const yl = vpLedger().filter(x => x.y === VP.year), lmonSel = `<select class="pl-btn" style="font-weight:700;${VP.lmon ? 'background:#EEF2FF;border-color:#4338CA;color:#4338CA' : ''}" onchange="VP.lmon=this.value;renderVP({local:true})"><option value="">전체 월</option>${Array.from({length: 12}, (_, i) => i + 1).map(m => { const n = yl.filter(x => x.m === m).length; return `<option value="${m}" ${+VP.lmon === m ? 'selected' : ''} ${n ? '' : 'style="color:#9CA3AF"'}>${m}월${n ? ' (' + n + '건)' : ''}</option>`; }).join('')}</select>${VP.lmon ? `<button class="pl-btn" onclick="VP.lmon=String(Math.max(1,+VP.lmon-1));renderVP({local:true})">◀</button><button class="pl-btn" onclick="VP.lmon=String(Math.min(12,+VP.lmon+1));renderVP({local:true})">▶</button>` : ''}`;
+  return `<div class="pl-head"><div><div class="pl-title">구매 대장</div><div class="pl-period">${VP.lmon ? VP.year + '년 ' + VP.lmon + '월' : '발주된 품목 전체'} · ${R.length}건 · ${vpN(tot)} VND${miss.length ? ` · <b class="part">미입고 ${miss.length}건</b>` : ''}</div></div><span style="flex:1"></span>${vpFilters()}${lmonSel}
       <input class="pl-btn" placeholder="품명·업체·번호" value="${vpE(VP.q)}" onchange="VP.q=this.value;renderVP({local:true})" style="width:170px"><button class="pl-btn" onclick="vpLedgerXlsx()">엑셀</button></div>
     <div class="pl-tw"><table class="pl-t vp-t" style="min-width:1150px"><thead><tr><th>주문일</th><th>종류</th><th>부서</th><th style="text-align:left">공급업체</th><th style="text-align:left">품명</th><th>규격</th><th class="num">수량</th><th>단위</th><th class="num">단가</th><th class="num">금액</th><th>입고일</th><th class="num">입고</th><th class="num">미입고</th><th>번호</th></tr></thead><tbody>
     ${R.map(x => `<tr style="cursor:pointer" onclick="vpEdit('${vpE(x.d.id)}')"><td>${vpE(x.od)}</td><td>${vpE(x.l.cat)}</td><td>${vpE(VP_DEPT[x.d.dept] || x.d.dept)}</td><td class="wrap" style="min-width:150px">${vpE(x.l.sup)}</td><td class="wrap"><b>${vpE(x.l.name)}</b>${x.l.code ? `<div class="pl-sub">${vpE(x.l.code)}</div>` : ''}</td><td>${vpE(x.l.spec || '')}</td>
@@ -21229,7 +21231,7 @@ function vpLedgerHtml(){
 }
 function vpLedgerXlsx(){
   const rows = vpLedgerRows().map(x => ({'주문일': x.od, '월': x.m, '종류': VP_CAT[x.l.cat] || x.l.cat, '부서': VP_DEPT[x.d.dept] || x.d.dept, '공급업체': x.l.sup, '품명': x.l.name, 'ERP 품목': x.l.code || '', '규격': x.l.spec || '', '수량': +x.l.qty || 0, '단위': x.l.unit || '', '단가': +x.l.price || 0, '금액': x.amt, '입고일': x.l.recvDate || '', '입고 수량': +x.l.recvQty || 0, '미입고': x.miss, '구매번호': x.d.no}));
-  const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '구매대장'); XLSX.writeFile(wb, `법인구매대장_${VP.year}.xlsx`);
+  const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '구매대장'); XLSX.writeFile(wb, `법인구매대장_${VP.year}${VP.lmon ? '-' + String(VP.lmon).padStart(2, '0') : ''}.xlsx`);
 }
 // ── 구매 보고서 (엑셀 피벗 대체) ─────────────────────────
 function vpReportHtml(){
