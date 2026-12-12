@@ -21346,7 +21346,7 @@ async function vpImportReport(wb){
 <script>
 // ═══ 🕘 [2026-12-12] 근태 (Chấm công) — 법인장 요청: 엑셀 근태표(TOTAL·Attendance·휴가현황·식수)를 ERP로
 //   저장소: HQ 저장소 'att' (Code.gs) — 레코드 종류
-//     cfg              : {editors: [법인 계정 아이디]}  — 입력 가능한 사람 (마스터·법인 관리자는 항상 가능)
+//     cfg              : {editors: [법인 계정 아이디]}  — 근태 탭을 보고 입력할 수 있는 사람 (마스터 외에는 이 목록만)
 //     e|사번           : 직원 {code,name,dept,pos,title,join,official,quit,active,ord, lv:{연도:{carry,acc[12],used[12]}}}
 //     m|YYYY-MM        : 달 설정 {hol:[공휴일 날짜], meal:{일:{d,dO,n,nO,g}} 식수 수정값}
 //     a|YYYY-MM|사번   : 근태 {d:{일:코드}, od:{일:주간잔업h}, on:{일:야간잔업h}}
@@ -21379,14 +21379,14 @@ const attRecs = () => (typeof HQS !== 'undefined' && HQS.att) || [];
 const attGet = id => attRecs().find(r => String(r.id) === id);
 const attVnId = () => { try { return safeLSGet('erp_vnid', '') || ''; } catch (e) { return ''; } };
 function attIsEditor(){ const c = attGet('cfg') || {}, me = attVnId(); return !!(me && (c.editors || []).map(s => String(s).trim().toLowerCase()).includes(me.toLowerCase())); }
-function attCanView(){ return !!(isMaster || USER_ROLE === 'admin' || attIsEditor()); }
+function attCanView(){ return !!(isMaster || (USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && attIsEditor())); }   // [2026-12-12] 법인장 + 지정 담당자만 (법인 관리자 계정도 안 보임)
 function attCanEdit(){ return attCanView(); }
 function attTabUI(){
   const b = document.getElementById('tb-att'); if (!b) return;
   // 직원 계정은 편집 권한이 있는지 저장소를 봐야 알 수 있다 → 한 번 불러온 뒤 다시 판단
-  const show = USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && (isMaster || USER_ROLE === 'admin' || (USER_ROLE === 'user' && attIsEditor()));
+  const show = !!isMaster || (USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && attIsEditor());
   b.style.display = show ? '' : 'none';
-  if (USER_ROLE === 'user' && !ATT.loaded && !ATT._probe && attVnId()) { ATT._probe = true; attLoad().then(() => { ATT._probe = false; attTabUI(); }).catch(() => { ATT._probe = false; }); }
+  if (!isMaster && (USER_ROLE === 'user' || USER_ROLE === 'admin') && !ATT.loaded && !ATT._probe && attVnId()) { ATT._probe = true; attLoad().then(() => { ATT._probe = false; attTabUI(); }).catch(() => { ATT._probe = false; }); }
   const sec = document.getElementById('tab-att'); if (!show && sec && sec.classList.contains('on')) go('dashboard');
 }
 async function attLoad(){
@@ -21464,7 +21464,7 @@ function attMeals(ym){
 // ── 화면
 async function renderAtt(opts){
   opts = opts || {}; const el = document.getElementById('att-body'); if (!el) return;
-  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장·관리자·지정된 담당자만 볼 수 있습니다.</div>'; return; }
+  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.</div>'; return; }
   if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
   if (!ATT.ym) ATT.ym = attYM(); if (!ATT.y) ATT.y = ATT.ym.slice(0, 4);
   const tab = (k, t) => `<button class="${ATT.view === k ? 'on' : ''}" onclick="ATT.view='${k}';renderAtt({local:true})">${t}</button>`;
@@ -21589,7 +21589,7 @@ function attEmpHtml(){
   return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><b style="font-size:16px">직원 ${emps.filter(e => e.active !== false).length}명</b><span style="flex:1"></span>
       ${ed ? `<button class="pl-btn" onclick="attEmpEdit(null)">＋ 직원 추가</button><button class="pl-btn" onclick="attMesImport()">MES 작업자 불러오기</button><button class="pl-act" style="padding:7px 14px" onclick="attImportPick()">📤 근태표 엑셀 가져오기</button>` : ''}</div>
     <div class="pl-tw"><table class="pl-t" style="min-width:900px"><thead><tr><th>순서</th><th>사번</th><th>이름</th><th>부서</th><th>공정</th><th>직무</th><th>입사일</th><th>정식(수습 끝)</th><th>퇴사일</th><th>상태</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">아직 직원이 없습니다. 근태표 엑셀을 가져오면 직원·근태·연차가 함께 들어옵니다.</td></tr>'}</tbody></table></div>
-    ${isMaster ? `<div style="margin-top:16px;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;max-width:760px"><b>근태 입력 담당자</b> <span style="font-size:12px;color:#6B7280">— 법인장·법인 관리자 계정은 항상 가능. 여기 적은 법인 직원 아이디(예: hong)도 근태 화면을 보고 입력할 수 있습니다.</span>
+    ${isMaster ? `<div style="margin-top:16px;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;max-width:760px"><b>근태 입력 담당자</b> <span style="font-size:12px;color:#6B7280">— 근태 탭은 법인장과 여기 적은 법인 직원 아이디만 볼 수 있습니다 (법인 관리자 계정도 안 보임).</span>
       <div style="display:flex;gap:6px;margin-top:8px"><input id="att-editors" class="pl-btn" style="flex:1;text-align:left" value="${attE((cfg.editors || []).join(', '))}" placeholder="아이디, 아이디"><button class="pl-btn" onclick="attEditorsSave()">저장</button></div></div>` : ''}
     <div style="font-size:11.5px;color:#6B7280;margin-top:8px">사번은 MES 작업자 코드와 같습니다(TGVN-xxx). 같은 사번이면 MES 배치표·작업자 선택에서 그날 연차·결근자를 자동으로 뺍니다.</div>`;
 }
