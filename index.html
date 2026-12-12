@@ -21898,23 +21898,24 @@ async function attPayExport(){
   const hdrFill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFE7EEF7'}}, offFill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFFDE2E2'}};
   const K = 11, SUM = ['AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY', 'AZ', 'BA', 'BB', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI'];
   const col = L => L.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
-  const HD = {AP: 'Ngày đi làm tte( bao gồm cả ngày nghỉ)', AQ: 'Giờ làm thường - ngày', AR: 'Giờ làm thường - đêm', AS: 'Giờ tăng ca - ngày thường', AT: 'Giờ làm chủ nhật - ngày', AU: 'Giờ tăng ca - đêm thường', AV: 'Giờ làm chủ nhật -  đêm', AW: 'Giờ làm lễ - ngày', AX: 'Giờ làm lễ - Đêm', AY: 'Phút Đi muộn\nvề sớm (hours)', AZ: 'Ngày thường đi làm ttế ', BA: 'Phép năm (F,F/2)', BB: 'Tổng Công\n 100%\n(100% + Phép-OT)', BC: 'Công \n85%', BD: 'Nghỉ 70%\n lương', BE: 'Lễ (H)', BF: 'Chế độ (cưới, tang,…)', BG: 'Nghỉ ko lương 무급 휴가\n(Ro/ Ro/2)', BH: 'Số ngày nghỉ ko lương ko trừ chuyên cần Ro+', BI: 'Nghỉ bảo hiểm'};
-  ws.getCell('A5').value = `BẢNG CHẤM CÔNG THÁNG ${String(m).padStart(2, '0')}/${y}`; ws.getCell('A5').font = {...font, size: 14, bold: true};
-  ws.getCell('B7').value = 'Năm'; ws.getCell('C7').value = y; ws.getCell('B8').value = 'Tháng'; ws.getCell('C8').value = m;
+  const HD = {AP: 'Ngày đi làm tte (bao gồm cả ngày nghỉ)\n실근무일', AQ: 'Giờ làm thường - ngày\n주간 근무시간', AR: 'Giờ làm thường - đêm\n야간 근무시간', AS: 'Giờ tăng ca - ngày thường\n평일 잔업', AT: 'Giờ làm chủ nhật - ngày\n일요일 주간', AU: 'Giờ tăng ca - đêm thường\n평일 야간잔업', AV: 'Giờ làm chủ nhật - đêm\n일요일 야간', AW: 'Giờ làm lễ - ngày\n공휴일 주간', AX: 'Giờ làm lễ - Đêm\n공휴일 야간', AY: 'Phút Đi muộn về sớm (hours)\n지각·조퇴', AZ: 'Ngày thường đi làm ttế\n평일 근무일', BA: 'Phép năm (F,F/2)\n연차', BB: 'Tổng Công 100% (100% + Phép-OT)\n유급 합계 100%', BC: 'Công 85%\n수습 85%', BD: 'Nghỉ 70% lương\n휴무 70%', BE: 'Lễ (H)\n공휴일', BF: 'Chế độ (cưới, tang,…)\n경조사', BG: 'Nghỉ ko lương (Ro/ Ro/2)\n무급 휴가', BH: 'Số ngày nghỉ ko lương ko trừ chuyên cần (CL)\n무급 (개근 차감 없음)', BI: 'Nghỉ bảo hiểm\n보험 휴가'};
+  ws.getCell('A5').value = `BẢNG CHẤM CÔNG THÁNG ${String(m).padStart(2, '0')}/${y}  ·  ${y}년 ${m}월 근태표 (급여용)`; ws.getCell('A5').font = {...font, size: 14, bold: true};
+  ws.getCell('B7').value = 'Năm 연도'; ws.getCell('C7').value = y; ws.getCell('B8').value = 'Tháng 월'; ws.getCell('C8').value = m;
+  ATT_CODES.forEach((k, i) => { const c = ws.getCell(1 + (i % 8), 14 + Math.floor(i / 8) * 9); c.value = `${k[0]}: ${k[2]} · ${k[1]}`; c.font = {...font, size: 9}; });
   ws.getCell('A2').value = 'ERP 근태에서 만든 급여용 시트 · Tạo từ ERP chấm công — 급여 파일의 Attendance 시트를 이것으로 바꾸면 됩니다 (칸 위치 같음)'; ws.getCell('A2').font = {...font, italic: true, color: {argb: 'FF0F766E'}};
-  ['STT', 'HỌ & TÊN', 'ID', 'Ngày vào\n입사 일', 'Ngày chính thức\n공식일', 'Bộ phận', 'Vị trí', '', '', 'Ngày'].forEach((h, i) => { const c = ws.getCell(10, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; });
-  ws.getCell(11, 10).value = 'Thứ';
+  ['STT\n순번', 'HỌ & TÊN\n성명', 'ID\n사번', 'Ngày vào\n입사일', 'Ngày chính thức\n정식일', 'Bộ phận\n부서', 'Vị trí\n직무', '', '', 'Ngày\n일'].forEach((h, i) => { const c = ws.getCell(10, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; });
+  ws.getCell(11, 10).value = 'Thứ 요일';
   for (let d = 1; d <= 31; d++) { const c = ws.getCell(10, K + d - 1), w = ws.getCell(11, K + d - 1); ws.getCell(9, K + d - 1).value = d;
     if (d <= n) { c.value = new Date(Date.UTC(y, m - 1, d)); c.numFmt = 'dd'; const t = attDayType(ym, d); w.value = t === 'le' ? 'Lễ' : attDowTxt(attDow(ym, d)); if (t !== 'n') { c.fill = offFill; w.fill = offFill; } }
     ws.getColumn(K + d - 1).width = 4.2; }
   SUM.forEach(L => { const c = ws.getCell(10, col(L)); c.value = HD[L]; c.fill = hdrFill; c.font = {...font, bold: true}; ws.getColumn(col(L)).width = 10; });
-  ws.getCell(10, col('BJ')).value = 'Ký nhận';
+  ws.getCell(10, col('BJ')).value = 'Ký nhận\n서명';
   [['AQ', 1], ['AR', 1.3], ['AS', 1.5], ['AT', 2], ['AU', 2.1], ['AV', 2.7], ['AW', 3], ['AX', 3.9]].forEach(([L, v]) => ws.getCell(12, col(L)).value = v);
-  ws.getRow(10).height = 66; [5, 24, 11, 11, 11, 10, 12, 2, 2, 8].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  ws.getRow(10).height = 92; ws.getRow(12).getCell(10).value = 'Hệ số 배율'; [6, 24, 11, 11, 11, 10, 12, 2, 2, 14].forEach((w, i) => ws.getColumn(i + 1).width = w);
   let row = 13;
   emps.forEach((e, i) => { const r = attRowCur(ym, e.code), P = attPayCalc(ym, e);
     [i + 1, e.name, e.code, e.join ? new Date(e.join + 'T00:00:00Z') : '', e.official ? new Date(e.official + 'T00:00:00Z') : '', e.dept || '', e.title || e.pos || ''].forEach((v, k) => { const c = ws.getCell(row, k + 1); c.value = v; if (v instanceof Date) c.numFmt = 'yyyy-mm-dd'; });
-    ['Ca ngày', 'TC ngày', 'Ca đêm', 'TC đêm'].forEach((kd, j) => { ws.getCell(row + j, 10).value = kd; if (j) ws.getCell(row + j, 1).value = i + 1;
+    ['Ca ngày 주간', 'TC ngày 잔업', 'Ca đêm 야간', 'TC đêm 야간잔업'].forEach((kd, j) => { ws.getCell(row + j, 10).value = kd; if (j) ws.getCell(row + j, 1).value = i + 1;
       for (let d = 1; d <= n; d++) { const cd = String((r.d || {})[d] || ''), cell = ws.getCell(row + j, K + d - 1); let v = '';
         if (j === 0) v = cd === 'X' ? 8 : cd === 'V1' ? '' : (cd && isFinite(+cd) ? +cd : cd); else if (j === 1) v = +(r.od || {})[d] || ''; else if (j === 2) v = cd === 'V1' ? 8 : ''; else v = +(r.on || {})[d] || '';
         cell.value = v; if (attDayType(ym, d) !== 'n') cell.fill = offFill; } });
@@ -21922,7 +21923,7 @@ async function attPayExport(){
     row += 4; });
   for (let r = 9; r < row; r++) for (let c = 1; c <= col('BJ'); c++) { const x = ws.getCell(r, c); x.border = B; x.font = x.font && x.font.bold ? {...font, bold: true} : font; x.alignment = {vertical: 'middle', horizontal: c === 2 ? 'left' : 'center', wrapText: r === 10}; }
   ws.views = [{state: 'frozen', xSplit: 3, ySplit: 12}];
-  ws.getCell(row + 1, 2).value = 'NGƯỜI LẬP BIỂU (작성)'; ws.getCell(row + 2, 2).value = 'Ký & ghi rõ họ tên';
+  ws.getCell(row + 1, 2).value = 'NGƯỜI LẬP BIỂU (작성자)'; ws.getCell(row + 2, 2).value = 'Ký & ghi rõ họ tên (서명·성명)';
   const buf = await wb.xlsx.writeBuffer(), aEl = document.createElement('a'); aEl.href = URL.createObjectURL(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   aEl.download = `급여용_Attendance_${ym}${Object.keys(ATT.chg).length ? '_저장전' : ''}.xlsx`; document.body.appendChild(aEl); aEl.click(); setTimeout(() => { URL.revokeObjectURL(aEl.href); aEl.remove(); }, 1000);
 }
