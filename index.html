@@ -21478,16 +21478,7 @@ function attMeals(ym){
 // ── 화면 (2026-12-12 v2: 단순화 · 한국어/베트남어 함께) ─────────────────
 const attBi = (ko, vi) => `${ko}<span class="att-vi">${vi}</span>`;
 const attNum = v => v ? +(+v).toFixed(2) : '';
-async function renderAtt(opts){
-  opts = opts || {}; const el = document.getElementById('att-body'); if (!el) return; try { attPopClose(); } catch (e) {}
-  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.<br>Chỉ Giám đốc và người phụ trách được chỉ định mới xem được chấm công.</div>'; return; }
-  if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중… / Đang tải…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
-  if (!ATT.ym) ATT.ym = attYM(); if (!ATT.y) ATT.y = ATT.ym.slice(0, 4);
-  const tabs = [['grid', '월 근태', 'Chấm công'], ['sum', '근무시간', 'Giờ công'], ['leave', '연차', 'Phép năm'], ['meal', '식수', 'Suất ăn'], ['ins', '보험·노조', 'Bảo hiểm'], ['emp', '직원', 'Nhân viên']];
-  const body = ATT.view === 'grid' ? attGridHtml() : ATT.view === 'leave' ? attLeaveHtml() : ATT.view === 'meal' ? attMealHtml() : ATT.view === 'sum' ? attSumHtml() : ATT.view === 'ins' ? attInsHtml() : attEmpHtml();
-  const nChg = Object.keys(ATT.chg).length;
-  el.innerHTML = `<div class="att">
-  <style>
+const ATT_CSS = `<style>
     .att{--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--soft:#F8FAFC;--acc:#0F766E;color:var(--ink);font-variant-numeric:tabular-nums;max-width:1500px}
     .att-vi{display:block;font-size:10.5px;font-weight:400;color:var(--mut);line-height:1.2;margin-top:1px}
     .att-tabs{display:flex;gap:4px;background:#F1F5F9;padding:4px;border-radius:10px;width:max-content;margin-bottom:14px}
@@ -21531,7 +21522,17 @@ async function renderAtt(opts){
     .att-rest{font-size:20px;font-weight:800}
     .att-mini{display:inline-flex;gap:2px}.att-mini i{display:inline-block;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;line-height:18px;background:#F1F5F9;color:#94A3B8}
     .att-mini i.u{background:#DBEAFE;color:#1E40AF;font-weight:700}
-  </style>
+</style>`;
+async function renderAtt(opts){
+  opts = opts || {}; const el = document.getElementById('att-body'); if (!el) return; try { attPopClose(); } catch (e) {}
+  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.<br>Chỉ Giám đốc và người phụ trách được chỉ định mới xem được chấm công.</div>'; return; }
+  if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중… / Đang tải…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
+  if (!ATT.ym) ATT.ym = attYM(); if (!ATT.y) ATT.y = ATT.ym.slice(0, 4);
+  const tabs = [['grid', '월 근태', 'Chấm công'], ['sum', '근무시간', 'Giờ công'], ['leave', '연차', 'Phép năm'], ['meal', '식수', 'Suất ăn'], ['ins', '보험·노조', 'Bảo hiểm'], ['emp', '직원', 'Nhân viên']];
+  const body = ATT.view === 'grid' ? attGridHtml() : ATT.view === 'leave' ? attLeaveHtml() : ATT.view === 'meal' ? attMealHtml() : ATT.view === 'sum' ? attSumHtml() : ATT.view === 'ins' ? attInsHtml() : attEmpHtml();
+  const nChg = Object.keys(ATT.chg).length;
+  el.innerHTML = `<div class="att">
+  ${ATT_CSS}
   <div class="att-tabs">${tabs.map(([k, ko, vi]) => `<button class="${ATT.view === k ? 'on' : ''}" onclick="ATT.view='${k}';ATT.edit=false;renderAtt({local:true})">${ko}<span class="att-vi">${vi}</span></button>`).join('')}</div>
   ${ATT.err ? `<div class="pl-err">${attE(ATT.err)}</div>` : ''}
   ${nChg ? `<div class="att-save"><b>저장 안 한 변경 ${nChg}건 · Chưa lưu ${nChg} thay đổi</b><span style="flex:1"></span><button class="att-btn" onclick="attUndo()">되돌리기 / Hoàn tác</button><button id="att-save" class="att-btn pri" onclick="attSave()">💾 저장 / Lưu</button></div>` : ''}
@@ -22003,7 +22004,7 @@ async function secDecRaw(key, rec){ return new Uint8Array(await crypto.subtle.de
 async function secDecWith(key, rec){ return JSON.parse(new TextDecoder().decode(await secDecRaw(key, rec))); }
 const secImportDk = raw => crypto.subtle.importKey('raw', raw, {name: 'AES-GCM'}, false, ['encrypt', 'decrypt']);
 function secTouch(){ clearTimeout(SEC.timer); SEC.timer = setTimeout(() => secLock(true), SEC.IDLE); }
-function secLock(auto){ SEC.dk = null; if (SEC.raw) SEC.raw.fill(0); SEC.raw = null; SEC.code = null; clearTimeout(SEC.timer);
+function secLock(auto){ try { FUND.plan = null; FUND.ym = ''; FUND.dirty = false; } catch (e) {} SEC.dk = null; if (SEC.raw) SEC.raw.fill(0); SEC.raw = null; SEC.code = null; clearTimeout(SEC.timer);
   try { const s = document.getElementById('tab-sec'); if (s && s.classList.contains('on')) renderSec({local: true}); } catch (e) {}
   if (auto) try { hqToast('🔒 30분 동안 사용하지 않아 보안 금고를 잠갔습니다 · Đã tự khóa két'); } catch (e) {} }
 const secUnlocked = () => !!SEC.dk;
@@ -22077,10 +22078,15 @@ async function renderSec(opts){
   else if (!SEC.dk) { body = box(`${ttl('🔒 보안 금고 잠김', 'Két bảo mật đang khóa')}
       <p style="font-size:13px;color:#334155;margin:10px 0 0">저장된 자료 ${n}건 · ${n} mục. 자기 보안 비밀번호를 넣으면 이 탭에서만 열립니다 (30분 동안 사용하지 않으면 자동 잠김 · tự khóa sau 30 phút).</p>
       ${inp('sec-p1', '보안 비밀번호 · Mật khẩu bảo mật')}${msg}${btn('열기 · Mở', 'secUiUnlock()', 1)}`); enter = secUiUnlock; }
+  else if ((FUND.view || 'fund') === 'fund') {
+    if (!FUND.ym) await fundLoad(fundYM());
+    el.innerHTML = `<div class="att">${ATT_CSS}<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><div class="att-tabs" style="margin:0"><button class="on">💰 자금 계획<span class="att-vi">Kế hoạch tài chính</span></button><button onclick="FUND.view='cfg';renderSec({local:true})">⚙ 금고 설정<span class="att-vi">Cài đặt két</span></button></div><span style="flex:1"></span><span style="font-size:12px;color:#059669">🔓 ${isMaster ? '법인장' : hqE(me)}</span><button class="att-btn" onclick="secLock();renderSec({local:true})">🔒 잠그기 · Khóa</button></div>${fundHtml()}</div>`;
+    return;
+  }
   else {
     const mem = (secCfg().members || []).map(id => { const ww = secRec('w|' + id); return `<tr><td style="padding:7px 8px;font-weight:600">${hqE(id)}</td><td style="padding:7px 8px">${!ww ? '<span style="color:#94A3B8">열쇠 없음 · Chưa có</span>' : ww.temp ? '<span style="color:#D97706">초대 대기 · Chờ nhận mời</span>' : '<span style="color:#059669">사용 중 · Đang dùng</span>'}</td>
       <td style="padding:7px 8px;text-align:right"><button onclick="secUiRevoke('${hqE(id)}')" style="padding:4px 10px;border-radius:7px;border:1px solid #FCA5A5;background:#fff;color:#B91C1C;cursor:pointer;font-size:12px">권한 빼기 · Thu hồi</button></td></tr>`; }).join('');
-    body = box(`<div style="display:flex;align-items:center;gap:10px">${ttl('🔓 보안 금고 열림', 'Két bảo mật đang mở · ' + n + ' mục')}<span style="flex:1"></span>${btn('🔒 잠그기 · Khóa', 'secLock();renderSec({local:true})')}</div>
+    body = box(`<div style="margin-bottom:10px"><button onclick="FUND.view='fund';renderSec({local:true})" style="padding:6px 12px;border-radius:8px;border:1px solid #CBD5E1;background:#fff;cursor:pointer">← 💰 자금 계획 · Kế hoạch tài chính</button></div><div style="display:flex;align-items:center;gap:10px">${ttl('🔓 보안 금고 열림', 'Két bảo mật đang mở · ' + n + ' mục')}<span style="flex:1"></span>${btn('🔒 잠그기 · Khóa', 'secLock();renderSec({local:true})')}</div>
       <p style="font-size:13px;color:#334155;line-height:1.6;margin:12px 0 0">이 금고에 <b>자금 계획</b>과 <b>급여·보험 금액</b>이 저장됩니다 · Nơi lưu kế hoạch tài chính và lương.</p>
       ${isMaster ? `<div style="margin-top:16px;border-top:1px solid #F1F5F9;padding-top:14px"><b>접근 허용 직원 · Người được cấp quyền</b>
         <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px">${mem || '<tr><td style="padding:7px 8px;color:#94A3B8">아직 없음 · Chưa có</td></tr>'}</table>
@@ -22117,6 +22123,152 @@ function secTabUI(){
   const b = document.getElementById('tb-sec'); if (!b) return; const show = secCanUse(); b.style.display = show ? '' : 'none';
   if (!isMaster && !SEC.loaded && !SEC._probe && USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && secMe()) { SEC._probe = true; secLoad().then(() => { SEC._probe = false; secTabUI(); }).catch(() => { SEC._probe = false; }); }
   if (!show) { if (SEC.dk) secLock(); const s = document.getElementById('tab-sec'); if (s && s.classList.contains('on')) go('dashboard'); }
+}
+// ═══ 💰 [2026-12-12] 자금 계획 (Kế hoạch tài chính) — 본사 월 보고용. 보안 금고 안에 암호화 저장 ('fund|YYYY-MM')
+//   계획 = {ym, rate(1 USD = ? VND), offsets:[{name, usd}] (본사 송금에서 뺄 금액), mealPrice, items:[{id, cat, name, vi, vendor, vnd, due('10'|'28'|''), act, actDate, note, ref}]}
+//   채우는 방법: 지난달 복사 · 기존 자금계획 엑셀 가져오기 · ERP 구매(발주 건) 가져오기 · 식수×단가 → 본사 양식 엑셀 내보내기
+const FUND_CATS = [[1, '공장 관련 비용', 'CHI PHÍ LIÊN QUAN ĐẾN NHÀ XƯỞNG'], [2, '전기', 'ĐIỆN'], [3, '외주 서비스', 'DỊCH VỤ MUA NGOÀI'], [4, '급여·보험·노조', 'LƯƠNG, BẢO HIỂM, CÔNG ĐOÀN'], [5, '식비', 'ĂN UỐNG'], [6, '소모품·생산 도구', 'VẬT TƯ TIÊU HAO'], [7, '운송', 'VẬN CHUYỂN'], [8, '대출', 'CHI PHÍ VAY'], [9, '계획 외', 'CHI PHÍ PHÁT SINH NGOÀI KẾ HOẠCH']];
+const FUND = {ym: '', plan: null, dirty: false, view: 'fund', busy: false};
+const fundN = v => (v === '' || v == null || isNaN(+v)) ? '' : Math.round(+v).toLocaleString('en-US');
+const fundU = v => (v === '' || v == null || isNaN(+v)) ? '' : (+v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fundId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const fundYM = d => { const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
+const fundStep = (ym, k) => { const [y, m] = ym.split('-').map(Number); return fundYM(new Date(y, m - 1 + k, 1)); };
+const fundEmpty = ym => ({ym, rate: '', offsets: [], mealPrice: '', items: []});
+function fundCatOf(t){ t = String(t || '').toUpperCase(); return /NHÀ XƯỞNG|NHA XUONG/.test(t) ? 1 : /^ĐIỆN|ĐIỆN$|ĐIỆN\b/.test(t) && !/DỊCH/.test(t) ? 2 : /DỊCH VỤ MUA/.test(t) ? 3 : /LƯƠNG|BẢO HIỂM|CÔNG ĐOÀN/.test(t) ? 4 : /ĂN UỐNG/.test(t) ? 5 : /VẬT TƯ/.test(t) ? 6 : /VẬN CHUYỂN/.test(t) ? 7 : /VAY/.test(t) ? 8 : /NGOÀI KẾ HOẠCH/.test(t) ? 9 : 0; }
+async function fundLoad(ym){ FUND.ym = ym; FUND.plan = null; FUND.dirty = false; try { FUND.plan = await secGet('fund|' + ym); } catch (e) { FUND.err = e.message; } }
+async function fundSave(){
+  const p = FUND.plan; if (!p) return; p.ym = FUND.ym; p.updatedBy = CURRENT_USER || ''; p.updatedAt = new Date().toISOString();
+  const b = document.getElementById('fund-save'); if (b) b.textContent = '저장 중… · Đang lưu…';
+  try { await secPut('fund|' + FUND.ym, p, 'fund'); FUND.dirty = false; hqToast('💾 자금 계획 저장 (암호화) · Đã lưu'); } catch (e) { alert('저장 실패 · Lưu thất bại: ' + e.message); }
+  renderSec({local: true});
+}
+function fundTot(p){
+  const rate = +p.rate || 0, t = {vnd: 0, act: 0, d10: 0, d28: 0, dx: 0, cat: {}};
+  (p.items || []).forEach(i => { const v = +i.vnd || 0; t.vnd += v; t.act += +i.act || 0; t[i.due === '10' ? 'd10' : i.due === '28' ? 'd28' : 'dx'] += v; t.cat[i.cat || 9] = (t.cat[i.cat || 9] || 0) + v; });
+  t.usd = rate ? t.vnd / rate : 0; t.off = (p.offsets || []).reduce((a, o) => a + (+o.usd || 0), 0); t.send = Math.max(0, t.usd - t.off); return t;
+}
+// ── 화면
+function fundHtml(){
+  const ym = FUND.ym, p = FUND.plan, [y, m] = ym.split('-');
+  const bar = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+    <button class="att-btn" onclick="fundGo(-1)">◀</button><span style="font-size:18px;font-weight:700;min-width:120px;text-align:center">${+m}월 ${y}<span style="display:block;font-size:11px;color:#64748B;font-weight:400">Tháng ${+m}/${y}</span></span><button class="att-btn" onclick="fundGo(1)">▶</button>
+    <span style="flex:1"></span>${p ? `<button class="att-btn" onclick="fundPickPurch()">＋ ERP 구매 가져오기<span class="att-vi">Lấy từ mua hàng ERP</span></button><button class="att-btn" onclick="fundMeal()">🍱 식수 × 단가<span class="att-vi">Suất ăn × đơn giá</span></button>
+      <button class="att-btn" onclick="fundExport()">📥 본사 보고 엑셀<span class="att-vi">Xuất Excel báo cáo</span></button>${FUND.dirty ? `<button id="fund-save" class="att-btn pri" onclick="fundSave()">💾 저장 · Lưu</button>` : ''}` : ''}</div>`;
+  if (!p) return bar + `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:22px;max-width:640px">
+    <div style="font-size:16px;font-weight:700">${+m}월 자금 계획이 아직 없습니다<span style="display:block;font-size:12px;color:#64748B;font-weight:400">Chưa có kế hoạch tháng ${+m}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="att-btn pri" onclick="fundNew('copy')">지난달 계획 복사<span class="att-vi" style="color:#CCFBF1">Sao chép tháng trước</span></button>
+      <button class="att-btn" onclick="fundImportPick()">📤 기존 자금계획 엑셀 가져오기<span class="att-vi">Nhập file Excel hiện có</span></button><button class="att-btn" onclick="fundNew('empty')">빈 계획<span class="att-vi">Kế hoạch trống</span></button></div>
+    <div class="att-note">지난달 복사: 항목·업체·금액을 그대로 가져오고 실지급은 비웁니다 · Sao chép hạng mục, nhà cung cấp, số tiền.</div></div>`;
+  const t = fundTot(p), rate = +p.rate || 0;
+  const kpi = `<div class="att-kpis">${attKpi(fundN(t.vnd) || 0, '계획 합계 VND', 'Tổng kế hoạch')}${attKpi(rate ? fundU(t.usd) : '–', '계획 합계 USD', 'Tổng USD')}
+    ${attKpi(fundN(t.d10) || 0, '10일까지', 'Trước ngày 10')}${attKpi(fundN(t.d28) || 0, '28일까지', 'Trước ngày 28')}${t.dx ? attKpi(fundN(t.dx), '지불일 미정', 'Chưa có hạn', '#D97706') : ''}
+    ${attKpi(rate ? fundU(t.send) : '–', '본사 송금 요청 USD', 'Đề nghị HQ chuyển', '#0F766E')}${t.act ? attKpi(fundN(t.act), '실지급 VND', 'Thực tế đã chi', '#2563EB') : ''}</div>`;
+  const inp = (i, k, w, num, al) => `<input class="att-in" style="width:${w}px;text-align:${al || (num ? 'right' : 'left')}" value="${hqE(num ? (i[k] === '' || i[k] == null ? '' : fundN(i[k])) : (i[k] || ''))}" onchange="fundSet('${i.id}','${k}',this.value,${num ? 1 : 0})">`;
+  const rows = FUND_CATS.map(([c, ko, vi]) => { const L = (p.items || []).filter(i => (i.cat || 9) === c); if (!L.length) return '';
+    return `<tr class="tot"><td colspan="9" class="l" style="background:#F1F5F9">${c}. ${ko} <span style="font-weight:400;color:#64748B">· ${vi}</span><span style="float:right">${fundN(t.cat[c])}</span></td></tr>` + L.map(i => `<tr>
+      <td><select class="att-in" style="width:44px" onchange="fundSet('${i.id}','cat',this.value,1)">${FUND_CATS.map(([k]) => `<option ${k === (i.cat || 9) ? 'selected' : ''}>${k}</option>`).join('')}</select></td>
+      <td class="l">${inp(i, 'name', 280)}${i.ref ? `<span class="att-vi" title="${hqE(i.ref)}">ERP ${hqE(i.ref.split(':')[0] === 'PUR' ? '구매 ' + i.ref.split(':')[1] : i.ref.split(':')[0] === 'MEAL' ? '식수 ' + i.ref.split(':')[1] : i.ref)}</span>` : ''}</td>
+      <td class="l">${inp(i, 'vendor', 180)}</td><td>${inp(i, 'vnd', 110, 1)}</td><td style="color:#64748B">${rate && i.vnd ? fundU(i.vnd / rate) : ''}</td>
+      <td><select class="att-in" style="width:104px" onchange="fundSet('${i.id}','due',this.value,0)"><option value="" ${!i.due ? 'selected' : ''}>미정</option><option value="10" ${i.due === '10' ? 'selected' : ''}>10일 · ngày 10</option><option value="28" ${i.due === '28' ? 'selected' : ''}>28일 · ngày 28</option></select></td>
+      <td>${inp(i, 'act', 100, 1)}</td><td>${inp(i, 'note', 120)}</td><td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" title="삭제 · Xóa" onclick="fundDel('${i.id}')">✕</button></td></tr>`).join(''); }).join('');
+  const offs = (p.offsets || []).map((o, k) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input class="att-in" style="width:320px;text-align:left" value="${hqE(o.name || '')}" placeholder="내용 · Nội dung" onchange="fundOff(${k},'name',this.value)"><input class="att-in" style="width:110px;text-align:right" value="${o.usd === '' || o.usd == null ? '' : fundU(o.usd)}" placeholder="USD" onchange="fundOff(${k},'usd',this.value)"><button class="att-btn" style="padding:2px 8px;color:#B91C1C" onclick="fundOff(${k},'del')">✕</button></div>`).join('');
+  return bar + kpi + `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px">
+      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px"><b style="font-size:12.5px">환율 · Tỷ giá</b><div style="margin-top:4px;font-size:13px">1 USD = <input class="att-in" style="width:90px;text-align:right" value="${p.rate ? fundN(p.rate) : ''}" placeholder="26,005" onchange="fundRate(this.value)"> VND</div></div>
+      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;flex:1;min-width:420px"><b style="font-size:12.5px">본사 송금에서 뺄 금액 (USD) · Khấu trừ khỏi số tiền HQ chuyển</b> <button class="att-btn" style="padding:2px 8px;margin-left:6px" onclick="fundOff(-1,'add')">＋</button>${offs || '<div class="att-note" style="margin-top:4px">예: 법인장 급여 지급 후 남은 잔액 · Ví dụ: số dư còn lại</div>'}</div></div>
+    <div class="att-box"><table class="att-t"><thead><tr><th>분류<span class="att-vi">Loại</span></th><th class="l">비용 세부<span class="att-vi">Chi tiết chi phí</span></th><th class="l">공급업체<span class="att-vi">Nhà cung cấp</span></th><th>금액 VND<span class="att-vi">Số tiền</span></th><th>USD</th><th>지불일<span class="att-vi">Hạn TT</span></th><th>실지급 VND<span class="att-vi">Thực tế đã chi</span></th><th>메모<span class="att-vi">Ghi chú</span></th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="9" class="empty">항목이 없습니다 · Chưa có hạng mục</td></tr>'}<tr class="tot"><td colspan="3" class="l">합계 · Tổng cộng</td><td>${fundN(t.vnd)}</td><td>${rate ? fundU(t.usd) : ''}</td><td></td><td>${fundN(t.act)}</td><td colspan="2"></td></tr></tbody></table></div>
+    <div style="margin-top:8px"><button class="att-btn" onclick="fundAdd()">＋ 항목 추가 · Thêm hạng mục</button></div>
+    <div class="att-note">금액은 보안 금고에 암호화되어 저장됩니다 · Dữ liệu được mã hóa. 실지급 칸을 채우면 다음 달 보고서의 '실제 지급' 열로 나옵니다 · Cột thực tế chi sẽ xuất hiện trong báo cáo.</div>`;
+}
+function fundMark(){ FUND.dirty = true; try { secTouch(); } catch (e) {} renderSec({local: true}); }
+async function fundGo(k){ if (FUND.dirty && !confirm('저장하지 않은 변경이 있습니다. 버리고 이동할까요?\nCó thay đổi chưa lưu. Bỏ và chuyển tháng?')) return; await fundLoad(fundStep(FUND.ym, k)); renderSec({local: true}); }
+function fundSet(id, k, v, num){ const i = (FUND.plan.items || []).find(x => x.id === id); if (!i) return; i[k] = num ? (String(v).trim() === '' ? '' : +String(v).replace(/[^\d.-]/g, '') || 0) : v; fundMark(); }
+function fundRate(v){ FUND.plan.rate = +String(v).replace(/[^\d.]/g, '') || ''; fundMark(); }
+function fundOff(k, f, v){ const o = FUND.plan.offsets = FUND.plan.offsets || []; if (f === 'add') o.push({name: '', usd: ''}); else if (f === 'del') o.splice(k, 1); else o[k][f] = f === 'usd' ? (+String(v).replace(/[^\d.-]/g, '') || '') : v; fundMark(); }
+function fundAdd(){ FUND.plan.items.push({id: fundId(), cat: 9, name: '', vendor: '', vnd: '', due: '28'}); fundMark(); }
+function fundDel(id){ const i = FUND.plan.items.find(x => x.id === id); if (i && (i.vnd || i.name) && !confirm(`'${i.name || i.vendor}' 항목을 지울까요? · Xóa hạng mục?`)) return; FUND.plan.items = FUND.plan.items.filter(x => x.id !== id); fundMark(); }
+async function fundNew(how){
+  let p = fundEmpty(FUND.ym);
+  if (how === 'copy') { let prev = null, ym = FUND.ym; for (let k = 1; k <= 3 && !prev; k++) { ym = fundStep(FUND.ym, -k); prev = await secGet('fund|' + ym).catch(() => null); }
+    if (!prev) { alert('최근 3개월 안에 저장된 계획이 없습니다. 기존 엑셀을 가져오세요.\nKhông có kế hoạch 3 tháng gần đây — hãy nhập file Excel.'); return; }
+    p = {...fundEmpty(FUND.ym), rate: prev.rate, mealPrice: prev.mealPrice, offsets: [], items: (prev.items || []).filter(i => !/^PUR:/.test(i.ref || '')).map(i => ({...i, id: fundId(), act: '', actDate: '', ref: /^MEAL:/.test(i.ref || '') ? '' : i.ref}))}; }
+  FUND.plan = p; fundMark();
+}
+// ERP 구매(발주된 건) → 업체별 1줄 (부가세 포함). 이미 이 달·지난 2달 계획에 들어간 구매번호는 뺀다
+async function fundPickPurch(){
+  const r = await api('getHQStore', {store: 'vpur'}), s = await api('getHQStore', {store: 'vsup'}); if (!r || !r.ok) { alert('구매 자료를 못 불러왔습니다 · Không tải được mua hàng'); return; }
+  const sup = (s && s.data) || [], used = new Set(); for (let k = 0; k <= 2; k++) { const pl = k ? await secGet('fund|' + fundStep(FUND.ym, -k)).catch(() => null) : FUND.plan; ((pl && pl.items) || []).forEach(i => { if (/^PUR:/.test(i.ref || '')) used.add(i.ref); }); }
+  const lo = fundStep(FUND.ym, -2) + '-01', cand = [];
+  (r.data || []).filter(d => ['발주', '입고중', '완료'].includes(d.status) && String(d.orderDate || d.reqDate || '') >= lo).forEach(d => { const vat = d.vat === '' || d.vat == null ? 10 : +d.vat, by = {};
+    (d.lines || []).forEach(l => { if (l.sup && l.name) (by[l.sup] = by[l.sup] || []).push(l); });
+    Object.entries(by).forEach(([sp, L]) => { const ref = 'PUR:' + d.no + ':' + sp; if (used.has(ref)) return; const sub = L.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0);
+      cand.push({ref, no: d.no, date: d.orderDate || d.reqDate || '', sup: (sup.find(x => x.name === sp) || {}).fullName || sp, title: d.title || L.map(l => l.name).slice(0, 2).join(', '), amt: Math.round(sub * (1 + vat / 100))}); }); });
+  if (!cand.length) { alert('가져올 새 구매(발주) 건이 없습니다 · Không có đơn mua mới.'); return; }
+  cand.sort((a, b) => a.date.localeCompare(b.date)); FUND._cand = cand;
+  hqModal('fund-pur', `<h3 style="margin:0 0 8px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3><div style="font-size:12px;color:#64748B;margin-bottom:8px">발주·입고 상태 구매요청, 업체별 1줄 (부가세 포함) · Theo NCC, đã gồm VAT</div>
+    <div style="max-height:60vh;overflow:auto"><table class="att-t">${cand.map((c, k) => `<tr><td><input type="checkbox" id="fp-${k}" checked style="width:auto"></td><td class="l" style="font-family:monospace">${hqE(c.no)}</td><td>${hqE(c.date)}</td><td class="l">${hqE(c.title)}</td><td class="l">${hqE(c.sup)}</td><td style="text-align:right">${fundN(c.amt)}</td></tr>`).join('')}</table></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-pur')">닫기 · Đóng</button><button class="att-btn pri" onclick="fundAddPurch()">추가 · Thêm</button></div>`, 820);
+}
+function fundAddPurch(){ (FUND._cand || []).forEach((c, k) => { const x = document.getElementById('fp-' + k); if (x && x.checked) FUND.plan.items.push({id: fundId(), cat: 6, name: c.title, vendor: c.sup, vnd: c.amt, due: '28', ref: c.ref, note: c.no}); }); hqClose('fund-pur'); fundMark(); }
+// 식비: 지난달 식수(ERP 근태) × 1식 단가
+async function fundMeal(){
+  const prev = fundStep(FUND.ym, -1); if (typeof attMeals !== 'function') return;
+  try { if (!HQS.att) await attLoad(); } catch (e) {}
+  const M = attMeals(prev), n = M.reduce((a, r) => a + r.v.d + r.v.dO + r.v.n + r.v.nO + r.v.g, 0);
+  const price = prompt(`${+prev.slice(5)}월 식수 ${n}식 (ERP 근태 기준) · Suất ăn tháng ${+prev.slice(5)}: ${n}\n1식 단가 (VND) · Đơn giá 1 suất:`, FUND.plan.mealPrice || ''); if (price == null) return;
+  const pr = +String(price).replace(/[^\d.]/g, '') || 0; FUND.plan.mealPrice = pr; const ref = 'MEAL:' + prev;
+  let it = FUND.plan.items.find(i => i.ref === ref) || FUND.plan.items.find(i => (i.cat === 5) && /cơm|도시락/i.test(i.name || ''));
+  if (!it) { it = {id: fundId(), cat: 5, name: 'Cơm hộp 도시락', vendor: '', due: '28'}; FUND.plan.items.push(it); }
+  it.vnd = Math.round(n * pr); it.ref = ref; it.note = `${n}식 × ${fundN(pr)}`; fundMark();
+}
+// 기존 자금계획 엑셀 가져오기 — 이 달 'KẾ HOẠCH THÁNG MM.YYYY' 블록(세부·공급업체·VND·USD·지불일)과 맨 위 환율·차감 금액
+function fundImportPick(){ const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx'; i.onchange = () => { if (i.files[0]) fundImport(i.files[0]); }; i.click(); }
+async function fundImport(file){
+  let EX; try { EX = await invLoadExcelJS(); } catch (e) { alert('엑셀 도구를 불러오지 못했습니다 · Không tải được công cụ Excel.'); return; }
+  const wb = new EX.Workbook(); try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { alert('엑셀을 읽지 못했습니다 · Không đọc được file: ' + e.message); return; }
+  const ws = wb.worksheets[0], val = c => { let v = c && c.value; if (v && typeof v === 'object' && !(v instanceof Date)) v = 'result' in v ? v.result : v.richText ? v.richText.map(t => t.text).join('') : v.text || ''; return v; }, str = c => String(val(c) ?? '').trim();
+  const [y, m] = FUND.ym.split('-').map(Number), want = new RegExp('K[ẾÊEỂ]\\s*HO[ẠA]CH\\s*TH[ÁA]NG\\s*0?' + m + '\\s*[./]\\s*' + y, 'i');   // 파일에 'KÊ HOẠCH' 오타가 있어 모두 허용
+  let hr = 0, c0 = 0; ws.eachRow((row, ri) => row.eachCell((c, ci) => { if (!hr && want.test(str(c))) { hr = ri; c0 = ci; } }));
+  if (!hr) { alert(`엑셀에서 'KẾ HOẠCH THÁNG ${String(m).padStart(2, '0')}.${y}' 블록을 찾지 못했습니다.\nKhông tìm thấy khối kế hoạch tháng ${m}/${y}.`); return; }
+  // 분류: 같은 행의 맨 왼쪽 'PHÂN LOẠI' 열 값(위에서 이어받음)
+  let catCol = 0; ws.getRow(hr + 1).eachCell((c, ci) => { if (!catCol && /PHÂN LOẠI/i.test(str(c)) && ci < c0) catCol = ci; });
+  const items = []; let cat = 9;
+  for (let r = hr + 2; r <= hr + 80; r++) { const row = ws.getRow(r); if (catCol) { const ct = fundCatOf(str(row.getCell(catCol))); if (ct) cat = ct; }
+    const name = str(row.getCell(c0)), vi = str(row.getCell(c0 + 1)), vendor = str(row.getCell(c0 + 2)), vnd = val(row.getCell(c0 + 3)), due = str(row.getCell(c0 + 5));
+    if (!name && !vi && !vendor && (vnd === '' || vnd == null)) { if (str(row.getCell(c0 + 2)) === '' && items.length && r > hr + 4 && !str(ws.getRow(r + 1).getCell(c0))) break; continue; }
+    if (/Số tiền còn lại|합계|Tổng/i.test(vendor + name) && !vnd) continue;
+    items.push({id: fundId(), cat, name: name.replace(/\s*\n\s*/g, ' · '), vi, vendor, vnd: typeof vnd === 'number' ? Math.round(vnd) : (+String(vnd || '').replace(/[^\d.]/g, '') || ''), due: /mùng\s*10|\b10\b/.test(due) ? '10' : /28/.test(due) ? '28' : ''}); }
+  const rate = val(ws.getCell(1, c0)), offName = str(ws.getCell(1, c0 + 2)), offUsd = val(ws.getCell(1, c0 + 3));
+  if (!items.length) { alert('항목을 찾지 못했습니다 · Không tìm thấy hạng mục.'); return; }
+  if (!confirm(`${file.name}\n${m}월 계획 ${items.length}개 항목${typeof rate === 'number' ? ` · 환율 ${fundN(rate)}` : ''}${offName ? `\n차감: ${offName} ${fundU(offUsd)} USD` : ''}\n\n가져온 뒤 확인하고 💾 저장을 누르세요. 진행할까요? · Tiếp tục?`)) return;
+  FUND.plan = {...fundEmpty(FUND.ym), rate: typeof rate === 'number' ? rate : '', offsets: offName && typeof offUsd === 'number' ? [{name: offName, usd: offUsd}] : [], items}; fundMark();
+}
+// 본사 보고 엑셀 (두 언어)
+async function fundExport(){
+  const p = FUND.plan; if (!p) return; let EX; try { EX = await invLoadExcelJS(); } catch (e) { alert('엑셀 도구를 불러오지 못했습니다'); return; }
+  const [y, m] = FUND.ym.split('-').map(Number), t = fundTot(p), rate = +p.rate || 0, wb = new EX.Workbook(), ws = wb.addWorksheet(`${y}년 ${m}월 자금 계획`);
+  const font = {name: 'Times New Roman', size: 10}, thin = {style: 'thin', color: {argb: 'FFBFBFBF'}}, B = {top: thin, left: thin, bottom: thin, right: thin}, hf = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFE7EEF7'}}, cf = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFF1F5F9'}};
+  ws.getCell('A1').value = `KẾ HOẠCH THÁNG ${String(m).padStart(2, '0')}.${y} - ${y}년 ${m}월 자금 사용 계획`; ws.getCell('A1').font = {...font, size: 14, bold: true};
+  ws.getCell('A2').value = 'CÔNG TY TNHH GAUSS VINA'; ws.getCell('A3').value = `Tỷ giá 환율: 1 USD = ${fundN(rate)} VND`;
+  const H = ['STT\n순서', 'PHÂN LOẠI CHI PHÍ\n비용 분류', 'CHI TIẾT CHI PHÍ\n비용 세부 정보', 'TÊN NHÀ CUNG CẤP\n공급업체명', 'SỐ TIỀN (VND)\n금액', 'SỐ TIỀN (USD)\n금액', 'NGÀY THANH TOÁN\n지불일', 'THỰC TẾ ĐÃ CHI (VND)\n실지급', 'GHI CHÚ\n비고'];
+  H.forEach((h, i) => { const c = ws.getCell(5, i + 1); c.value = h; c.fill = hf; c.font = {...font, bold: true}; }); ws.getRow(5).height = 42;
+  let r = 6, no = 0; const dueTxt = d => d === '10' ? `Cần thanh toán trước mùng 10 / ${m}월 10일까지` : d === '28' ? `Cần thanh toán trước 28 tháng ${m} / ${m}월 28일까지` : '';
+  FUND_CATS.forEach(([c, ko, vi]) => { const L = (p.items || []).filter(i => (i.cat || 9) === c); if (!L.length) return;
+    ws.getCell(r, 1).value = c; ws.getCell(r, 2).value = `${vi}\n${ko}`; ws.getCell(r, 5).value = t.cat[c]; ws.getCell(r, 6).value = rate ? +(t.cat[c] / rate).toFixed(2) : null; for (let k = 1; k <= 9; k++) { ws.getCell(r, k).fill = cf; ws.getCell(r, k).font = {...font, bold: true}; } r++;
+    L.forEach(i => { no++; [no, '', (i.vi && !String(i.name || '').includes(i.vi) ? [i.vi, i.name] : [i.name || i.vi]).filter(Boolean).join('\n').replace(/ · /g, '\n'), i.vendor || '', +i.vnd || 0, rate && i.vnd ? +(i.vnd / rate).toFixed(2) : null, dueTxt(i.due), i.act === '' || i.act == null ? null : +i.act, i.note || ''].forEach((v, k) => ws.getCell(r, k + 1).value = v); r++; }); });
+  const sum = (l, v, u, bold, act) => { ws.getCell(r, 2).value = l; ws.mergeCells(r, 2, r, 4); ws.getCell(r, 5).value = v; ws.getCell(r, 6).value = u; if (act) ws.getCell(r, 8).value = act; for (let k = 1; k <= 9; k++) ws.getCell(r, k).font = {...font, bold: !!bold}; r++; };
+  sum('Tổng cộng 합계', t.vnd, rate ? +t.usd.toFixed(2) : null, 1, t.act);
+  sum(`Cần thanh toán trước mùng 10 / ${m}월 10일까지`, t.d10, rate ? +(t.d10 / rate).toFixed(2) : null);
+  sum(`Cần thanh toán trước 28 tháng ${m} / ${m}월 28일까지`, t.d28, rate ? +(t.d28 / rate).toFixed(2) : null);
+  if (t.dx) sum('Chưa có hạn 지불일 미정', t.dx, rate ? +(t.dx / rate).toFixed(2) : null);
+  (p.offsets || []).forEach(o => sum(`Trừ 차감: ${o.name || ''}`, null, -(+o.usd || 0)));
+  sum('Số tiền còn lại cần gửi · 본사 송금 요청 (USD)', null, rate ? +t.send.toFixed(2) : null, 1);
+  for (let rr = 5; rr < r; rr++) for (let k = 1; k <= 9; k++) { const c = ws.getCell(rr, k); c.border = B; if (!c.font || !c.font.bold) c.font = font; c.alignment = {vertical: 'middle', wrapText: true, horizontal: k >= 5 && k <= 8 && k !== 7 ? 'right' : k === 1 ? 'center' : 'left'}; if ([5, 8].includes(k)) c.numFmt = '#,##0'; if (k === 6) c.numFmt = '#,##0.00'; }
+  [6, 30, 40, 34, 16, 12, 30, 16, 20].forEach((w, i) => ws.getColumn(i + 1).width = w); ws.views = [{state: 'frozen', ySplit: 5}];
+  r += 1; ['NGƯỜI LẬP BIỂU (작성)', 'XÉT DUYỆT (확인)', 'NGƯỜI PHÊ DUYỆT (승인)'].forEach((s, k) => { ws.getCell(r, 2 + k * 3).value = s; ws.getCell(r, 2 + k * 3).font = {...font, bold: true}; });
+  const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download = `${y}년_${m}월_자금_계획${FUND.dirty ? '_저장전' : ''}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 </script>
 <script>
