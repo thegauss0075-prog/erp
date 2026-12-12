@@ -21442,7 +21442,7 @@ function attLeave(emp, y){
   for (let m = 1; m <= 12; m++) {
     const ym = y + '-' + String(m).padStart(2, '0'), a = (lv.acc || [])[m - 1];
     const off = emp.official || emp.join || '', eom = attYmd(ym, attDays(ym));
-    acc.push(a != null && a !== '' ? +a : (off && off <= eom && (!emp.quit || emp.quit >= ym + '-01') && ym <= attYM() ? 1 : 0));
+    acc.push(a != null && a !== '' ? +a : Array.isArray(lv.acc) && ym < attYM() ? 0 : (off && off <= eom && (!emp.quit || emp.quit >= ym + '-01') && ym <= attYM() ? 1 : 0));   // 엑셀에서 가져온 해의 지난달 빈칸 = 0
     const rec = attCur('a|' + ym + '|' + emp.code), hasMonth = attRecs().some(r => String(r.id).startsWith('a|' + ym + '|')) || Object.keys(ATT.chg).some(k => k.startsWith('a|' + ym + '|'));
     if (hasMonth) { used.push(rec ? attCalc(ym, rec).F : 0); src.push('erp'); } else { const u = (lv.used || [])[m - 1]; used.push(u != null && u !== '' ? +u : 0); src.push('imp'); }
   }
