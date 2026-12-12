@@ -3848,8 +3848,8 @@ function setWOPeriod(days) {
 
 async function renderWO(opts) {
   opts = opts || {};
-  if (opts.local) { _renderWOBody(); renderWOCPO(); return; }
-  if (opts.soft) { _renderWOBody(); renderWOCPO(); if (_isFresh(['wo'])) return; }
+  if (opts.local) { _renderWOBody(); renderWOCPO(); if (!(HQ.cpo || []).length) loadVNCPO().then(renderWOCPO).catch(() => {}); return; }
+  if (opts.soft) { _renderWOBody(); renderWOCPO(); if (_isFresh(['wo'])) { if (!(HQ.cpo || []).length || Date.now() - _vnCpoAt > 60e3) loadVNCPO().then(renderWOCPO).catch(() => {}); return; } }   // ✅ [2026-12-12] 작업지시가 최신이라 바로 끝날 때도 고객 PO(발주 잔량·지시서 발행)는 받아서 그린다 — 전에는 이 경우 창이 안 나왔음
   await Promise.all([loadWO(), _isFresh(['qc']) ? null : loadQC().catch(() => {}), loadVNCPO().catch(() => {})]);
   _renderWOBody(); renderWOCPO();
 }
