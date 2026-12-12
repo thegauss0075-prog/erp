@@ -21462,56 +21462,187 @@ function attMeals(ym){
   return out;
 }
 // ── 화면
+// ── 화면 (2026-12-12 v2: 단순화 · 한국어/베트남어 함께) ─────────────────
+const attBi = (ko, vi) => `${ko}<span class="att-vi">${vi}</span>`;
+const attNum = v => v ? +(+v).toFixed(2) : '';
 async function renderAtt(opts){
   opts = opts || {}; const el = document.getElementById('att-body'); if (!el) return;
-  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.</div>'; return; }
-  if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
+  if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.<br>Chỉ Giám đốc và người phụ trách được chỉ định mới xem được chấm công.</div>'; return; }
+  if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중… / Đang tải…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
   if (!ATT.ym) ATT.ym = attYM(); if (!ATT.y) ATT.y = ATT.ym.slice(0, 4);
-  const tab = (k, t) => `<button class="${ATT.view === k ? 'on' : ''}" onclick="ATT.view='${k}';renderAtt({local:true})">${t}</button>`;
+  const tabs = [['grid', '월 근태', 'Chấm công'], ['sum', '근무시간', 'Giờ công'], ['leave', '연차', 'Phép năm'], ['meal', '식수', 'Suất ăn'], ['emp', '직원', 'Nhân viên']];
   const body = ATT.view === 'grid' ? attGridHtml() : ATT.view === 'leave' ? attLeaveHtml() : ATT.view === 'meal' ? attMealHtml() : ATT.view === 'sum' ? attSumHtml() : attEmpHtml();
   const nChg = Object.keys(ATT.chg).length;
-  el.innerHTML = `<div class="pl">${plCss()}<style>
-    .att-g{border-collapse:separate;border-spacing:0;font-size:12px}.att-g th,.att-g td{border-bottom:1px solid #EEF0F3;border-right:1px solid #F3F4F6;padding:0;text-align:center;white-space:nowrap}
-    .att-g th{background:#F9FAFB;font-weight:600;padding:4px 2px;position:sticky;top:0;z-index:2}.att-g td.nm,.att-g th.nm{position:sticky;left:0;z-index:3;background:#fff;text-align:left;padding:4px 8px;min-width:170px}
-    .att-g th.nm{z-index:4;background:#F9FAFB}.att-g .cn{background:#FEF2F2}.att-g .le{background:#FFF7ED}.att-g th.cn{color:#B91C1C}.att-g th.le{color:#C2410C}
-    .att-c{width:34px;height:30px;cursor:pointer;position:relative;font-weight:600;font-size:11.5px;line-height:30px}.att-c.ro{cursor:default}.att-c:hover{outline:2px solid #4338CA;outline-offset:-2px}
-    .att-c.chg{box-shadow:inset 0 0 0 2px #F59E0B}.att-c sup{position:absolute;top:1px;right:2px;font-size:9px;color:#B45309;line-height:1}.att-c sub{position:absolute;bottom:1px;right:2px;font-size:9px;color:#4338CA;line-height:1}
-    .att-pal{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.att-pal button{padding:5px 9px;border-radius:7px;border:1px solid #D1D5DB;font-size:12px;cursor:pointer;font-weight:600}.att-pal button.on{outline:2px solid #111827;outline-offset:1px}
-    .att-sum td{padding:4px 6px!important}.att-in{width:54px;padding:4px;border:1px solid #D1D5DB;border-radius:6px;text-align:right;font-size:12px}
+  el.innerHTML = `<div class="att">
+  <style>
+    .att{--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--soft:#F8FAFC;--acc:#0F766E;color:var(--ink);font-variant-numeric:tabular-nums;max-width:1500px}
+    .att-vi{display:block;font-size:10.5px;font-weight:400;color:var(--mut);line-height:1.2;margin-top:1px}
+    .att-tabs{display:flex;gap:4px;background:#F1F5F9;padding:4px;border-radius:10px;width:max-content;margin-bottom:14px}
+    .att-tabs button{border:0;background:none;padding:7px 16px;border-radius:7px;font-size:13.5px;font-weight:600;color:var(--mut);cursor:pointer;text-align:center;line-height:1.15}
+    .att-tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+    .att-tabs button .att-vi{font-size:10px}
+    .att-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    .att-btn{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:12.5px;color:#334155;cursor:pointer;line-height:1.2}
+    .att-btn:hover{background:var(--soft)}.att-btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+    .att-mon{font-size:18px;font-weight:700;min-width:120px;text-align:center}
+    .att-kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .att-kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:104px}
+    .att-kpi b{display:block;font-size:22px;line-height:1.15}.att-kpi span{font-size:11.5px;color:var(--mut);display:block}
+    .att-box{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:auto}
+    .att-t{border-collapse:separate;border-spacing:0;font-size:12.5px;width:100%}
+    .att-t th{background:var(--soft);color:#334155;font-weight:600;font-size:12px;padding:7px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;position:sticky;top:0;z-index:2}
+    .att-t td{padding:6px 8px;border-bottom:1px solid #F1F5F9;text-align:center;white-space:nowrap}
+    .att-t td.l,.att-t th.l{text-align:left}.att-t tr.tot td{font-weight:700;background:var(--soft)}
+    .att-t .zero{color:#CBD5E1}
+    .att-g{border-collapse:separate;border-spacing:0;font-size:11.5px}
+    .att-g th{background:var(--soft);font-weight:600;padding:3px 0;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line);min-width:27px;line-height:1.1}
+    .att-g th small{display:block;font-weight:400;font-size:9.5px;color:var(--mut)}
+    .att-g td{padding:1px;border-bottom:1px solid #F1F5F9;text-align:center}
+    .att-g .nm{position:sticky;left:0;z-index:3;background:#fff;text-align:left;padding:3px 10px;min-width:150px;border-right:1px solid var(--line)}
+    .att-g th.nm{z-index:4;background:var(--soft)}
+    .att-g .off{background:#FEF2F2}.att-g th.off{color:#DC2626}.att-g .le{background:#FFF7ED}.att-g th.le{color:#C2410C}.att-g th.today{background:#CCFBF1}
+    .att-g .sm{padding:0 6px;font-weight:700;min-width:34px}
+    .att-c{width:25px;height:24px;line-height:24px;border-radius:5px;margin:auto;cursor:pointer;position:relative;font-weight:600;font-size:10.5px}
+    .att-c.ro{cursor:default}.att-c:not(.ro):hover{outline:2px solid var(--acc)}
+    .att-c.ok::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#34D399}
+    .att-c.chg{box-shadow:inset 0 0 0 2px #F59E0B}
+    .att-c sup{position:absolute;top:-1px;right:0;font-size:8.5px;color:#B45309;line-height:1;font-weight:700}
+    .att-c sub{position:absolute;bottom:0;right:0;font-size:8.5px;color:#4338CA;line-height:1;font-weight:700}
+    .att-pal{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+    .att-pal button{padding:4px 8px;border-radius:6px;border:1px solid transparent;font-size:11.5px;cursor:pointer;font-weight:700;line-height:1.1}
+    .att-pal button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+    .att-pal .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+    .att-in{width:52px;padding:4px;border:1px solid var(--line);border-radius:6px;text-align:center;font-size:12px}
+    .att-note{font-size:11.5px;color:var(--mut);margin-top:8px;line-height:1.5}
+    .att-save{position:sticky;top:0;z-index:20;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center}
+    .att-rest{font-size:20px;font-weight:800}
+    .att-mini{display:inline-flex;gap:2px}.att-mini i{display:inline-block;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;line-height:18px;background:#F1F5F9;color:#94A3B8}
+    .att-mini i.u{background:#DBEAFE;color:#1E40AF;font-weight:700}
   </style>
-    <div class="pl-tabs">${tab('grid', '월 근태')}${tab('sum', '근무시간 합계')}${tab('leave', '연차 현황')}${tab('meal', '식수')}${tab('emp', '직원·설정')}</div>
-    ${ATT.err ? `<div class="pl-err">${attE(ATT.err)}</div>` : ''}${nChg ? `<div style="position:sticky;top:0;z-index:20;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>저장 안 한 변경 ${nChg}건</b><span style="flex:1"></span><button class="pl-btn" onclick="attUndo()">되돌리기</button><button id="att-save" class="pl-act" style="padding:7px 16px" onclick="attSave()">💾 저장</button></div>` : ''}
-    ${body}</div>`;
+  <div class="att-tabs">${tabs.map(([k, ko, vi]) => `<button class="${ATT.view === k ? 'on' : ''}" onclick="ATT.view='${k}';ATT.edit=false;renderAtt({local:true})">${ko}<span class="att-vi">${vi}</span></button>`).join('')}</div>
+  ${ATT.err ? `<div class="pl-err">${attE(ATT.err)}</div>` : ''}
+  ${nChg ? `<div class="att-save"><b>저장 안 한 변경 ${nChg}건 · Chưa lưu ${nChg} thay đổi</b><span style="flex:1"></span><button class="att-btn" onclick="attUndo()">되돌리기 / Hoàn tác</button><button id="att-save" class="att-btn pri" onclick="attSave()">💾 저장 / Lưu</button></div>` : ''}
+  ${body}</div>`;
 }
-function attMonBar(withBtns){
-  const ym = ATT.ym, [y, m] = ym.split('-');
-  return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-    <button class="pl-btn" onclick="ATT.ym=attStep(ATT.ym,-1);renderAtt({local:true})">◀</button><input type="month" class="pl-btn" value="${ym}" onchange="if(this.value){ATT.ym=this.value;renderAtt({local:true})}">
-    <button class="pl-btn" onclick="ATT.ym=attStep(ATT.ym,1);renderAtt({local:true})">▶</button><b style="font-size:16px;margin-left:4px">${y}년 ${+m}월</b><span style="flex:1"></span>${withBtns || ''}</div>`;
+function attMonBar(right){
+  const [y, m] = ATT.ym.split('-');
+  return `<div class="att-bar"><button class="att-btn" onclick="ATT.ym=attStep(ATT.ym,-1);renderAtt({local:true})">◀</button>
+    <label class="att-mon" style="position:relative;cursor:pointer">${+m}월 ${y}<input type="month" value="${ATT.ym}" onchange="if(this.value){ATT.ym=this.value;renderAtt({local:true})}" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
+    <button class="att-btn" onclick="ATT.ym=attStep(ATT.ym,1);renderAtt({local:true})">▶</button><span style="flex:1"></span>${right || ''}
+    <button class="att-btn" onclick="attExport()">📥 엑셀 / Xuất Excel</button></div>`;
 }
+const attKpi = (v, ko, vi, col) => `<div class="att-kpi"><b style="${col ? 'color:' + col : ''}">${v}</b><span>${ko} · ${vi}</span></div>`;
+// 기준일: 보는 달이 이번 달이면 오늘, 지난 달이면 말일
+function attRefDay(ym){ const t = new Date(), cur = attYM(t); return ym === cur ? t.getDate() : ym < cur ? attDays(ym) : 1; }
 function attGridHtml(){
-  const ym = ATT.ym, n = attDays(ym), emps = attEmpsIn(ym).filter(e => !ATT.q || (e.name + ' ' + e.code + ' ' + (e.dept || '')).toLowerCase().includes(ATT.q.toLowerCase())), ed = attCanEdit();
-  if (!attEmps().length) return attMonBar() + `<div class="empty">직원이 아직 없습니다. ${ed ? '<b>직원·설정</b> 탭에서 근태표 엑셀을 가져오거나 MES 작업자를 불러오세요.' : ''}</div>`;
-  const hd = Array.from({length: n}, (_, i) => { const d = i + 1, t = attDayType(ym, d); return `<th class="${t === 'n' ? '' : t}" ${ed ? `onclick="attHolToggle(${d})" title="눌러서 공휴일 지정/해제" style="cursor:pointer"` : ''}>${d}<br><span style="font-weight:400;font-size:10.5px">${t === 'le' ? 'Lễ' : attDowTxt(attDow(ym, d))}</span></th>`; }).join('');
-  const rows = emps.map(e => { const r = attRowCur(ym, e.code), chg = !!ATT.chg[r.id], c = attCalc(ym, r, e);
-    const cells = Array.from({length: n}, (_, i) => { const d = i + 1, t = attDayType(ym, d), v = String((r.d || {})[d] || ''), k = ATT_C[v] || (v ? [v, v + '시간', '', '#F0FDF4', '#166534'] : null), od = +(r.od || {})[d] || 0, on = +(r.on || {})[d] || 0;
-      const orig = attGet(r.id), ch = chg && orig ? (String((orig.d || {})[d] || '') !== v || +((orig.od || {})[d] || 0) !== od || +((orig.on || {})[d] || 0) !== on) : chg && (v || od || on);
-      return `<td class="${t === 'n' ? '' : t}"><div class="att-c ${ed ? '' : 'ro'} ${ch ? 'chg' : ''}" style="${k ? `background:${k[3]};color:${k[4]}` : ''}" ${ed ? `onclick="attCell('${attE(e.code)}',${d})"` : ''} title="${attE(e.name)} ${d}일${k ? ' · ' + attE(k[1]) : ''}${od ? ' · 주간잔업 ' + od + 'h' : ''}${on ? ' · 야간잔업 ' + on + 'h' : ''}">${attE(v)}${od ? `<sup>${od}</sup>` : ''}${on ? `<sub>${on}</sub>` : ''}</div></td>`; }).join('');
-    return `<tr><td class="nm"><b>${attE(e.name)}</b><div style="font-size:10.5px;color:#6B7280">${attE(e.code)} · ${attE(e.dept || '')}${e.pos ? ' · ' + attE(e.pos) : ''}</div></td>${cells}
-      <td style="padding:0 6px;font-weight:700">${+c.work.toFixed(2)}</td><td style="padding:0 6px">${c.F || ''}</td><td style="padding:0 6px">${(c.Ro + c.O) || ''}</td><td style="padding:0 6px">${(c.otDay + c.otNight + c.cnDay + c.cnNight + c.leDay + c.leNight) || ''}</td></tr>`; }).join('');
-  // 날짜별 인원 (엑셀 TOTAL 아래 요약과 같은 묶음)
-  const cnt = f => Array.from({length: n}, (_, i) => { const d = i + 1, t = attDayType(ym, d); const v = emps.filter(e => f(String((attRowCur(ym, e.code).d || {})[d] || ''))).length; return `<td class="${t === 'n' ? '' : t}" style="font-size:11px">${v || ''}</td>`; }).join('');
-  const sumRow = (lbl, f) => `<tr class="att-sum"><td class="nm" style="font-size:11.5px;color:#374151">${lbl}</td>${cnt(f)}<td colspan="4"></td></tr>`;
-  const pal = ed ? `<div class="att-pal"><span style="font-size:12px;color:#6B7280;align-self:center;margin-right:4px">고른 코드로 칸을 누르세요:</span>${ATT_CODES.map(k => `<button class="${ATT.paint === k[0] ? 'on' : ''}" style="background:${k[3]};color:${k[4]}" title="${attE(k[1] + ' / ' + k[2])}" onclick="ATT.paint='${k[0]}';renderAtt({local:true})">${k[0]}</button>`).join('')}
-      <button class="${ATT.paint === '' ? 'on' : ''}" style="background:#fff" onclick="ATT.paint='';renderAtt({local:true})">지우기</button>
-      <span style="width:10px"></span><button class="${ATT.paint === '#od' ? 'on' : ''}" style="background:#FFFBEB;color:#B45309" onclick="ATT.paint='#od';renderAtt({local:true})">주간 잔업</button><button class="${ATT.paint === '#on' ? 'on' : ''}" style="background:#EEF2FF;color:#4338CA" onclick="ATT.paint='#on';renderAtt({local:true})">야간 잔업</button>
-      ${ATT.paint[0] === '#' ? `<input type="number" step="0.5" min="0" max="12" value="${ATT.otH}" class="att-in" onchange="ATT.otH=+this.value||0" title="잔업 시간"> <span style="font-size:12px;align-self:center">시간 (0 = 지우기)</span>` : ''}</div>` : '';
-  const btns = ed ? `<input class="pl-btn" placeholder="이름·사번 찾기" value="${attE(ATT.q)}" oninput="ATT.q=this.value;clearTimeout(ATT._qt);ATT._qt=setTimeout(()=>{renderAtt({local:true});const i=document.querySelector('#att-body input[placeholder^=이름]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)" style="width:140px">
-      <button class="pl-btn" onclick="attFillX()" title="오늘까지 비어 있는 평일·토요일 칸을 X로 채웁니다 (일요일·공휴일 제외)">빈칸 X 채우기</button><button class="pl-btn" onclick="attExport()">📥 엑셀 내보내기</button>` : `<button class="pl-btn" onclick="attExport()">📥 엑셀 내보내기</button>`;
-  return attMonBar(btns) + pal + `<div class="pl-tw" style="max-height:72vh"><table class="att-g"><thead><tr><th class="nm">직원</th>${hd}<th style="padding:4px 6px">근무일</th><th style="padding:4px 6px">연차</th><th style="padding:4px 6px">무급</th><th style="padding:4px 6px">잔업h</th></tr></thead>
-    <tbody>${rows}${sumRow('주간 출근 (X)', c => c === 'X' || (attDayH(c) >= 8 && !ATT_C[c]))}${sumRow('야간 (V1)', c => c === 'V1')}${sumRow('연차·경조사 (F, F/2, M, ĐB)', c => ['F', 'F/2', 'M', 'ĐB'].includes(c))}${sumRow('무급·결근 (Ro, O, BH, TS, CL)', c => ['Ro', 'Ro/2', 'O', 'BH', 'TS', 'CL'].includes(c))}${sumRow('회사 휴무 70% (N)', c => c === 'N' || c === 'N/2')}${sumRow('입사 / 퇴사', c => c === 'Joined' || c === 'Quit')}</tbody></table></div>
-    <div style="font-size:11.5px;color:#6B7280;margin-top:6px">칸 오른쪽 위 노란 숫자 = 주간 잔업시간, 아래 파란 숫자 = 야간 잔업시간. 날짜 머리글을 누르면 공휴일(Lễ)로 지정/해제됩니다. 일요일(CN)·공휴일 근무는 근무시간 합계에서 따로 셉니다.</div>`;
+  const ym = ATT.ym, n = attDays(ym), ed = attCanEdit(), ref = attRefDay(ym), isCur = ym === attYM();
+  const all = attEmpsIn(ym), emps = all.filter(e => !ATT.q || (e.name + ' ' + e.code + ' ' + (e.dept || '')).toLowerCase().includes(ATT.q.toLowerCase()));
+  if (!attEmps().length) return attMonBar() + `<div class="empty">직원이 아직 없습니다 · Chưa có nhân viên. ${ed ? '<b>직원</b> 탭에서 근태표 엑셀을 가져오세요.' : ''}</div>`;
+  // 한눈에: 기준일 현황 + 이 달 합계
+  const codeAt = (e, d) => String((attRowCur(ym, e.code).d || {})[d] || '');
+  const act = all.filter(e => { const c = codeAt(e, ref); return c !== 'Quit' && (!e.join || e.join <= attYmd(ym, ref)); });
+  const cnt = f => act.filter(e => f(codeAt(e, ref))).length;
+  const mon = all.reduce((o, e) => { const c = attCalc(ym, attRowCur(ym, e.code), e); o.F += c.F; o.un += c.Ro + c.O; o.ot += c.otDay + c.otNight + c.cnDay + c.cnNight + c.leDay + c.leNight; return o; }, {F: 0, un: 0, ot: 0});
+  const kpis = `<div class="att-kpis">${attKpi(act.length, '재직', 'Nhân sự')}
+    ${attKpi(cnt(c => c === 'X' || c === 'V1' || attDayH(c) >= 8), (isCur ? '오늘' : ref + '일') + ' 출근', 'Đi làm', '#059669')}
+    ${attKpi(cnt(c => ['F', 'F/2', 'M', 'ĐB'].includes(c)), '연차', 'Nghỉ phép', '#2563EB')}
+    ${attKpi(cnt(c => ['Ro', 'Ro/2', 'O', 'BH', 'TS', 'CL', 'N', 'N/2'].includes(c)), '무급·결근', 'Vắng', '#DC2626')}
+    ${attKpi(cnt(c => !c), '미입력', 'Chưa nhập', '#94A3B8')}
+    <span style="width:12px"></span>${attKpi(attNum(mon.F) || 0, '이달 연차(일)', 'Phép tháng')}${attKpi(attNum(mon.ot) || 0, '이달 잔업(h)', 'Tăng ca tháng')}</div>`;
+  const hd = Array.from({length: n}, (_, i) => { const d = i + 1, t = attDayType(ym, d);
+    return `<th class="${t === 'n' ? '' : t === 'cn' ? 'off' : 'le'} ${isCur && d === ref ? 'today' : ''}" ${ed ? `onclick="attHolToggle(${d})" title="공휴일 지정/해제 · Đặt/bỏ ngày lễ" style="cursor:pointer"` : ''}>${d}<small>${t === 'le' ? 'Lễ' : attDowTxt(attDow(ym, d))}</small></th>`; }).join('');
+  const rows = emps.map(e => { const r = attRowCur(ym, e.code), chg = !!ATT.chg[r.id], c = attCalc(ym, r, e), orig = attGet(r.id);
+    let quitShown = false;
+    const cells = Array.from({length: n}, (_, i) => { const d = i + 1, t = attDayType(ym, d), v = String((r.d || {})[d] || ''), od = +(r.od || {})[d] || 0, on = +(r.on || {})[d] || 0;
+      const k = ATT_C[v] || (v ? [v, v + '시간', v + ' giờ', '#ECFDF5', '#047857'] : null);
+      const ch = chg && (orig ? (String((orig.d || {})[d] || '') !== v || +((orig.od || {})[d] || 0) !== od || +((orig.on || {})[d] || 0) !== on) : !!(v || od || on));
+      const tip = `${e.name} ${d}일${k ? ' · ' + k[1] + ' / ' + k[2] : ''}${od ? ' · 잔업 ' + od + 'h' : ''}${on ? ' · 야간잔업 ' + on + 'h' : ''}`;
+      let inner = '', st = '', cls = '';
+      if (v === 'X') cls = 'ok';
+      else if (v === 'Quit') { if (!quitShown) { inner = '퇴사'; st = 'background:#E2E8F0;color:#475569;font-size:9px'; quitShown = true; } else st = 'background:repeating-linear-gradient(45deg,#F1F5F9,#F1F5F9 3px,#E2E8F0 3px,#E2E8F0 6px)'; }
+      else if (k) { inner = attE(v); st = `background:${k[3]};color:${k[4]}`; }
+      return `<td class="${t === 'n' ? '' : t === 'cn' ? 'off' : 'le'}"><div class="att-c ${cls} ${ed ? '' : 'ro'} ${ch ? 'chg' : ''}" style="${st}" ${ed ? `onclick="attCell('${attE(e.code)}',${d})"` : ''} title="${attE(tip)}">${inner}${od ? `<sup>${od}</sup>` : ''}${on ? `<sub>${on}</sub>` : ''}</div></td>`; }).join('');
+    const ot = c.otDay + c.otNight + c.cnDay + c.cnNight + c.leDay + c.leNight;
+    return `<tr><td class="nm"><b style="font-size:12.5px">${attE(e.name)}</b> <span style="font-size:10.5px;color:#94A3B8">${attE(e.code.replace('TGVN-', ''))}</span></td>${cells}
+      <td class="sm">${attNum(c.work)}</td><td class="sm" style="color:#2563EB">${attNum(c.F)}</td><td class="sm" style="color:#DC2626">${attNum(c.Ro + c.O)}</td><td class="sm" style="color:#B45309">${attNum(ot)}</td></tr>`; }).join('');
+  const P = (k, lbl) => { const c = ATT_C[k]; return `<button class="${ATT.paint === k ? 'on' : ''}" style="background:${c[3]};color:${c[4]}" title="${attE(c[1] + ' / ' + c[2])}" onclick="ATT.paint='${k}';renderAtt({local:true})">${lbl || k}</button>`; };
+  const pal = ed ? `<div class="att-pal"><span style="font-size:11.5px;color:#64748B;margin-right:2px">코드 선택 후 칸 클릭<span class="att-vi">Chọn mã rồi bấm ô</span></span>
+      ${P('X', 'X 출근')}${P('V1')}<span class="sep"></span>${P('F', 'F 연차')}${P('F/2')}<span class="sep"></span>${P('Ro', 'Ro 무급')}${P('Ro/2')}${P('O', 'O 결근')}<span class="sep"></span>
+      <select class="att-btn" style="padding:4px 6px;width:120px" onchange="if(this.value){ATT.paint=this.value;renderAtt({local:true})}"><option value="">기타 / Khác…</option>${ATT_CODES.filter(k => !['X', 'V1', 'F', 'F/2', 'Ro', 'Ro/2', 'O'].includes(k[0])).map(k => `<option value="${k[0]}" ${ATT.paint === k[0] ? 'selected' : ''}>${k[0]} — ${k[1]} / ${k[2]}</option>`).join('')}</select>
+      <span class="sep"></span><button class="${ATT.paint === '#od' ? 'on' : ''}" style="background:#FFFBEB;color:#B45309" onclick="ATT.paint='#od';renderAtt({local:true})">＋잔업 TC</button><button class="${ATT.paint === '#on' ? 'on' : ''}" style="background:#EEF2FF;color:#4338CA" onclick="ATT.paint='#on';renderAtt({local:true})">＋야간잔업 TC đêm</button>
+      ${ATT.paint[0] === '#' ? `<input type="number" step="0.5" min="0" max="12" value="${ATT.otH}" class="att-in" onchange="ATT.otH=+this.value||0"><span style="font-size:11.5px">h (0 = 지우기/xóa)</span>` : ''}
+      <button class="${ATT.paint === '' ? 'on' : ''}" style="background:#fff;border-color:#E2E8F0;color:#64748B" onclick="ATT.paint='';renderAtt({local:true})">지우기 / Xóa</button></div>` : '';
+  const right = `<input class="att-btn" placeholder="이름 찾기 / Tìm tên" value="${attE(ATT.q)}" oninput="ATT.q=this.value;clearTimeout(ATT._qt);ATT._qt=setTimeout(()=>{renderAtt({local:true});const i=document.querySelector('#att-body input[placeholder^=이름]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)" style="width:150px;text-align:left">
+    ${ed ? `<button class="att-btn" onclick="attFillX()" title="오늘까지 빈 평일·토요일을 X로 (일요일·공휴일 제외)">빈칸 X 채우기<span class="att-vi">Điền X ô trống</span></button>` : ''}`;
+  return attMonBar(right) + kpis + pal + `<div class="att-box" style="max-height:70vh"><table class="att-g"><thead><tr><th class="nm">직원 · Nhân viên</th>${hd}
+      <th class="sm">근무<small>Công</small></th><th class="sm" style="color:#2563EB">연차<small>Phép</small></th><th class="sm" style="color:#DC2626">무급<small>K.lương</small></th><th class="sm" style="color:#B45309">잔업h<small>TC</small></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="att-note"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#34D399"></span> = X 출근 (Đi làm) · 칸 위 노란 숫자 = 잔업 h (Tăng ca) · 아래 파란 숫자 = 야간잔업 h (TC đêm) · 날짜를 누르면 공휴일 지정 (Bấm ngày để đặt ngày lễ)</div>`;
 }
+// ── 근무시간 합계 — 값이 있는 칸만 보여 준다
+const ATT_SUM_COLS = [['work', '근무일', 'Ngày công', ''], ['nDay', '주간', 'Ngày', '×1'], ['nNight', '야간', 'Đêm', '×1.3'], ['otDay', '잔업', 'Tăng ca', '×1.5'], ['cnDay', '일요일', 'Chủ nhật', '×2'], ['otNight', '야간잔업', 'TC đêm', '×2.1'], ['cnNight', '일요일 야간', 'CN đêm', '×2.7'], ['leDay', '공휴일', 'Ngày lễ', '×3'], ['leNight', '공휴일 야간', 'Lễ đêm', '×3.9'], ['F', '연차', 'Phép', '일'], ['paid', '유급 합계', 'Tổng công 100%', '일'], ['prob', '수습', 'Công 85%', '일'], ['N', '휴무 70%', 'Nghỉ 70%', '일'], ['H', '공휴일', 'Lễ (H)', '일'], ['CD', '경조사', 'Chế độ', '일'], ['Ro', '무급', 'Không lương', '일'], ['O', '무단결근', 'Vô lý do', '일']];
+function attSumHtml(){
+  const ym = ATT.ym, emps = attEmpsIn(ym), tot = {}, data = emps.map(e => { const c = attCalc(ym, attRowCur(ym, e.code), e); ATT_SUM_COLS.forEach(([k]) => tot[k] = (tot[k] || 0) + (c[k] || 0)); return [e, c]; });
+  const cols = ATT_SUM_COLS.filter(([k]) => ['work', 'nDay', 'F', 'paid'].includes(k) || tot[k]);
+  const hidden = ATT_SUM_COLS.length - cols.length;
+  const kpis = `<div class="att-kpis">${attKpi(emps.length, '인원', 'Nhân sự')}${attKpi(attNum(tot.work) || 0, '총 근무일', 'Tổng ngày công')}${attKpi(attNum(tot.nDay + tot.nNight) || 0, '정상 시간(h)', 'Giờ thường')}${attKpi(attNum(tot.otDay + tot.otNight + tot.cnDay + tot.cnNight + tot.leDay + tot.leNight) || 0, '잔업·휴일(h)', 'Tăng ca', '#B45309')}${attKpi(attNum(tot.F) || 0, '연차(일)', 'Phép', '#2563EB')}</div>`;
+  const rows = data.map(([e, c], i) => `<tr><td class="zero">${i + 1}</td><td class="l"><b>${attE(e.name)}</b> <span style="font-size:11px;color:#94A3B8">${attE(e.code)}</span></td>${cols.map(([k]) => `<td class="${c[k] ? '' : 'zero'}" style="${k === 'paid' ? 'font-weight:700' : ''}">${c[k] ? attNum(c[k]) : '–'}</td>`).join('')}</tr>`).join('');
+  return attMonBar() + kpis + `<div class="att-box"><table class="att-t"><thead><tr><th>No</th><th class="l">이름 · Họ tên</th>${cols.map(([, ko, vi, x]) => `<th>${ko}${x ? ` <span style="color:#94A3B8;font-weight:400">${x}</span>` : ''}<span class="att-vi">${vi}</span></th>`).join('')}</tr></thead>
+    <tbody>${rows}<tr class="tot"><td></td><td class="l">합계 · Tổng</td>${cols.map(([k]) => `<td>${attNum(tot[k]) || '–'}</td>`).join('')}</tr></tbody></table></div>
+    <div class="att-note">시간(h) 단위, 일 표시 칸은 일(ngày). 반차는 4시간 근무 · Nửa ngày = 4 giờ. ×숫자 = 급여 배율 (Hệ số lương).${hidden ? ` 이번 달에 값이 없는 칸 ${hidden}개는 숨김 · Ẩn ${hidden} cột không có số liệu (엑셀에는 모두 나옵니다).` : ''}</div>`;
+}
+// ── 연차 — 한 줄에 한 사람: 이월 · 발생 · 사용 · 잔여 + 월별 사용 표시. ✏️ 수정을 눌러야 칸이 열린다
+function attLeaveHtml(){
+  const y = ATT.y, ed = attCanEdit() && ATT.edit, emps = attEmps().filter(e => e.active !== false || (e.quit && e.quit >= y + '-01-01'));
+  const L = emps.map(e => [e, attLeave(e, y)]), low = L.filter(([e, l]) => e.active !== false && l.rest <= 1).length;
+  const kpis = `<div class="att-kpis">${attKpi(L.filter(([e]) => e.active !== false).length, '재직', 'Nhân sự')}${attKpi(attNum(L.reduce((a, [, l]) => a + l.tU, 0)) || 0, '올해 사용(일)', 'Đã dùng', '#2563EB')}${attKpi(attNum(L.filter(([e]) => e.active !== false).reduce((a, [, l]) => a + l.rest, 0)) || 0, '잔여 합계(일)', 'Còn lại', '#059669')}${attKpi(low, '잔여 1일 이하', 'Còn ≤ 1 ngày', low ? '#DC2626' : '')}</div>`;
+  let rows;
+  if (!ed) rows = L.map(([e, l], i) => `<tr style="${e.active === false ? 'color:#94A3B8' : ''}"><td class="zero">${i + 1}</td><td class="l"><b>${attE(e.name)}</b> <span style="font-size:11px;color:#94A3B8">${attE(e.code)}${e.active === false ? ' · 퇴사 Nghỉ việc' : ''}</span></td>
+      <td>${attNum(l.carry) || '–'}</td><td>${attNum(l.tA) || '–'}</td><td style="color:#2563EB;font-weight:600">${attNum(l.tU) || '–'}</td>
+      <td><span class="att-mini">${l.used.map((u, m) => `<i class="${u ? 'u' : ''}" title="${m + 1}월 · ${u || 0}일${l.src[m] === 'erp' ? ' (ERP)' : ''}">${u ? attNum(u) : m + 1}</i>`).join('')}</span></td>
+      <td class="att-rest" style="color:${l.rest < 0 ? '#DC2626' : l.rest <= 1 ? '#D97706' : '#059669'}">${attNum(l.rest) || 0}</td></tr>`).join('');
+  else rows = L.map(([e, l], i) => { const inp = (k, m, v) => `<input class="att-in" style="width:36px" value="${v == null ? '' : v}" onchange="attLvSet('${attE(e.code)}','${k}',${m},this.value)">`;
+    return `<tr><td class="zero" rowspan="2">${i + 1}</td><td class="l" rowspan="2"><b>${attE(e.name)}</b></td><td rowspan="2">${inp('carry', 0, l.carry)}</td><td style="font-size:11px">발생<span class="att-vi">Phát sinh</span></td>${l.acc.map((v, m) => `<td>${inp('acc', m, v)}</td>`).join('')}<td rowspan="2" class="att-rest">${attNum(l.rest) || 0}</td></tr>
+      <tr><td style="font-size:11px">사용<span class="att-vi">Đã dùng</span></td>${l.used.map((v, m) => `<td>${l.src[m] === 'erp' ? `<span title="ERP 근태에서 자동">${attNum(v) || '–'}</span>` : inp('used', m, v || '')}</td>`).join('')}</tr>`; }).join('');
+  const head = !ed ? `<tr><th>No</th><th class="l">이름 · Họ tên</th><th>전년 이월<span class="att-vi">Tồn năm trước</span></th><th>발생<span class="att-vi">Phát sinh</span></th><th>사용<span class="att-vi">Đã dùng</span></th><th>월별 사용 (1~12월)<span class="att-vi">Đã dùng theo tháng</span></th><th>잔여<span class="att-vi">Còn lại</span></th></tr>`
+    : `<tr><th>No</th><th class="l">이름</th><th>이월</th><th></th>${Array.from({length: 12}, (_, m) => `<th>${m + 1}</th>`).join('')}<th>잔여</th></tr>`;
+  return `<div class="att-bar"><button class="att-btn" onclick="ATT.y=String(+ATT.y-1);renderAtt({local:true})">◀</button><span class="att-mon">${y}</span><button class="att-btn" onclick="ATT.y=String(+ATT.y+1);renderAtt({local:true})">▶</button><span style="flex:1"></span>
+      ${attCanEdit() ? `<button class="att-btn ${ATT.edit ? 'pri' : ''}" onclick="ATT.edit=!ATT.edit;renderAtt({local:true})">${ATT.edit ? '✔ 수정 끝 / Xong' : '✏️ 수정 / Sửa'}</button>` : ''}<button class="att-btn" onclick="attExport()">📥 엑셀 / Xuất Excel</button></div>
+    ${kpis}<div class="att-box"><table class="att-t"><thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="empty">직원이 없습니다 · Chưa có nhân viên</td></tr>'}</tbody></table></div>
+    <div class="att-note">잔여 = 이월 + 발생 − 사용 · Còn lại = Tồn + Phát sinh − Đã dùng. 사용은 ERP 근태의 F(1일)·F/2(0.5일)로 자동 계산, ERP 이전 달은 엑셀에서 가져온 값 · Tự tính từ chấm công (F, F/2).</div>`;
+}
+// ── 식수 — 숫자만 깔끔하게. ✏️ 수정을 눌러야 칸이 열린다
+function attMealHtml(){
+  const ym = ATT.ym, ed = attCanEdit() && ATT.edit, M = attMeals(ym), t = {d: 0, dO: 0, n: 0, nO: 0, g: 0};
+  M.forEach(r => ['d', 'dO', 'n', 'nO', 'g'].forEach(k => t[k] += r.v[k] || 0));
+  const ks = [['d', '주간', 'Ca ngày'], ['dO', '주간 잔업', 'OVT ngày'], ['n', '야간', 'Ca đêm'], ['nO', '야간 잔업', 'OVT đêm'], ['g', '접대·손님', 'Khách']].filter(([k]) => ed || k === 'd' || t[k]);
+  const all = t.d + t.dO + t.n + t.nO + t.g, wd = M.filter(r => r.v.d).length;
+  const kpis = `<div class="att-kpis">${attKpi(all, '이달 식수', 'Tổng suất ăn')}${attKpi(t.d, '주간', 'Ca ngày')}${attKpi(t.dO + t.nO, '잔업', 'Tăng ca')}${attKpi(t.n, '야간', 'Ca đêm')}${attKpi(wd ? Math.round(t.d / wd * 10) / 10 : 0, '하루 평균', 'TB / ngày')}</div>`;
+  const rows = M.map(r => { const ty = attDayType(ym, r.d), sum = r.v.d + r.v.dO + r.v.n + r.v.nO + r.v.g;
+    if (!ed && !sum && (ty !== 'n' || attYmd(ym, r.d) > new Date().toISOString().slice(0, 10))) return '';   // 보기: 식사가 없는 휴일·앞날은 숨김
+    const cell = k => { if (!ed) return `<td class="${r.v[k] ? '' : 'zero'}">${r.v[k] || '–'}</td>`; const ovr = r.ov[k] != null && r.ov[k] !== '';
+      return `<td><input class="att-in" style="${ovr ? 'background:#FEF3C7' : ''}" value="${ovr ? r.ov[k] : ''}" placeholder="${k === 'g' ? '' : r.auto[k]}" title="${ovr ? '수정값 · auto ' + r.auto[k] : '자동 / Tự động'}" onchange="attMealSet(${r.d},'${k}',this.value)"></td>`; };
+    return `<tr class="${ty !== 'n' ? 'off' : ''}"><td style="${ty !== 'n' ? 'color:#DC2626' : ''}">${r.d}</td><td class="zero" style="${ty !== 'n' ? 'color:#DC2626' : ''}">${ty === 'le' ? 'Lễ' : attDowTxt(attDow(ym, r.d))}</td>${ks.map(([k]) => cell(k)).join('')}<td style="font-weight:700">${sum || '–'}</td></tr>`; }).join('');
+  return attMonBar(attCanEdit() ? `<button class="att-btn ${ATT.edit ? 'pri' : ''}" onclick="ATT.edit=!ATT.edit;renderAtt({local:true})">${ATT.edit ? '✔ 수정 끝 / Xong' : '✏️ 수정 / Sửa'}</button>` : '') + kpis +
+    `<div class="att-box" style="max-width:${ks.length * 110 + 180}px"><table class="att-t"><thead><tr><th>일<span class="att-vi">Ngày</span></th><th>요일<span class="att-vi">Thứ</span></th>${ks.map(([, ko, vi]) => `<th>${ko}<span class="att-vi">${vi}</span></th>`).join('')}<th>합계<span class="att-vi">Tổng</span></th></tr></thead>
+    <tbody>${rows}<tr class="tot"><td colspan="2">합계 · Tổng</td>${ks.map(([k]) => `<td>${t[k]}</td>`).join('')}<td>${all}</td></tr></tbody></table></div>
+    <div class="att-note">출근(X·반차)·잔업·야간 인원으로 자동 계산 · Tự tính theo chấm công. 실제와 다르면 ✏️ 수정에서 숫자 입력(노란색 = 수정값, 비우면 자동) · Sửa nếu khác thực tế.</div>`;
+}
+// ── 직원 — 재직자만 먼저, 퇴사자는 접어 둔다
+function attEmpHtml(){
+  const ed = attCanEdit(), emps = attEmps(), cfg = attGet('cfg') || {}, on = emps.filter(e => e.active !== false), off = emps.filter(e => e.active === false);
+  const row = e => `<tr style="${e.active === false ? 'color:#94A3B8' : ''}"><td class="zero">${attE(e.ord || '')}</td><td style="color:#64748B">${attE(e.code)}</td><td class="l"><b>${attE(e.name)}</b></td><td>${attE(e.dept || '–')}</td><td class="l">${attE(e.title || e.pos || '–')}</td><td>${attE(e.join || '–')}</td><td>${attE(e.official || '–')}</td><td>${e.quit ? attE(e.quit) : '–'}</td>
+    <td>${ed ? `<button class="att-btn" style="padding:3px 8px" data-keep="1" onclick="attEmpEdit('${attE(e.code)}')">✏️</button>` : ''}</td></tr>`;
+  const head = `<tr><th>No</th><th>사번<span class="att-vi">Mã NV</span></th><th class="l">이름<span class="att-vi">Họ tên</span></th><th>부서<span class="att-vi">Bộ phận</span></th><th class="l">직무<span class="att-vi">Chức vụ</span></th><th>입사일<span class="att-vi">Ngày vào</span></th><th>수습 끝<span class="att-vi">Chính thức</span></th><th>퇴사일<span class="att-vi">Nghỉ việc</span></th><th></th></tr>`;
+  return `<div class="att-bar"><div class="att-kpis" style="margin:0">${attKpi(on.length, '재직', 'Đang làm', '#059669')}${attKpi(off.length, '퇴사', 'Đã nghỉ', '#94A3B8')}</div><span style="flex:1"></span>
+      ${ed ? `<button class="att-btn" onclick="attEmpEdit(null)">＋ 직원 추가<span class="att-vi">Thêm NV</span></button><button class="att-btn" onclick="attMesImport()">MES 작업자 불러오기<span class="att-vi">Lấy từ MES</span></button><button class="att-btn pri" onclick="attImportPick()">📤 근태표 엑셀 가져오기<span class="att-vi" style="color:#CCFBF1">Nhập file chấm công</span></button>` : ''}</div>
+    <div class="att-box"><table class="att-t"><thead>${head}</thead><tbody>${on.map(row).join('') || '<tr><td colspan="9" class="empty">직원이 없습니다 · Chưa có nhân viên</td></tr>'}</tbody></table></div>
+    ${off.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#64748B">퇴사자 ${off.length}명 보기 · Xem ${off.length} người đã nghỉ</summary><div class="att-box" style="margin-top:6px"><table class="att-t"><thead>${head}</thead><tbody>${off.map(row).join('')}</tbody></table></div></details>` : ''}
+    ${isMaster ? `<div style="margin-top:14px;padding:12px 14px;border:1px solid #E2E8F0;border-radius:10px;background:#fff;max-width:760px"><b>근태 담당자 · Người phụ trách chấm công</b>
+      <div style="font-size:12px;color:#64748B;margin-top:2px">근태 탭은 법인장과 여기 적은 ERP 아이디만 볼 수 있습니다 · Chỉ Giám đốc và ID ghi ở đây được xem.</div>
+      <div style="display:flex;gap:6px;margin-top:8px"><input id="att-editors" class="att-btn" style="flex:1;text-align:left" value="${attE((cfg.editors || []).join(', '))}" placeholder="아이디 / ID (예: thao)"><button class="att-btn pri" onclick="attEditorsSave()">저장 / Lưu</button></div></div>` : ''}
+    <div class="att-note">사번 = MES 작업자 코드 (TGVN-xxx). 같은 사번이면 MES 배치표·작업자 선택에서 그날 연차·결근자를 자동으로 뺍니다 · Mã NV trùng MES: người nghỉ sẽ tự ẩn khỏi bảng phân công.</div>`;
+}
+
 function attCell(code, d){
   if (!attCanEdit()) return; const ym = ATT.ym, r = attTouch(attRowCur(ym, code)); r.d = r.d || {}; r.od = r.od || {}; r.on = r.on || {};
   if (ATT.paint === '#od' || ATT.paint === '#on') { const k = ATT.paint === '#od' ? 'od' : 'on'; if (+ATT.otH > 0) r[k][d] = +ATT.otH; else delete r[k][d]; }
@@ -21543,56 +21674,12 @@ async function attSave(){
     const arr = HQS.att = HQS.att || []; part.forEach(r => { const k = arr.findIndex(x => String(x.id) === String(r.id)); if (k >= 0) arr[k] = r; else arr.push(r); delete ATT.chg[r.id]; ok++; }); }
   hqToast ? hqToast(`💾 근태 ${ok}건 저장`) : alert(`💾 근태 ${ok}건 저장`); renderAtt({local: true});
 }
-// ── 근무시간 합계 (엑셀 Attendance 오른쪽 계산 칸)
-const ATT_SUM_COLS = [['work', 'Ngày đi làm tte\n근무일'], ['nDay', 'Giờ làm thường - ngày\n주간 (×1)'], ['nNight', 'Giờ làm thường - đêm\n야간 (×1.3)'], ['otDay', 'Tăng ca ngày thường\n주간 잔업 (×1.5)'], ['cnDay', 'Chủ nhật - ngày\n일요일 주간 (×2)'], ['otNight', 'Tăng ca đêm thường\n야간 잔업 (×2.1)'], ['cnNight', 'Chủ nhật - đêm\n일요일 야간 (×2.7)'], ['leDay', 'Lễ - ngày\n공휴일 주간 (×3)'], ['leNight', 'Lễ - đêm\n공휴일 야간 (×3.9)'], ['F', '유급 휴가\n(F, F/2)'], ['paid', 'Tổng công 100%\n(근무+연차+경조사)'], ['prob', 'Công 85%\n(수습)'], ['N', 'Nghỉ 70%'], ['H', 'Lễ (H)'], ['CD', 'Chế độ\n(경조사)'], ['Ro', '무급 휴가\n(Ro, Ro/2)'], ['O', '무단결근\n(O)']];
-function attSumHtml(){
-  const ym = ATT.ym, emps = attEmpsIn(ym); const tot = {};
-  const rows = emps.map((e, i) => { const c = attCalc(ym, attRowCur(ym, e.code), e); ATT_SUM_COLS.forEach(([k]) => tot[k] = (tot[k] || 0) + (c[k] || 0));
-    return `<tr><td>${i + 1}</td><td><b>${attE(e.name)}</b></td><td>${attE(e.code)}</td><td>${attE(e.dept || '')}</td>${ATT_SUM_COLS.map(([k]) => `<td style="text-align:right">${c[k] ? +(+c[k]).toFixed(2) : ''}</td>`).join('')}</tr>`; }).join('');
-  return attMonBar(`<button class="pl-btn" onclick="attExport()">📥 엑셀 내보내기</button>`) + `<div class="pl-tw"><table class="pl-t" style="min-width:1400px"><thead><tr><th>No</th><th>이름</th><th>사번</th><th>부서</th>${ATT_SUM_COLS.map(([, l]) => `<th style="white-space:pre-line;font-size:11px">${attE(l)}</th>`).join('')}</tr></thead>
-    <tbody>${rows}<tr style="font-weight:700"><td colspan="4">합계</td>${ATT_SUM_COLS.map(([k]) => `<td style="text-align:right">${tot[k] ? +(+tot[k]).toFixed(2) : ''}</td>`).join('')}</tr></tbody></table></div>
-    <div style="font-size:11.5px;color:#6B7280;margin-top:6px">시간 단위(근무일·휴가 칸은 일). 반차(F/2·Ro/2·N/2)는 4시간 근무로 셉니다. 일요일·공휴일에 한 근무는 평일 칸에 넣지 않고 일요일·공휴일 칸에만 넣습니다. 급여 배율은 엑셀 양식과 같습니다.</div>`;
-}
-// ── 연차 현황
-function attLeaveHtml(){
-  const y = ATT.y, ed = attCanEdit(), emps = attEmps().filter(e => e.active !== false || (e.quit && e.quit >= y + '-01-01'));
-  const rows = emps.map((e, i) => { const L = attLeave(e, y);
-    const accC = L.acc.map((v, m) => `<td style="text-align:center">${ed ? `<input class="att-in" style="width:38px" value="${v}" onchange="attLvSet('${attE(e.code)}','acc',${m},this.value)">` : v}</td>`).join('');
-    const usedC = L.used.map((v, m) => `<td style="text-align:center;${L.src[m] === 'erp' ? 'background:#F0FDF4' : ''}" title="${L.src[m] === 'erp' ? 'ERP 근태에서 계산' : '엑셀에서 가져온 값'}">${L.src[m] === 'erp' || !ed ? (v || '') : `<input class="att-in" style="width:38px" value="${v || ''}" onchange="attLvSet('${attE(e.code)}','used',${m},this.value)">`}</td>`).join('');
-    return `<tr><td rowspan="2">${i + 1}</td><td rowspan="2"><b>${attE(e.name)}</b><div style="font-size:11px;color:#6B7280">${attE(e.code)} · ${attE(e.dept || '')}</div></td><td rowspan="2" style="text-align:center">${ed ? `<input class="att-in" style="width:44px" value="${L.carry}" onchange="attLvSet('${attE(e.code)}','carry',0,this.value)">` : L.carry}</td><td style="font-size:11.5px">발생</td>${accC}<td style="text-align:right;font-weight:700">${+L.tA.toFixed(1)}</td>
-      <td rowspan="2" style="text-align:right;font-size:16px;font-weight:700;color:${L.rest < 0 ? '#B91C1C' : '#166534'}">${+L.rest.toFixed(1)}</td></tr><tr><td style="font-size:11.5px">사용</td>${usedC}<td style="text-align:right;font-weight:700">${+L.tU.toFixed(1)}</td></tr>`; }).join('');
-  return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><button class="pl-btn" onclick="ATT.y=String(+ATT.y-1);renderAtt({local:true})">◀</button><b style="font-size:16px">${y}년 연차 현황</b><button class="pl-btn" onclick="ATT.y=String(+ATT.y+1);renderAtt({local:true})">▶</button><span style="flex:1"></span><button class="pl-btn" onclick="attExport()">📥 엑셀 내보내기</button></div>
-    <div class="pl-tw"><table class="pl-t" style="min-width:1200px"><thead><tr><th>No</th><th>이름</th><th>전년 이월</th><th></th>${Array.from({length: 12}, (_, m) => `<th>${m + 1}월</th>`).join('')}<th>합계</th><th>잔여</th></tr></thead><tbody>${rows || '<tr><td colspan="18" class="empty">직원이 없습니다.</td></tr>'}</tbody></table></div>
-    <div style="font-size:11.5px;color:#6B7280;margin-top:6px">사용: 초록 칸 = ERP 근태(F 1일, F/2 0.5일)에서 자동 계산 · 흰 칸 = ERP 이전 달(엑셀에서 가져온 값, 고칠 수 있음). 발생: 비워 두면 정식 입사 달부터 매달 1일. 잔여 = 이월 + 발생 − 사용.</div>`;
-}
 function attLvSet(code, k, m, v){
   const e = attTouch(attCur('e|' + code)); const y = ATT.y; e.lv = e.lv || {}; const L = e.lv[y] = e.lv[y] || {};
   if (k === 'carry') L.carry = v === '' ? 0 : +v; else { L[k] = L[k] || Array(12).fill(null); L[k][m] = v === '' ? null : +v; }
   renderAtt({local: true});
 }
-// ── 식수
-function attMealHtml(){
-  const ym = ATT.ym, ed = attCanEdit(), M = attMeals(ym), t = {d: 0, dO: 0, n: 0, nO: 0, g: 0};
-  const inp = (r, k) => { const v = r.v[k], auto = k === 'g' ? 0 : r.auto[k], ovr = r.ov[k] != null && r.ov[k] !== ''; return ed ? `<input class="att-in" style="${ovr ? 'background:#FEF3C7' : ''}" value="${k === 'g' ? (v || '') : v}" placeholder="${auto}" title="${ovr ? '수정값 (자동 ' + auto + ')' : '자동 계산'}" onchange="attMealSet(${r.d},'${k}',this.value)">` : (v || ''); };
-  const rows = M.map(r => { ['d', 'dO', 'n', 'nO', 'g'].forEach(k => t[k] += r.v[k] || 0); const ty = attDayType(ym, r.d);
-    return `<tr style="${ty !== 'n' ? 'background:#FEF2F2' : ''}"><td>${r.d}</td><td>${ty === 'le' ? 'Lễ' : attDowTxt(attDow(ym, r.d))}</td><td>${inp(r, 'd')}</td><td>${inp(r, 'dO')}</td><td>${inp(r, 'n')}</td><td>${inp(r, 'nO')}</td><td>${inp(r, 'g')}</td><td style="text-align:right;font-weight:700">${(r.v.d + r.v.dO + r.v.n + r.v.nO + r.v.g) || ''}</td></tr>`; }).join('');
-  return attMonBar(`<button class="pl-btn" onclick="attExport()">📥 엑셀 내보내기</button>`) + `<div class="pl-tw" style="max-width:760px"><table class="pl-t" style="min-width:0"><thead><tr><th>일</th><th>요일</th><th>주간 Ca ngày</th><th>주간 잔업 OVT</th><th>야간 Ca đêm</th><th>야간 잔업 OVT</th><th>접대·손님</th><th>합계</th></tr></thead>
-    <tbody>${rows}<tr style="font-weight:700"><td colspan="2">합계</td><td>${t.d}</td><td>${t.dO}</td><td>${t.n}</td><td>${t.nO}</td><td>${t.g}</td><td style="text-align:right">${t.d + t.dO + t.n + t.nO + t.g}</td></tr></tbody></table></div>
-    <div style="font-size:11.5px;color:#6B7280;margin-top:6px">자동: 주간 = 그날 주간 근무(X·반차) 인원, 잔업 = 잔업시간 입력된 인원, 야간 = V1 인원. 실제 식수와 다르면 칸에 숫자를 넣으면 수정값(노란색)으로 저장됩니다. 칸을 비우면 다시 자동.</div>`;
-}
 function attMealSet(d, k, v){ const ym = ATT.ym, m = attTouch(ATT.chg['m|' + ym] || attMon(ym)); m.meal = m.meal || {}; const o = m.meal[d] = m.meal[d] || {}; if (v === '' || v == null) delete o[k]; else o[k] = +v; if (!Object.keys(o).length) delete m.meal[d]; attDropSame(m.id); renderAtt({local: true}); }
-// ── 직원·설정
-function attEmpHtml(){
-  const ed = attCanEdit(), emps = attEmps(), cfg = attGet('cfg') || {};
-  const rows = emps.map(e => `<tr style="${e.active === false ? 'color:#94A3B8' : ''}"><td>${attE(e.ord || '')}</td><td style="font-family:monospace">${attE(e.code)}</td><td><b>${attE(e.name)}</b></td><td>${attE(e.dept || '')}</td><td>${attE(e.pos || '')}</td><td>${attE(e.title || '')}</td><td>${attE(e.join || '')}</td><td>${attE(e.official || '')}</td><td>${attE(e.quit || '')}</td><td>${e.active === false ? '퇴사' : '재직'}</td>
-    <td>${ed ? `<button class="edit-btn" data-keep="1" onclick="attEmpEdit('${attE(e.code)}')">✏️</button>` : ''}</td></tr>`).join('');
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><b style="font-size:16px">직원 ${emps.filter(e => e.active !== false).length}명</b><span style="flex:1"></span>
-      ${ed ? `<button class="pl-btn" onclick="attEmpEdit(null)">＋ 직원 추가</button><button class="pl-btn" onclick="attMesImport()">MES 작업자 불러오기</button><button class="pl-act" style="padding:7px 14px" onclick="attImportPick()">📤 근태표 엑셀 가져오기</button>` : ''}</div>
-    <div class="pl-tw"><table class="pl-t" style="min-width:900px"><thead><tr><th>순서</th><th>사번</th><th>이름</th><th>부서</th><th>공정</th><th>직무</th><th>입사일</th><th>정식(수습 끝)</th><th>퇴사일</th><th>상태</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">아직 직원이 없습니다. 근태표 엑셀을 가져오면 직원·근태·연차가 함께 들어옵니다.</td></tr>'}</tbody></table></div>
-    ${isMaster ? `<div style="margin-top:16px;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;max-width:760px"><b>근태 입력 담당자</b> <span style="font-size:12px;color:#6B7280">— 근태 탭은 법인장과 여기 적은 법인 직원 아이디만 볼 수 있습니다 (법인 관리자 계정도 안 보임).</span>
-      <div style="display:flex;gap:6px;margin-top:8px"><input id="att-editors" class="pl-btn" style="flex:1;text-align:left" value="${attE((cfg.editors || []).join(', '))}" placeholder="아이디, 아이디"><button class="pl-btn" onclick="attEditorsSave()">저장</button></div></div>` : ''}
-    <div style="font-size:11.5px;color:#6B7280;margin-top:8px">사번은 MES 작업자 코드와 같습니다(TGVN-xxx). 같은 사번이면 MES 배치표·작업자 선택에서 그날 연차·결근자를 자동으로 뺍니다.</div>`;
-}
 async function attEditorsSave(){
   const v = document.getElementById('att-editors').value.split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
   const rec = {...(attGet('cfg') || {}), id: 'cfg', kind: 'cfg', editors: v, updatedBy: CURRENT_USER || '', updatedAt: new Date().toISOString()};
@@ -21695,7 +21782,7 @@ async function attExport(){
   const legend = ATT_CODES.map(k => `${k[0]}: ${k[2]} ${k[1]}`); legend.forEach((s, i) => a.getCell(1 + (i % 6), 10 + Math.floor(i / 6) * 9).value = s);
   const H0 = 8; ['STT', 'HỌ & TÊN', 'ID', 'Ngày vào\n입사 일', 'Ngày chính thức\n공식일', 'Ngày'].forEach((h, i) => { const c = a.getCell(H0, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; a.mergeCells(H0, i + 1, H0 + 1, i + 1); });
   dayHdr(a, H0, 7); const sc = 7 + n;
-  ATT_SUM_COLS.forEach(([, l], i) => { const c = a.getCell(H0, sc + i); c.value = l; c.fill = hdrFill; c.font = {...font, bold: true}; a.mergeCells(H0, sc + i, H0 + 1, sc + i); a.getColumn(sc + i).width = 11; });
+  ATT_SUM_COLS.forEach(([, ko, vi, x], i) => { const c = a.getCell(H0, sc + i); c.value = vi + '\n' + ko + (x && x !== '일' ? ' (' + x + ')' : ''); c.fill = hdrFill; c.font = {...font, bold: true}; a.mergeCells(H0, sc + i, H0 + 1, sc + i); a.getColumn(sc + i).width = 11; });
   [1, 1.3, 1.5, 2, 2.1, 2.7, 3, 3.9].forEach((x, i) => a.getCell(H0 + 2, sc + 1 + i).value = x);
   [5, 24, 11, 11, 11, 9].forEach((w, i) => a.getColumn(i + 1).width = w); a.getRow(H0).height = 54;
   let row = H0 + 3;
