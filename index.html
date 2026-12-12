@@ -21156,8 +21156,7 @@ function vpPrint(){
 // ③ 지불 요청서 (ĐỀ NGHỊ THANH TOÁN) — 업체별 1줄
 function vpPrintPM(){
   const r = VP.ed; if (!r) return; const by = {}; (r.lines || []).forEach(l => { if (l.sup) (by[l.sup] = by[l.sup] || []).push(l); });
-  const vat = r.vat === '' || r.vat == null ? 10 : +r.vat, rate = prompt('원화(₩) 금액도 적으려면 환율을 입력하세요 (1 KRW = ? VND, 예: 18.5). 비워 두면 ₩ 칸은 비웁니다.', r.krwRate || '');
-  if (rate === null) return; r.krwRate = rate;
+  const vat = r.vat === '' || r.vat == null ? 10 : +r.vat, rate = '';   // [2026-12-12] 원화 환산 안 씀(법인장 요청) — 환율 묻는 창 없이 바로 인쇄, ₩ 칸은 비워 둔다
   let total = 0; const rows = Object.entries(by).map(([s, L], i) => { const sup = (HQS.vsup || []).find(x => x.name === s) || {}, sub = L.reduce((a, l) => a + vpAmt(l), 0), amt = sub + Math.round(sub * vat / 100); total += amt;
     return `<tr><td class="c">${i + 1}</td><td>${vpE(sup.fullName || s)}<br><span style="font-size:9px">${vpE(L.map(l => l.name).slice(0, 3).join(', '))}${L.length > 3 ? ' …' : ''}</span></td><td class="c">${L.length}</td><td class="r">${vpN(amt)}</td><td class="c">${vpE((r.poNos || {})[s] || '')}</td><td class="c">${vpE(sup.bankAcc || '')}</td><td class="c" colspan="2">${vpE(sup.bank || '')}</td><td>${vat ? 'VAT ' + vat + '% 포함' : ''}</td></tr>`; });
   const krw = +rate > 0 ? Math.round(total / +rate) : 0;
