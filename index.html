@@ -21472,8 +21472,8 @@ async function renderAtt(opts){
   if (!attCanView()) { el.innerHTML = '<div class="empty">근태는 법인장과 지정된 담당자만 볼 수 있습니다.<br>Chỉ Giám đốc và người phụ trách được chỉ định mới xem được chấm công.</div>'; return; }
   if (!opts.local) { if (!ATT.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중… / Đang tải…</div>'; await attLoad().catch(e => { ATT.err = String(e.message || e); }); }
   if (!ATT.ym) ATT.ym = attYM(); if (!ATT.y) ATT.y = ATT.ym.slice(0, 4);
-  const tabs = [['grid', '월 근태', 'Chấm công'], ['sum', '근무시간', 'Giờ công'], ['leave', '연차', 'Phép năm'], ['meal', '식수', 'Suất ăn'], ['emp', '직원', 'Nhân viên']];
-  const body = ATT.view === 'grid' ? attGridHtml() : ATT.view === 'leave' ? attLeaveHtml() : ATT.view === 'meal' ? attMealHtml() : ATT.view === 'sum' ? attSumHtml() : attEmpHtml();
+  const tabs = [['grid', '월 근태', 'Chấm công'], ['sum', '근무시간', 'Giờ công'], ['leave', '연차', 'Phép năm'], ['meal', '식수', 'Suất ăn'], ['ins', '보험·노조', 'Bảo hiểm'], ['emp', '직원', 'Nhân viên']];
+  const body = ATT.view === 'grid' ? attGridHtml() : ATT.view === 'leave' ? attLeaveHtml() : ATT.view === 'meal' ? attMealHtml() : ATT.view === 'sum' ? attSumHtml() : ATT.view === 'ins' ? attInsHtml() : attEmpHtml();
   const nChg = Object.keys(ATT.chg).length;
   el.innerHTML = `<div class="att">
   <style>
@@ -21591,7 +21591,7 @@ function attSumHtml(){
   const hidden = ATT_SUM_COLS.length - cols.length;
   const kpis = `<div class="att-kpis">${attKpi(emps.length, '인원', 'Nhân sự')}${attKpi(attNum(tot.work) || 0, '총 근무일', 'Tổng ngày công')}${attKpi(attNum(tot.nDay + tot.nNight) || 0, '정상 시간(h)', 'Giờ thường')}${attKpi(attNum(tot.otDay + tot.otNight + tot.cnDay + tot.cnNight + tot.leDay + tot.leNight) || 0, '잔업·휴일(h)', 'Tăng ca', '#B45309')}${attKpi(attNum(tot.F) || 0, '연차(일)', 'Phép', '#2563EB')}</div>`;
   const rows = data.map(([e, c], i) => `<tr><td class="zero">${i + 1}</td><td class="l"><b>${attE(e.name)}</b> <span style="font-size:11px;color:#94A3B8">${attE(e.code)}</span></td>${cols.map(([k]) => `<td class="${c[k] ? '' : 'zero'}" style="${k === 'paid' ? 'font-weight:700' : ''}">${c[k] ? attNum(c[k]) : '–'}</td>`).join('')}</tr>`).join('');
-  return attMonBar() + kpis + `<div class="att-box"><table class="att-t"><thead><tr><th>No</th><th class="l">이름 · Họ tên</th>${cols.map(([, ko, vi, x]) => `<th>${ko}${x ? ` <span style="color:#94A3B8;font-weight:400">${x}</span>` : ''}<span class="att-vi">${vi}</span></th>`).join('')}</tr></thead>
+  return attMonBar(`<button class="att-btn" onclick="attPayExport()">📥 급여용 Attendance<span class="att-vi">Chấm công cho bảng lương</span></button>`) + kpis + `<div class="att-box"><table class="att-t"><thead><tr><th>No</th><th class="l">이름 · Họ tên</th>${cols.map(([, ko, vi, x]) => `<th>${ko}${x ? ` <span style="color:#94A3B8;font-weight:400">${x}</span>` : ''}<span class="att-vi">${vi}</span></th>`).join('')}</tr></thead>
     <tbody>${rows}<tr class="tot"><td></td><td class="l">합계 · Tổng</td>${cols.map(([k]) => `<td>${attNum(tot[k]) || '–'}</td>`).join('')}</tr></tbody></table></div>
     <div class="att-note">시간(h) 단위, 일 표시 칸은 일(ngày). 반차는 4시간 근무 · Nửa ngày = 4 giờ. ×숫자 = 급여 배율 (Hệ số lương).${hidden ? ` 이번 달에 값이 없는 칸 ${hidden}개는 숨김 · Ẩn ${hidden} cột không có số liệu (엑셀에는 모두 나옵니다).` : ''}</div>`;
 }
@@ -21878,6 +21878,85 @@ async function attExport(){
   style(s, 3, se, 1, 8);
   const buf = await wb.xlsx.writeBuffer(), aEl = document.createElement('a'); aEl.href = URL.createObjectURL(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   aEl.download = `${m}월_근태표_${ym}${Object.keys(ATT.chg).length ? '_저장전' : ''}.xlsx`; document.body.appendChild(aEl); aEl.click(); setTimeout(() => { URL.revokeObjectURL(aEl.href); aEl.remove(); }, 1000);
+}
+// ═══ [2026-12-12] 급여·보험 연동 (금액 없음) ─────────────────────────────
+// ① 급여용 Attendance 내보내기 — 급여명세서(SALARY REPORT)가 VLOOKUP으로 읽는 Attendance 시트와 같은 칸 위치
+//    (C = 사번, 1일 = K열 … 31일 = AO열, 합계 AP~BI, 직원은 13행부터 4줄씩). 값만 넣는다(수식 없음).
+//    · 일요일·공휴일 근무는 평일 칸(AQ)에 넣지 않고 일요일(AT·AV)·공휴일(AW·AX) 칸에만 넣는다
+//      (기존 파일은 AQ가 'Sun'을 빼도록 돼 있는데 요일 줄이 'CN'이라 일요일 근무가 AQ와 AT에 두 번 들어갈 수 있음)
+//    · 수습(입사일 ≤ 날짜 < 정식일) 근무일은 BC(85%)에만 넣고 BB(100%)에서는 뺀다 — 급여 AE가 T + U×85%로 계산하므로
+function attPayCalc(ym, e){
+  const r = attRowCur(ym, e.code), c = attCalc(ym, r, e), n = attDays(ym), cnt = k => Object.values(r.d || {}).filter(v => v === k).length;
+  const work = c.work;                                  // AP·AZ: 평일 근무일 (반차 0.5)
+  return {AP: work, AQ: c.nDay, AR: c.nNight, AS: c.otDay, AT: c.cnDay, AU: c.otNight, AV: c.cnNight, AW: c.leDay, AX: c.leNight, AY: '',
+    AZ: work, BA: c.F, BB: Math.max(0, work - c.prob) + c.F + c.CD, BC: c.prob, BD: c.N, BE: c.H, BF: c.CD, BG: c.Ro, BH: cnt('CL'), BI: cnt('BH'), _n: n};
+}
+async function attPayExport(){
+  let EX; try { EX = await invLoadExcelJS(); } catch (e) { alert('엑셀 도구를 불러오지 못했습니다.'); return; }
+  const ym = ATT.ym, [y, m] = ym.split('-').map(Number), n = attDays(ym), emps = attEmpsIn(ym), wb = new EX.Workbook(), ws = wb.addWorksheet('Attendance');
+  const font = {name: 'Times New Roman', size: 10}, thin = {style: 'thin', color: {argb: 'FFBFBFBF'}}, B = {top: thin, left: thin, bottom: thin, right: thin};
+  const hdrFill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFE7EEF7'}}, offFill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFFDE2E2'}};
+  const K = 11, SUM = ['AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY', 'AZ', 'BA', 'BB', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI'];
+  const col = L => L.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+  const HD = {AP: 'Ngày đi làm tte( bao gồm cả ngày nghỉ)', AQ: 'Giờ làm thường - ngày', AR: 'Giờ làm thường - đêm', AS: 'Giờ tăng ca - ngày thường', AT: 'Giờ làm chủ nhật - ngày', AU: 'Giờ tăng ca - đêm thường', AV: 'Giờ làm chủ nhật -  đêm', AW: 'Giờ làm lễ - ngày', AX: 'Giờ làm lễ - Đêm', AY: 'Phút Đi muộn\nvề sớm (hours)', AZ: 'Ngày thường đi làm ttế ', BA: 'Phép năm (F,F/2)', BB: 'Tổng Công\n 100%\n(100% + Phép-OT)', BC: 'Công \n85%', BD: 'Nghỉ 70%\n lương', BE: 'Lễ (H)', BF: 'Chế độ (cưới, tang,…)', BG: 'Nghỉ ko lương 무급 휴가\n(Ro/ Ro/2)', BH: 'Số ngày nghỉ ko lương ko trừ chuyên cần Ro+', BI: 'Nghỉ bảo hiểm'};
+  ws.getCell('A5').value = `BẢNG CHẤM CÔNG THÁNG ${String(m).padStart(2, '0')}/${y}`; ws.getCell('A5').font = {...font, size: 14, bold: true};
+  ws.getCell('B7').value = 'Năm'; ws.getCell('C7').value = y; ws.getCell('B8').value = 'Tháng'; ws.getCell('C8').value = m;
+  ws.getCell('A2').value = 'ERP 근태에서 만든 급여용 시트 · Tạo từ ERP chấm công — 급여 파일의 Attendance 시트를 이것으로 바꾸면 됩니다 (칸 위치 같음)'; ws.getCell('A2').font = {...font, italic: true, color: {argb: 'FF0F766E'}};
+  ['STT', 'HỌ & TÊN', 'ID', 'Ngày vào\n입사 일', 'Ngày chính thức\n공식일', 'Bộ phận', 'Vị trí', '', '', 'Ngày'].forEach((h, i) => { const c = ws.getCell(10, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; });
+  ws.getCell(11, 10).value = 'Thứ';
+  for (let d = 1; d <= 31; d++) { const c = ws.getCell(10, K + d - 1), w = ws.getCell(11, K + d - 1); ws.getCell(9, K + d - 1).value = d;
+    if (d <= n) { c.value = new Date(Date.UTC(y, m - 1, d)); c.numFmt = 'dd'; const t = attDayType(ym, d); w.value = t === 'le' ? 'Lễ' : attDowTxt(attDow(ym, d)); if (t !== 'n') { c.fill = offFill; w.fill = offFill; } }
+    ws.getColumn(K + d - 1).width = 4.2; }
+  SUM.forEach(L => { const c = ws.getCell(10, col(L)); c.value = HD[L]; c.fill = hdrFill; c.font = {...font, bold: true}; ws.getColumn(col(L)).width = 10; });
+  ws.getCell(10, col('BJ')).value = 'Ký nhận';
+  [['AQ', 1], ['AR', 1.3], ['AS', 1.5], ['AT', 2], ['AU', 2.1], ['AV', 2.7], ['AW', 3], ['AX', 3.9]].forEach(([L, v]) => ws.getCell(12, col(L)).value = v);
+  ws.getRow(10).height = 66; [5, 24, 11, 11, 11, 10, 12, 2, 2, 8].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  let row = 13;
+  emps.forEach((e, i) => { const r = attRowCur(ym, e.code), P = attPayCalc(ym, e);
+    [i + 1, e.name, e.code, e.join ? new Date(e.join + 'T00:00:00Z') : '', e.official ? new Date(e.official + 'T00:00:00Z') : '', e.dept || '', e.title || e.pos || ''].forEach((v, k) => { const c = ws.getCell(row, k + 1); c.value = v; if (v instanceof Date) c.numFmt = 'yyyy-mm-dd'; });
+    ['Ca ngày', 'TC ngày', 'Ca đêm', 'TC đêm'].forEach((kd, j) => { ws.getCell(row + j, 10).value = kd; if (j) ws.getCell(row + j, 1).value = i + 1;
+      for (let d = 1; d <= n; d++) { const cd = String((r.d || {})[d] || ''), cell = ws.getCell(row + j, K + d - 1); let v = '';
+        if (j === 0) v = cd === 'X' ? 8 : cd === 'V1' ? '' : (cd && isFinite(+cd) ? +cd : cd); else if (j === 1) v = +(r.od || {})[d] || ''; else if (j === 2) v = cd === 'V1' ? 8 : ''; else v = +(r.on || {})[d] || '';
+        cell.value = v; if (attDayType(ym, d) !== 'n') cell.fill = offFill; } });
+    SUM.forEach(L => ws.getCell(row, col(L)).value = P[L] === '' ? null : +(+P[L]).toFixed(2));
+    row += 4; });
+  for (let r = 9; r < row; r++) for (let c = 1; c <= col('BJ'); c++) { const x = ws.getCell(r, c); x.border = B; x.font = x.font && x.font.bold ? {...font, bold: true} : font; x.alignment = {vertical: 'middle', horizontal: c === 2 ? 'left' : 'center', wrapText: r === 10}; }
+  ws.views = [{state: 'frozen', xSplit: 3, ySplit: 12}];
+  ws.getCell(row + 1, 2).value = 'NGƯỜI LẬP BIỂU (작성)'; ws.getCell(row + 2, 2).value = 'Ký & ghi rõ họ tên';
+  const buf = await wb.xlsx.writeBuffer(), aEl = document.createElement('a'); aEl.href = URL.createObjectURL(new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  aEl.download = `급여용_Attendance_${ym}${Object.keys(ATT.chg).length ? '_저장전' : ''}.xlsx`; document.body.appendChild(aEl); aEl.click(); setTimeout(() => { URL.revokeObjectURL(aEl.href); aEl.remove(); }, 1000);
+}
+// ② 보험 증감 · 노조비 — 그달 근무일(평일·토요일, 공휴일 제외) 중 급여를 못 받은 날이 14일 이상이면 그달 보험 대상 아님
+//    (입사 전·퇴사 후·무급 Ro·결근 O·보험휴가 BH·출산 TS·CL = 급여 없음 / 출근·연차·경조사·공휴일 = 급여 있음)
+//    진행 중인 달은 오늘 이후를 '근무 예정'으로 보고 계산한다 (예상).
+const ATT_UNPAID = new Set(['Ro', 'O', 'BH', 'TS', 'CL', 'Quit']);
+function attNoIns(ym, e){
+  const n = attDays(ym), r = attRowCur(ym, e.code), today = new Date().toISOString().slice(0, 10); let wd = 0, unpaid = 0, est = false;
+  for (let d = 1; d <= n; d++) { if (attDayType(ym, d) !== 'n') continue; const day = attYmd(ym, d); wd++;
+    const c = String((r.d || {})[d] || '');
+    if ((e.join && day < e.join) || (e.quit && day >= e.quit) || ATT_UNPAID.has(c)) { unpaid++; continue; }
+    if (c === 'Ro/2') { unpaid += .5; continue; }
+    if (!c && day > today) est = true; }
+  const prob = !!(e.official && e.official > attYmd(ym, n) && (!e.join || e.join <= attYmd(ym, n)));
+  return {wd, unpaid, est, out: unpaid >= 14, prob};
+}
+function attInsHtml(){
+  const ym = ATT.ym, first = ym + '-01', last = attYmd(ym, attDays(ym)), all = attEmps().filter(e => (e.active !== false || e.quit) && (!e.join || e.join <= last) && (!e.quit || e.quit >= first));   // 퇴사일 없이 '퇴사'인 사람은 제외
+  const rows = all.map(e => ({e, s: attNoIns(ym, e), inM: e.join && e.join >= first && e.join <= last, outM: e.quit && e.quit >= first && e.quit <= last}));
+  const ins = rows.filter(x => !x.s.out && !x.s.prob), newIn = rows.filter(x => x.inM), gone = rows.filter(x => x.outM), out = rows.filter(x => x.s.out), prob = rows.filter(x => x.s.prob && !x.s.out);
+  const fee = 40000, est = rows.some(x => x.s.est);
+  const kpis = `<div class="att-kpis">${attKpi(ins.length, '보험 대상(예상)', 'Đóng BH')}${attKpi(newIn.length, '이달 입사', 'Vào làm', '#059669')}${attKpi(gone.length, '이달 퇴사', 'Nghỉ việc', '#DC2626')}${attKpi(out.length, '이달 보험 제외', 'Không đóng tháng này', out.length ? '#B45309' : '')}${attKpi((ins.length * fee).toLocaleString(), '노조비 (40,000/명)', 'Đoàn phí')}</div>`;
+  const tag = (t, bg, fg) => `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11.5px;font-weight:600;background:${bg};color:${fg};margin:1px">${t}</span>`;
+  const body = rows.map(({e, s, inM, outM}) => { const t = [];
+    if (inM) t.push(tag('입사 ' + e.join.slice(5) + ' · Tăng', '#DCFCE7', '#166534')); if (outM) t.push(tag('퇴사 ' + e.quit.slice(5) + ' · Giảm', '#FEE2E2', '#B91C1C'));
+    if (s.out) t.push(tag('급여 없는 날 ' + s.unpaid + '일 ≥ 14 → 이달 보험 제외 · Không đóng', '#FEF3C7', '#92400E'));
+    if (s.prob) t.push(tag('수습 중 (~' + e.official + ') → 계약 형태 확인 · Thử việc', '#E0E7FF', '#3730A3'));
+    const ok = !s.out && !s.prob;
+    return `<tr style="${ok && !inM && !outM ? '' : 'background:#FFFDF5'}"><td class="l"><b>${attE(e.name)}</b> <span style="font-size:11px;color:#94A3B8">${attE(e.code)}</span></td><td>${s.wd}</td><td style="${s.unpaid ? 'color:#B45309;font-weight:600' : ''}">${attNum(s.unpaid) || '–'}</td>
+      <td>${ok ? '✔' : '–'}</td><td class="l">${t.join(' ') || '<span class="zero">–</span>'}</td></tr>`; }).join('');
+  return attMonBar(`<button class="att-btn" onclick="attPayExport()">📥 급여용 Attendance<span class="att-vi">Chấm công cho bảng lương</span></button>`) + kpis +
+    `<div class="att-box"><table class="att-t"><thead><tr><th class="l">이름 · Họ tên</th><th>근무일<span class="att-vi">Ngày làm việc</span></th><th>급여 없는 날<span class="att-vi">Ngày không lương</span></th><th>보험 대상<span class="att-vi">Đóng BH</span></th><th class="l">확인할 점<span class="att-vi">Lưu ý</span></th></tr></thead><tbody>${body || '<tr><td colspan="5" class="empty">직원이 없습니다</td></tr>'}</tbody></table></div>
+    <div class="att-note">근무일 = 그달 평일·토요일(공휴일 제외). 급여 없는 날 = 입사 전·퇴사 후·무급(Ro)·결근(O)·보험휴가(BH)·출산(TS)·CL. 14일 이상이면 그달 사회보험을 내지 않습니다 · ≥ 14 ngày không lương → không đóng BHXH tháng đó.${est ? ' <b>이번 달은 오늘 이후를 근무로 가정한 예상입니다 · Tháng này là dự kiến.</b>' : ''} 노조비는 보험 대상 인원 × 40,000. 최종 신고 전 인사 담당이 확인하세요.</div>`;
 }
 </script>
 <script>
