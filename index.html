@@ -21975,106 +21975,149 @@ function attInsHtml(){
 <script>
 // ═══ 🔒 [2026-12-12] 보안 금고 (Két bảo mật) — 급여·자금 같은 민감한 금액 전용
 //   ERP 저장소는 서버 주소로 읽힐 수 있으므로, 여기 넣는 자료는 브라우저에서 암호화(AES-256-GCM)한 뒤 저장한다.
-//   열쇠 = 법인장이 정한 '보안 비밀번호'(PBKDF2-SHA256 31만 회로 열쇠를 만듦). 비밀번호는 어디에도 저장하지 않고, 열쇠는 이 탭 메모리에만 있다.
-//   ⚠ 비밀번호를 잊으면 아무도(개발자 포함) 자료를 되살릴 수 없다.
-//   저장소: HQ 'sec' — meta(소금값·확인용 암호문) + 자료 레코드 {id, iv, ct}
-const SEC = {key: null, recs: null, at: 0, loaded: false, err: '', timer: null, IDLE: 30 * 60000};
+//   자료 열쇠(DK, 무작위 256bit)는 사람마다 '자기 보안 비밀번호'로 감싸서(w|아이디) 저장 → 서로 비밀번호를 몰라도 같은 금고를 연다.
+//   법인장: 처음 설정 + 접근 직원 추가(초대 코드 1회 표시) / 직원: 초대 코드로 자기 비밀번호 설정 → 이후 자기 비밀번호로 열기.
+//   비밀번호·열쇠는 서버·브라우저 저장소에 남기지 않는다(열쇠는 이 탭 메모리에만, 30분 미사용 시 잠김).
+//   ⚠ 모든 사람이 비밀번호를 잊으면 자료를 되살릴 수 없다 (한 사람이라도 기억하면 나머지는 다시 초대 가능).
+//   저장소: HQ 'sec' — meta(확인용 암호문) · cfg(접근 직원 목록) · w|아이디(감싼 열쇠) · 자료 {id, iv, ct}
+const SEC = {dk: null, raw: null, recs: null, loaded: false, err: '', timer: null, IDLE: 30 * 60000, _probe: false, code: null};
 const secB64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
 const secUnb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-function secCanUse(){ return !!isMaster; }
+const secMe = () => isMaster ? 'master' : String((typeof attVnId === 'function' ? attVnId() : '') || '').trim().toLowerCase();
+const secRec = id => (SEC.recs || []).find(x => x.id === id && !x.removed) || null;
+const secMeta = () => secRec('meta');
+const secCfg = () => secRec('cfg') || {id: 'cfg', members: []};
+function secCanUse(){ if (isMaster) return true; if (USER_ROLE === 'hq' || USER_ROLE === 'viewer') return false; const me = secMe(); return !!(me && (secCfg().members || []).map(s => String(s).toLowerCase()).includes(me)); }
 async function secLoad(){
   const r = await api('getHQStore', {store: 'sec'});
   if (!r || !r.ok) throw new Error(/bad store/i.test((r && r.error) || '') ? '서버에 보안 저장소(sec)가 없습니다 — Code.gs 배포 필요 · Máy chủ chưa có kho bảo mật' : '불러오기 실패 · Lỗi tải: ' + ((r && r.error) || ''));
   SEC.recs = r.data || []; SEC.loaded = true;
 }
-const secMeta = () => (SEC.recs || []).find(x => x.id === 'meta') || null;
-async function secDerive(pass, salt){
+async function secKek(pass, salt){
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name: 'PBKDF2', salt: secUnb64(salt), iterations: 310000, hash: 'SHA-256'}, km, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
 }
-async function secEncWith(key, obj){ const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(obj))); return {iv: secB64(iv), ct: secB64(ct)}; }
-async function secDecWith(key, rec){ const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: secUnb64(rec.iv)}, key, secUnb64(rec.ct)); return JSON.parse(new TextDecoder().decode(pt)); }
-function secTouch(){ SEC.at = Date.now(); clearTimeout(SEC.timer); SEC.timer = setTimeout(() => { secLock(true); }, SEC.IDLE); }
-function secLock(auto){ SEC.key = null; clearTimeout(SEC.timer); try { if (document.getElementById('tab-sec') && document.getElementById('tab-sec').classList.contains('on')) renderSec(); } catch (e) {} if (auto) try { hqToast('🔒 30분 동안 사용하지 않아 보안 금고를 잠갔습니다 · Đã tự khóa'); } catch (e) {} }
-const secUnlocked = () => !!SEC.key;
-async function secSaveRec(rec){
-  const r = await retrySafe(() => apiAuto('saveHQStore', {store: 'sec', rec}));
-  if (!r || !r.ok) throw new Error((r && r.error) || '서버 응답 없음 · Máy chủ không phản hồi');
-  const arr = SEC.recs = SEC.recs || []; const k = arr.findIndex(x => x.id === rec.id); if (k >= 0) arr[k] = rec; else arr.push(rec);
+async function secEncWith(key, bytesOrObj){ const iv = crypto.getRandomValues(new Uint8Array(12)), pt = bytesOrObj instanceof Uint8Array ? bytesOrObj : new TextEncoder().encode(JSON.stringify(bytesOrObj));
+  const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, pt); return {iv: secB64(iv), ct: secB64(ct)}; }
+async function secDecRaw(key, rec){ return new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: secUnb64(rec.iv)}, key, secUnb64(rec.ct))); }
+async function secDecWith(key, rec){ return JSON.parse(new TextDecoder().decode(await secDecRaw(key, rec))); }
+const secImportDk = raw => crypto.subtle.importKey('raw', raw, {name: 'AES-GCM'}, false, ['encrypt', 'decrypt']);
+function secTouch(){ clearTimeout(SEC.timer); SEC.timer = setTimeout(() => secLock(true), SEC.IDLE); }
+function secLock(auto){ SEC.dk = null; if (SEC.raw) SEC.raw.fill(0); SEC.raw = null; SEC.code = null; clearTimeout(SEC.timer);
+  try { const s = document.getElementById('tab-sec'); if (s && s.classList.contains('on')) renderSec({local: true}); } catch (e) {}
+  if (auto) try { hqToast('🔒 30분 동안 사용하지 않아 보안 금고를 잠갔습니다 · Đã tự khóa két'); } catch (e) {} }
+const secUnlocked = () => !!SEC.dk;
+async function secSaveRecs(recs){
+  const r = recs.length === 1 ? await retrySafe(() => apiAuto('saveHQStore', {store: 'sec', rec: recs[0]})) : await retrySafe(() => apiAuto('saveHQStoreBulk', {store: 'sec', recs, user: CURRENT_USER || ''}));
+  if (!r || !r.ok) throw new Error('저장 실패 · Lưu thất bại: ' + ((r && r.error) || '서버 응답 없음'));
+  const arr = SEC.recs = SEC.recs || []; recs.forEach(rec => { const k = arr.findIndex(x => x.id === rec.id); if (k >= 0) arr[k] = rec; else arr.push(rec); });
 }
-// 처음 한 번: 보안 비밀번호 정하기
+const secStamp = o => ({...o, updatedBy: CURRENT_USER || '', updatedAt: new Date().toISOString()});
+async function secWrap(user, secret, temp){ const salt = secB64(crypto.getRandomValues(new Uint8Array(16))), kek = await secKek(secret, salt);
+  return secStamp({id: 'w|' + user, kind: 'wrap', user, salt, ...(await secEncWith(kek, SEC.raw)), temp: !!temp}); }
+async function secOpen(rec, secret){
+  let raw; try { raw = await secDecRaw(await secKek(secret, rec.salt), rec); } catch (e) { throw new Error(rec.temp ? '초대 코드가 맞지 않습니다 · Sai mã mời' : '비밀번호가 맞지 않습니다 · Sai mật khẩu'); }
+  const dk = await secImportDk(raw); const m = secMeta();
+  try { const x = await secDecWith(dk, m.chk); if (x.ok !== 'TGVN-SEC') throw 0; } catch (e) { raw.fill(0); throw new Error('금고 열쇠가 맞지 않습니다 (다시 초대 필요) · Khóa không khớp'); }
+  SEC.dk = dk; SEC.raw = raw; SEC.who = secMe(); secTouch();
+}
+// ① 법인장: 처음 설정
 async function secSetup(pass){
-  if (secMeta()) throw new Error('이미 설정돼 있습니다 · Đã thiết lập');
-  const salt = secB64(crypto.getRandomValues(new Uint8Array(16))), key = await secDerive(pass, salt), chk = await secEncWith(key, {ok: 'TGVN-SEC', at: new Date().toISOString()});
-  await secSaveRec({id: 'meta', kind: 'meta', v: 1, salt, chk, createdBy: CURRENT_USER || '', createdAt: new Date().toISOString()});
-  SEC.key = key; secTouch();
+  if (!isMaster) throw new Error('법인장만 설정할 수 있습니다'); if (secMeta()) throw new Error('이미 설정돼 있습니다 · Đã thiết lập');
+  SEC.raw = crypto.getRandomValues(new Uint8Array(32)); SEC.dk = await secImportDk(SEC.raw); SEC.who = 'master';
+  const meta = secStamp({id: 'meta', kind: 'meta', v: 2, chk: await secEncWith(SEC.dk, {ok: 'TGVN-SEC', at: new Date().toISOString()}), createdBy: CURRENT_USER || '', createdAt: new Date().toISOString()});
+  await secSaveRecs([meta, await secWrap('master', pass, false), secStamp({id: 'cfg', kind: 'cfg', members: []})]); secTouch();
 }
-async function secUnlock(pass){
-  const m = secMeta(); if (!m) throw new Error('아직 설정되지 않았습니다 · Chưa thiết lập');
-  const key = await secDerive(pass, m.salt);
-  try { const x = await secDecWith(key, m.chk); if (x.ok !== 'TGVN-SEC') throw 0; } catch (e) { throw new Error('비밀번호가 맞지 않습니다 · Sai mật khẩu'); }
-  SEC.key = key; secTouch();
+// ② 열기 (자기 비밀번호)
+async function secUnlock(pass){ const me = secMe(), w = secRec('w|' + me); if (!secMeta()) throw new Error('아직 설정되지 않았습니다 · Chưa thiết lập');
+  if (!w) throw new Error('이 계정에는 금고 열쇠가 없습니다 — 법인장에게 초대를 요청하세요 · Chưa được cấp quyền'); if (w.temp) throw new Error('초대 코드로 먼저 비밀번호를 정하세요 · Hãy dùng mã mời');
+  await secOpen(w, pass); }
+// ③ 직원: 초대 코드 → 자기 비밀번호
+async function secAccept(code, pass){ const me = secMe(), w = secRec('w|' + me); if (!w || !w.temp) throw new Error('초대가 없습니다 · Không có lời mời');
+  await secOpen(w, code.replace(/[\s-]/g, '').toUpperCase()); await secSaveRecs([await secWrap(me, pass, false)]); }
+// ④ 비밀번호 바꾸기 (자기 것만)
+async function secChange(oldPass, newPass){ await secUnlock(oldPass); await secSaveRecs([await secWrap(secMe(), newPass, false)]); }
+// ⑤ 법인장: 접근 직원 추가(초대 코드) · 빼기
+function secNewCode(){ const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(12)); return Array.from(b, x => A[x % A.length]).join('').replace(/(.{4})(?=.)/g, '$1-'); }
+async function secInvite(id){
+  if (!isMaster || !SEC.raw) throw new Error('법인장이 금고를 연 상태에서만 추가할 수 있습니다'); id = String(id || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,40}$/.test(id) || id === 'master') throw new Error('ERP 아이디를 확인해 주세요 · Kiểm tra ID ERP');
+  const code = secNewCode(), cfg = secCfg(), members = Array.from(new Set([...(cfg.members || []).map(s => String(s).toLowerCase()), id]));
+  await secSaveRecs([await secWrap(id, code.replace(/-/g, ''), true), secStamp({...cfg, id: 'cfg', kind: 'cfg', members})]); return code;
+}
+async function secRevoke(id){
+  if (!isMaster) return; const cfg = secCfg();
+  await secSaveRecs([secStamp({id: 'w|' + id, kind: 'wrap', user: id, removed: true}), secStamp({...cfg, id: 'cfg', kind: 'cfg', members: (cfg.members || []).filter(x => String(x).toLowerCase() !== id)})]);
 }
 // 다른 화면(자금 계획·급여)에서 쓰는 읽기/쓰기
-async function secGet(id){ if (!SEC.key) throw new Error('잠겨 있습니다 · Đang khóa'); if (!SEC.loaded) await secLoad(); const r = (SEC.recs || []).find(x => x.id === id && !x.removed); secTouch(); return r ? secDecWith(SEC.key, r) : null; }
-async function secPut(id, obj, kind){ if (!SEC.key) throw new Error('잠겨 있습니다 · Đang khóa'); if (id === 'meta') throw new Error('bad id'); const e = await secEncWith(SEC.key, obj);
-  await secSaveRec({id, kind: kind || 'data', v: 1, ...e, updatedBy: CURRENT_USER || '', updatedAt: new Date().toISOString()}); secTouch(); }
-// 보안 비밀번호 바꾸기 — 모든 자료를 새 열쇠로 다시 암호화
-async function secChange(oldPass, newPass){
-  await secUnlock(oldPass); const m = secMeta(), old = SEC.key, data = [];
-  for (const r of (SEC.recs || []).filter(x => x.id !== 'meta' && x.ct)) data.push([r, await secDecWith(old, r)]);
-  const salt = secB64(crypto.getRandomValues(new Uint8Array(16))), key = await secDerive(newPass, salt), now = new Date().toISOString();
-  const recs = []; for (const [r, obj] of data) recs.push({...r, ...(await secEncWith(key, obj)), updatedBy: CURRENT_USER || '', updatedAt: now});
-  recs.push({...m, salt, chk: await secEncWith(key, {ok: 'TGVN-SEC', at: now}), updatedBy: CURRENT_USER || '', updatedAt: now});
-  const r = await retrySafe(() => apiAuto('saveHQStoreBulk', {store: 'sec', recs, user: CURRENT_USER || ''}));
-  if (!r || !r.ok) throw new Error('저장 실패 · Lưu thất bại: ' + ((r && r.error) || ''));
-  SEC.recs = (SEC.recs || []).map(x => recs.find(y => y.id === x.id) || x); SEC.key = key; secTouch();
-}
-// ── 화면 (법인장만)
-const secBi = (ko, vi) => `${ko}<span style="display:block;font-size:11px;color:#64748B;font-weight:400">${vi}</span>`;
+async function secGet(id){ if (!SEC.dk) throw new Error('잠겨 있습니다 · Đang khóa'); if (!SEC.loaded) await secLoad(); const r = secRec(id); secTouch(); return r && r.ct && r.kind !== 'wrap' ? secDecWith(SEC.dk, r) : null; }
+async function secPut(id, obj, kind){ if (!SEC.dk) throw new Error('잠겨 있습니다 · Đang khóa'); if (/^(meta|cfg|w\|)/.test(id)) throw new Error('bad id');
+  await secSaveRecs([secStamp({id, kind: kind || 'data', v: 2, ...(await secEncWith(SEC.dk, obj))})]); secTouch(); }
+// ── 화면
 async function renderSec(opts){
   const el = document.getElementById('sec-body'); if (!el) return;
-  if (!secCanUse()) { el.innerHTML = '<div class="empty">법인장만 사용할 수 있습니다 · Chỉ Giám đốc được dùng.</div>'; return; }
-  if (!(opts && opts.local)) { try { await secLoad(); SEC.err = ''; } catch (e) { SEC.err = e.message; } }
-  const m = secMeta(), n = (SEC.recs || []).filter(x => x.id !== 'meta' && !x.removed).length;
-  const box = (inner) => `<div style="max-width:560px;background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:22px 24px;margin:8px 0">${inner}</div>`;
-  const inp = (id, ph) => `<input id="${id}" type="password" autocomplete="new-password" placeholder="${ph}" style="width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;font-size:14px;margin-top:8px">`;
+  if (!(opts && opts.local) || !SEC.loaded) { try { await secLoad(); SEC.err = ''; } catch (e) { SEC.err = e.message; } }
+  if (!secCanUse()) { el.innerHTML = '<div class="empty">보안 금고는 법인장과 허용된 직원만 사용할 수 있습니다 · Chỉ Giám đốc và người được cấp quyền.</div>'; return; }
+  const m = secMeta(), me = secMe(), w = secRec('w|' + me), n = (SEC.recs || []).filter(x => x.ct && !x.removed && !/^(meta|w\|)/.test(x.id)).length;
+  const box = inner => `<div style="max-width:600px;background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:22px 24px;margin:8px 0">${inner}</div>`;
+  const ttl = (ko, vi) => `<div style="font-size:18px;font-weight:700">${ko}<span style="display:block;font-size:12.5px;color:#64748B;font-weight:400">${vi}</span></div>`;
+  const inp = (id, ph, type) => `<input id="${id}" type="${type || 'password'}" autocomplete="new-password" placeholder="${ph}" style="width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;font-size:14px;margin-top:8px">`;
   const btn = (t, on, pri) => `<button onclick="${on}" style="margin-top:12px;padding:9px 18px;border-radius:9px;border:1px solid ${pri ? '#0F766E' : '#CBD5E1'};background:${pri ? '#0F766E' : '#fff'};color:${pri ? '#fff' : '#334155'};font-weight:600;cursor:pointer">${t}</button>`;
-  let body;
+  const msg = '<div id="sec-msg" style="color:#B91C1C;font-size:12.5px;margin-top:8px"></div>';
+  let body, enter = null;
   if (SEC.err) body = `<div class="pl-err">${hqE(SEC.err)}</div>`;
-  else if (!m) body = box(`<div style="font-size:18px;font-weight:700">🔒 보안 금고 처음 설정<span style="display:block;font-size:12.5px;color:#64748B;font-weight:400">Thiết lập két bảo mật lần đầu</span></div>
-    <p style="font-size:13px;line-height:1.6;color:#334155;margin:12px 0 4px">급여·자금 계획처럼 민감한 금액은 이 비밀번호로 <b>암호화</b>해서 저장합니다. 서버 주소를 알아도 비밀번호 없이는 읽을 수 없습니다.<br>
-    <b style="color:#B91C1C">이 비밀번호를 잊으면 저장한 자료를 아무도 되살릴 수 없습니다.</b> ERP 로그인 비밀번호와 다르게, 10자 이상으로 정하고 안전한 곳에 따로 적어 두세요.</p>
-    ${inp('sec-p1', '보안 비밀번호 (10자 이상) · Mật khẩu bảo mật')}${inp('sec-p2', '한 번 더 · Nhập lại')}
-    <div id="sec-msg" style="color:#B91C1C;font-size:12.5px;margin-top:8px"></div>${btn('설정하고 열기 · Thiết lập', 'secUiSetup()', 1)}`);
-  else if (!SEC.key) body = box(`<div style="font-size:18px;font-weight:700">🔒 보안 금고 잠김<span style="display:block;font-size:12.5px;color:#64748B;font-weight:400">Két bảo mật đang khóa</span></div>
-    <p style="font-size:13px;color:#334155;margin:10px 0 0">저장된 자료 ${n}건 · ${n} mục. 보안 비밀번호를 넣으면 이 탭에서만 열립니다 (30분 동안 사용하지 않으면 자동으로 잠김).</p>
-    ${inp('sec-p1', '보안 비밀번호 · Mật khẩu bảo mật')}<div id="sec-msg" style="color:#B91C1C;font-size:12.5px;margin-top:8px"></div>${btn('열기 · Mở', 'secUiUnlock()', 1)}`);
-  else body = box(`<div style="display:flex;align-items:center;gap:10px"><div style="font-size:18px;font-weight:700;flex:1">🔓 보안 금고 열림<span style="display:block;font-size:12.5px;color:#64748B;font-weight:400">Két bảo mật đang mở · ${n} mục</span></div>${btn('🔒 잠그기 · Khóa', 'secLock();renderSec({local:true})')}</div>
-    <p style="font-size:13px;color:#334155;line-height:1.6;margin:12px 0 0">이 금고는 다음 단계의 <b>자금 계획</b>과 <b>급여·보험 금액</b>이 저장될 곳입니다. 지금 저장된 자료는 ${n}건입니다.<br>
-    <span style="color:#64748B">설정: ${hqE(m.createdBy || '')} · ${hqE(String(m.createdAt || '').slice(0, 10))}${m.updatedAt ? ' · 비밀번호 변경 ' + hqE(String(m.updatedAt).slice(0, 10)) : ''}</span></p>
-    <details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;font-weight:600">보안 비밀번호 바꾸기 · Đổi mật khẩu</summary>
-      ${inp('sec-o', '지금 비밀번호 · Mật khẩu hiện tại')}${inp('sec-p1', '새 비밀번호 (10자 이상) · Mật khẩu mới')}${inp('sec-p2', '한 번 더 · Nhập lại')}
-      <div id="sec-msg" style="color:#B91C1C;font-size:12.5px;margin-top:8px"></div>${btn('바꾸기 · Đổi', 'secUiChange()', 1)}</details>`);
-  el.innerHTML = `<div style="padding:4px 0"><div style="font-size:12.5px;color:#64748B;margin-bottom:6px">🔒 보안 금고 · Két bảo mật — 법인장 전용 · Chỉ Giám đốc</div>${body}
-    <div style="max-width:560px;font-size:11.5px;color:#64748B;line-height:1.6;margin-top:6px">암호화: AES-256-GCM, 열쇠는 비밀번호에서 PBKDF2(SHA-256, 310,000회)로 만듭니다. 비밀번호와 열쇠는 서버·브라우저 저장소에 남기지 않습니다. 직원 계정은 이 탭을 볼 수 없고, 서버에 있는 것은 읽을 수 없는 암호문뿐입니다.</div></div>`;
-  const f = document.getElementById(m && SEC.key ? '' : 'sec-p1'); if (f) f.focus();
-  el.querySelectorAll('input[type=password]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (!m ? secUiSetup : !SEC.key ? secUiUnlock : secUiChange)(); } }));
+  else if (!m) { body = isMaster ? box(`${ttl('🔒 보안 금고 처음 설정', 'Thiết lập két bảo mật lần đầu')}
+      <p style="font-size:13px;line-height:1.6;color:#334155;margin:12px 0 4px">급여·자금 계획처럼 민감한 금액은 <b>암호화</b>해서 저장합니다. 서버 주소를 알아도 읽을 수 없습니다. 법인장이 먼저 자기 보안 비밀번호를 정하고, 그다음 회계 직원 등을 초대합니다(각자 자기 비밀번호 사용).<br>
+      <b style="color:#B91C1C">금고를 열 수 있는 모든 사람이 비밀번호를 잊으면 자료를 되살릴 수 없습니다.</b> ERP 로그인 비밀번호와 다르게, 10자 이상으로 정하고 따로 적어 두세요.</p>
+      ${inp('sec-p1', '보안 비밀번호 (10자 이상) · Mật khẩu bảo mật')}${inp('sec-p2', '한 번 더 · Nhập lại')}${msg}${btn('설정하고 열기 · Thiết lập', 'secUiSetup()', 1)}`)
+      : box(`${ttl('🔒 보안 금고가 아직 준비되지 않았습니다', 'Két bảo mật chưa được thiết lập')}<p style="font-size:13px;color:#334155">법인장이 먼저 설정해야 합니다 · Giám đốc cần thiết lập trước.</p>`); enter = isMaster ? secUiSetup : null; }
+  else if (!SEC.dk && w && w.temp) { body = box(`${ttl('🔑 보안 금고 초대 받음', 'Bạn được mời dùng két bảo mật')}
+      <p style="font-size:13px;line-height:1.6;color:#334155;margin:12px 0 4px">법인장에게 받은 <b>초대 코드</b>를 넣고, 앞으로 쓸 <b>자기 보안 비밀번호</b>를 정하세요 (10자 이상, ERP 로그인 비밀번호와 다르게). 이 비밀번호는 법인장도 모릅니다 — 잊으면 다시 초대를 받아야 합니다.<br><span style="color:#64748B">Nhập mã mời do Giám đốc gửi, rồi đặt mật khẩu bảo mật riêng của bạn (≥ 10 ký tự).</span></p>
+      ${inp('sec-c', '초대 코드 · Mã mời (XXXX-XXXX-XXXX)', 'text')}${inp('sec-p1', '내 보안 비밀번호 · Mật khẩu của tôi')}${inp('sec-p2', '한 번 더 · Nhập lại')}${msg}${btn('확인 · Xác nhận', 'secUiAccept()', 1)}`); enter = secUiAccept; }
+  else if (!SEC.dk) { body = box(`${ttl('🔒 보안 금고 잠김', 'Két bảo mật đang khóa')}
+      <p style="font-size:13px;color:#334155;margin:10px 0 0">저장된 자료 ${n}건 · ${n} mục. 자기 보안 비밀번호를 넣으면 이 탭에서만 열립니다 (30분 동안 사용하지 않으면 자동 잠김 · tự khóa sau 30 phút).</p>
+      ${inp('sec-p1', '보안 비밀번호 · Mật khẩu bảo mật')}${msg}${btn('열기 · Mở', 'secUiUnlock()', 1)}`); enter = secUiUnlock; }
+  else {
+    const mem = (secCfg().members || []).map(id => { const ww = secRec('w|' + id); return `<tr><td style="padding:7px 8px;font-weight:600">${hqE(id)}</td><td style="padding:7px 8px">${!ww ? '<span style="color:#94A3B8">열쇠 없음 · Chưa có</span>' : ww.temp ? '<span style="color:#D97706">초대 대기 · Chờ nhận mời</span>' : '<span style="color:#059669">사용 중 · Đang dùng</span>'}</td>
+      <td style="padding:7px 8px;text-align:right"><button onclick="secUiRevoke('${hqE(id)}')" style="padding:4px 10px;border-radius:7px;border:1px solid #FCA5A5;background:#fff;color:#B91C1C;cursor:pointer;font-size:12px">권한 빼기 · Thu hồi</button></td></tr>`; }).join('');
+    body = box(`<div style="display:flex;align-items:center;gap:10px">${ttl('🔓 보안 금고 열림', 'Két bảo mật đang mở · ' + n + ' mục')}<span style="flex:1"></span>${btn('🔒 잠그기 · Khóa', 'secLock();renderSec({local:true})')}</div>
+      <p style="font-size:13px;color:#334155;line-height:1.6;margin:12px 0 0">이 금고에 <b>자금 계획</b>과 <b>급여·보험 금액</b>이 저장됩니다 · Nơi lưu kế hoạch tài chính và lương.</p>
+      ${isMaster ? `<div style="margin-top:16px;border-top:1px solid #F1F5F9;padding-top:14px"><b>접근 허용 직원 · Người được cấp quyền</b>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px">${mem || '<tr><td style="padding:7px 8px;color:#94A3B8">아직 없음 · Chưa có</td></tr>'}</table>
+        ${SEC.code ? `<div style="margin-top:10px;padding:12px 14px;border-radius:10px;background:#FFFBEB;border:1px solid #FDE68A"><div style="font-size:12.5px">초대 코드 — <b>${hqE(SEC.code.id)}</b>에게 직접(말로·종이로) 전달하세요. 이 화면을 닫으면 다시 볼 수 없습니다.<span style="display:block;color:#64748B">Mã mời — đưa trực tiếp, chỉ hiện một lần.</span></div>
+          <div style="font:700 22px/1.4 ui-monospace,Consolas,monospace;letter-spacing:2px;margin-top:6px">${hqE(SEC.code.code)}</div></div>` : ''}
+        <div style="display:flex;gap:6px;margin-top:10px"><input id="sec-inv" placeholder="ERP 아이디 (예: 회계 직원) · ID ERP" style="flex:1;padding:9px 12px;border:1px solid #CBD5E1;border-radius:9px;font-size:13.5px">${btn('＋ 초대 · Mời', 'secUiInvite()', 1).replace('margin-top:12px', 'margin-top:0')}</div>
+        <div style="font-size:11.5px;color:#64748B;margin-top:6px">초대받은 직원은 ERP에 자기 아이디로 로그인 → 🔒 보안 금고 탭에서 코드와 자기 비밀번호를 넣습니다. 금고 탭은 여기 등록된 아이디에만 보입니다.</div></div>` : ''}
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;font-weight:600">내 보안 비밀번호 바꾸기 · Đổi mật khẩu của tôi</summary>
+        ${inp('sec-o', '지금 비밀번호 · Mật khẩu hiện tại')}${inp('sec-p1', '새 비밀번호 (10자 이상) · Mật khẩu mới')}${inp('sec-p2', '한 번 더 · Nhập lại')}${msg}${btn('바꾸기 · Đổi', 'secUiChange()', 1)}</details>`);
+    enter = null;
+  }
+  el.innerHTML = `<div style="padding:4px 0"><div style="font-size:12.5px;color:#64748B;margin-bottom:6px">🔒 보안 금고 · Két bảo mật — ${isMaster ? '법인장' : hqE(me)}</div>${body}
+    <div style="max-width:600px;font-size:11.5px;color:#64748B;line-height:1.6;margin-top:6px">암호화: AES-256-GCM. 사람마다 자기 비밀번호(PBKDF2-SHA256 310,000회)로 금고 열쇠를 감싸 둡니다. 비밀번호와 열쇠는 서버·브라우저 저장소에 남기지 않고, 서버에는 읽을 수 없는 암호문만 있습니다.</div></div>`;
+  const f = el.querySelector('#sec-c') || (SEC.dk ? null : el.querySelector('#sec-p1')); if (f) f.focus();
+  if (enter) el.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); enter(); } }));
 }
 function secMsg(t){ const x = document.getElementById('sec-msg'); if (x) x.textContent = t; }
-async function secUiSetup(){
-  const a = document.getElementById('sec-p1').value, b = document.getElementById('sec-p2').value;
-  if (a.length < 10) return secMsg('10자 이상으로 정해 주세요 · Tối thiểu 10 ký tự.'); if (a !== b) return secMsg('두 번 넣은 비밀번호가 다릅니다 · Hai lần nhập không khớp.');
-  if (!confirm('이 보안 비밀번호를 잊으면 금고 자료를 되살릴 수 없습니다. 안전한 곳에 적어 두셨나요?\nQuên mật khẩu sẽ không khôi phục được dữ liệu. Đã ghi lại chưa?')) return;
-  secMsg('설정 중… · Đang thiết lập…'); try { await secSetup(a); renderSec({local: true}); hqToast('🔓 보안 금고를 만들었습니다 · Đã tạo két'); } catch (e) { secMsg(e.message); }
-}
+const secPassOk = (a, b) => a.length < 10 ? '10자 이상으로 정해 주세요 · Tối thiểu 10 ký tự.' : a !== b ? '두 번 넣은 비밀번호가 다릅니다 · Hai lần nhập không khớp.' : '';
+async function secUiSetup(){ const a = document.getElementById('sec-p1').value, b = document.getElementById('sec-p2').value, bad = secPassOk(a, b); if (bad) return secMsg(bad);
+  if (!confirm('이 보안 비밀번호를 잊으면(그리고 초대한 직원도 없으면) 금고 자료를 되살릴 수 없습니다. 따로 적어 두셨나요?\nQuên mật khẩu sẽ không khôi phục được. Đã ghi lại chưa?')) return;
+  secMsg('설정 중… · Đang thiết lập…'); try { await secSetup(a); renderSec({local: true}); hqToast('🔓 보안 금고를 만들었습니다 · Đã tạo két'); } catch (e) { secMsg(e.message); } }
 async function secUiUnlock(){ const a = document.getElementById('sec-p1').value; if (!a) return; secMsg('확인 중… · Đang kiểm tra…'); try { await secUnlock(a); renderSec({local: true}); } catch (e) { secMsg(e.message); } }
-async function secUiChange(){
-  const o = document.getElementById('sec-o').value, a = document.getElementById('sec-p1').value, b = document.getElementById('sec-p2').value;
-  if (a.length < 10) return secMsg('10자 이상 · Tối thiểu 10 ký tự.'); if (a !== b) return secMsg('두 번 넣은 비밀번호가 다릅니다 · Không khớp.');
-  secMsg('다시 암호화하는 중… · Đang mã hóa lại…'); try { await secChange(o, a); renderSec({local: true}); hqToast('🔑 보안 비밀번호를 바꿨습니다 · Đã đổi mật khẩu'); } catch (e) { secMsg(e.message); }
+async function secUiAccept(){ const c = document.getElementById('sec-c').value, a = document.getElementById('sec-p1').value, b = document.getElementById('sec-p2').value, bad = secPassOk(a, b);
+  if (!c.trim()) return secMsg('초대 코드를 넣어 주세요 · Nhập mã mời.'); if (bad) return secMsg(bad);
+  secMsg('설정 중… · Đang thiết lập…'); try { await secAccept(c, a); renderSec({local: true}); hqToast('🔓 보안 금고를 열었습니다 · Đã mở két'); } catch (e) { secMsg(e.message); } }
+async function secUiChange(){ const o = document.getElementById('sec-o').value, a = document.getElementById('sec-p1').value, b = document.getElementById('sec-p2').value, bad = secPassOk(a, b); if (bad) return secMsg(bad);
+  secMsg('바꾸는 중… · Đang đổi…'); try { await secChange(o, a); renderSec({local: true}); hqToast('🔑 보안 비밀번호를 바꿨습니다 · Đã đổi mật khẩu'); } catch (e) { secMsg(e.message); } }
+async function secUiInvite(){ const id = document.getElementById('sec-inv').value; try { const code = await secInvite(id); SEC.code = {id: id.trim().toLowerCase(), code}; renderSec({local: true}); } catch (e) { alert(e.message); } }
+async function secUiRevoke(id){
+  if (!confirm(`${id} 의 보안 금고 권한을 뺄까요? 이 아이디는 더 이상 금고를 열 수 없습니다.\nThu hồi quyền của ${id}?`)) return;
+  try { await secRevoke(id); if (SEC.code && SEC.code.id === id) SEC.code = null; renderSec({local: true}); } catch (e) { alert(e.message); } }
+function secTabUI(){
+  if (SEC.dk && SEC.who !== secMe()) secLock();   // 다른 계정으로 바뀌면 바로 잠금
+  const b = document.getElementById('tb-sec'); if (!b) return; const show = secCanUse(); b.style.display = show ? '' : 'none';
+  if (!isMaster && !SEC.loaded && !SEC._probe && USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && secMe()) { SEC._probe = true; secLoad().then(() => { SEC._probe = false; secTabUI(); }).catch(() => { SEC._probe = false; }); }
+  if (!show) { if (SEC.dk) secLock(); const s = document.getElementById('tab-sec'); if (s && s.classList.contains('on')) go('dashboard'); }
 }
-function secTabUI(){ const b = document.getElementById('tb-sec'); if (!b) return; b.style.display = secCanUse() ? '' : 'none'; if (!secCanUse()) { secLock(); const s = document.getElementById('tab-sec'); if (s && s.classList.contains('on')) go('dashboard'); } }
 </script>
 <script>
 // ✅ [2026-11-23] MES(Supabase) 상태 감시 — MES API가 응답하지 않으면 ERP 위쪽에 경고를 띄운다.
