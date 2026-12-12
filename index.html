@@ -21378,7 +21378,9 @@ const attE = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 const attRecs = () => (typeof HQS !== 'undefined' && HQS.att) || [];
 const attGet = id => attRecs().find(r => String(r.id) === id);
 const attVnId = () => { try { return safeLSGet('erp_vnid', '') || ''; } catch (e) { return ''; } };
-function attIsEditor(){ const c = attGet('cfg') || {}, me = attVnId(); return !!(me && (c.editors || []).map(s => String(s).trim().toLowerCase()).includes(me.toLowerCase())); }
+// 담당자: 아이디 또는 계정 이름(성조·대소문자 무시)으로 맞춘다 — 예: "thao" 또는 "Nguyen Thi Thao"
+const attNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+function attIsEditor(){ const c = attGet('cfg') || {}, me = attNorm(attVnId()), nm = attNorm(CURRENT_USER); if (!me && !nm) return false; return (c.editors || []).map(attNorm).filter(Boolean).some(x => x === me || x === nm); }
 function attCanView(){ return !!(isMaster || (USER_ROLE !== 'hq' && USER_ROLE !== 'viewer' && attIsEditor())); }   // [2026-12-12] 법인장 + 지정 담당자만 (법인 관리자 계정도 안 보임)
 function attCanEdit(){ return attCanView(); }
 function attTabUI(){
@@ -21639,7 +21641,7 @@ function attEmpHtml(){
     ${off.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#64748B">퇴사자 ${off.length}명 보기 · Xem ${off.length} người đã nghỉ</summary><div class="att-box" style="margin-top:6px"><table class="att-t"><thead>${head}</thead><tbody>${off.map(row).join('')}</tbody></table></div></details>` : ''}
     ${isMaster ? `<div style="margin-top:14px;padding:12px 14px;border:1px solid #E2E8F0;border-radius:10px;background:#fff;max-width:760px"><b>근태 담당자 · Người phụ trách chấm công</b>
       <div style="font-size:12px;color:#64748B;margin-top:2px">근태 탭은 법인장과 여기 적은 ERP 아이디만 볼 수 있습니다 · Chỉ Giám đốc và ID ghi ở đây được xem.</div>
-      <div style="display:flex;gap:6px;margin-top:8px"><input id="att-editors" class="att-btn" style="flex:1;text-align:left" value="${attE((cfg.editors || []).join(', '))}" placeholder="아이디 / ID (예: thao)"><button class="att-btn pri" onclick="attEditorsSave()">저장 / Lưu</button></div></div>` : ''}
+      <div style="display:flex;gap:6px;margin-top:8px"><input id="att-editors" class="att-btn" style="flex:1;text-align:left" value="${attE((cfg.editors || []).join(', '))}" placeholder="아이디 또는 이름, 쉼표로 구분 / ID hoặc tên (vd: thao, Nguyen Thi Thao)"><button class="att-btn pri" onclick="attEditorsSave()">저장 / Lưu</button></div></div>` : ''}
     <div class="att-note">사번 = MES 작업자 코드 (TGVN-xxx). 같은 사번이면 MES 배치표·작업자 선택에서 그날 연차·결근자를 자동으로 뺍니다 · Mã NV trùng MES: người nghỉ sẽ tự ẩn khỏi bảng phân công.</div>`;
 }
 
@@ -21681,7 +21683,7 @@ function attLvSet(code, k, m, v){
 }
 function attMealSet(d, k, v){ const ym = ATT.ym, m = attTouch(ATT.chg['m|' + ym] || attMon(ym)); m.meal = m.meal || {}; const o = m.meal[d] = m.meal[d] || {}; if (v === '' || v == null) delete o[k]; else o[k] = +v; if (!Object.keys(o).length) delete m.meal[d]; attDropSame(m.id); renderAtt({local: true}); }
 async function attEditorsSave(){
-  const v = document.getElementById('att-editors').value.split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  const v = document.getElementById('att-editors').value.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);   // 쉼표로 구분 (이름 안의 띄어쓰기는 유지)
   const rec = {...(attGet('cfg') || {}), id: 'cfg', kind: 'cfg', editors: v, updatedBy: CURRENT_USER || '', updatedAt: new Date().toISOString()};
   const r = await retrySafe(() => apiAuto('saveHQStore', {store: 'att', rec})); if (!r || !r.ok) { alert('저장 실패: ' + ((r && r.error) || '')); return; }
   const arr = HQS.att = HQS.att || []; const k = arr.findIndex(x => x.id === 'cfg'); if (k >= 0) arr[k] = rec; else arr.push(rec); alert('담당자를 저장했습니다: ' + (v.join(', ') || '(없음)')); renderAtt({local: true});
