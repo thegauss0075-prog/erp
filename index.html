@@ -21452,7 +21452,11 @@ function attLeave(emp, y){
   const py = String(+y - 1), prevHas = !!((emp.lv || {})[py]) || attRecs().some(r => String(r.id).startsWith('a|' + py + '-') && String(r.id).endsWith('|' + emp.code));
   const manual = lv.carry != null && lv.carry !== '', carry = manual ? +lv.carry : prevHas && (!emp.join || emp.join < y + '-01-01') ? Math.max(0, attLeave(emp, py).rest) : 0;
   const tA = acc.reduce((a, b) => a + b, 0), tU = used.reduce((a, b) => a + b, 0);
-  return {carry, carryAuto: !manual && prevHas, acc, used, src, tA, tU, rest: carry + tA - tU};
+  // [2026-12-12 합의] 이월 연차는 3월 말까지만 사용 — 1~3월 사용분이 이월에서 먼저 빠지고, 남은 이월은 4월 1일 소멸 (2027년 이월분부터 적용)
+  let expired = 0, expPending = 0;
+  if (+y >= ATT_CARRY_FROM && carry > 0) { const left = Math.max(0, carry - used.slice(0, ATT_CARRY_UNTIL).reduce((a, b) => a + b, 0));
+    if (new Date().toISOString().slice(0, 10) > y + '-' + String(ATT_CARRY_UNTIL).padStart(2, '0') + '-31') expired = left; else expPending = left; }
+  return {carry, carryAuto: !manual && prevHas, acc, used, src, tA, tU, expired, expPending, rest: carry + tA - tU - expired};
 }
 // ── 식수: 주간 = 그날 주간 근무(8h·반차 포함) 인원, 주간잔업 = 주간 잔업 있는 인원, 야간 = V1, 야간잔업 = 야간 잔업 있는 인원 (+ 손님) — 수정값이 있으면 수정값
 function attMeals(ym){
@@ -21602,10 +21606,10 @@ function attSumHtml(){
 function attLeaveHtml(){
   const y = ATT.y, ed = attCanEdit() && ATT.edit, emps = attEmps().filter(e => e.active !== false || (e.quit && e.quit >= y + '-01-01'));
   const L = emps.map(e => [e, attLeave(e, y)]), low = L.filter(([e, l]) => e.active !== false && l.rest <= 1).length;
-  const kpis = `<div class="att-kpis">${attKpi(L.filter(([e]) => e.active !== false).length, '재직', 'Nhân sự')}${attKpi(attNum(L.reduce((a, [, l]) => a + l.tU, 0)) || 0, '올해 사용(일)', 'Đã dùng', '#2563EB')}${attKpi(attNum(L.filter(([e]) => e.active !== false).reduce((a, [, l]) => a + l.rest, 0)) || 0, '잔여 합계(일)', 'Còn lại', '#059669')}${attKpi(low, '잔여 1일 이하', 'Còn ≤ 1 ngày', low ? '#DC2626' : '')}</div>`;
+  const kpis = `<div class="att-kpis">${attKpi(L.filter(([e]) => e.active !== false).length, '재직', 'Nhân sự')}${attKpi(attNum(L.reduce((a, [, l]) => a + l.tU, 0)) || 0, '올해 사용(일)', 'Đã dùng', '#2563EB')}${attKpi(attNum(L.filter(([e]) => e.active !== false).reduce((a, [, l]) => a + l.rest, 0)) || 0, '잔여 합계(일)', 'Còn lại', '#059669')}${attKpi(low, '잔여 1일 이하', 'Còn ≤ 1 ngày', low ? '#DC2626' : '')}${(p => p ? attKpi(attNum(p), '3월 말 소멸 예정(일)', 'Sắp hết hạn 31/3', '#D97706') : '')(L.filter(([e]) => e.active !== false).reduce((a, [, l]) => a + (l.expPending || 0), 0))}</div>`;
   let rows;
   if (!ed) rows = L.map(([e, l], i) => `<tr style="${e.active === false ? 'color:#94A3B8' : ''}"><td class="zero">${i + 1}</td><td class="l"><b>${attE(e.name)}</b> <span style="font-size:11px;color:#94A3B8">${attE(e.code)}${e.active === false ? ' · 퇴사 Nghỉ việc' : ''}</span></td>
-      <td>${attNum(l.carry) || '–'}${l.carryAuto ? '<span class="att-vi" title="전년도 잔여에서 자동 · Tự động từ năm trước">자동 · tự động</span>' : ''}</td><td>${attNum(l.tA) || '–'}</td><td style="color:#2563EB;font-weight:600">${attNum(l.tU) || '–'}</td>
+      <td>${attNum(l.carry) || '–'}${l.carryAuto ? '<span class="att-vi" title="전년도 잔여에서 자동 · Tự động từ năm trước">자동 · tự động</span>' : ''}${l.expired ? `<span class="att-vi" style="color:#DC2626">3월 말 소멸 −${attNum(l.expired)} · Hết hạn</span>` : l.expPending ? `<span class="att-vi" style="color:#D97706">3월 말까지 ${attNum(l.expPending)}일 사용 · Dùng trước 31/3</span>` : ''}</td><td>${attNum(l.tA) || '–'}</td><td style="color:#2563EB;font-weight:600">${attNum(l.tU) || '–'}</td>
       <td><span class="att-mini">${l.used.map((u, m) => `<i class="${u ? 'u' : ''}" title="${m + 1}월 · ${u || 0}일${l.src[m] === 'erp' ? ' (ERP)' : ''}">${u ? attNum(u) : m + 1}</i>`).join('')}</span></td>
       <td class="att-rest" style="color:${l.rest < 0 ? '#DC2626' : l.rest <= 1 ? '#D97706' : '#059669'}">${attNum(l.rest) || 0}</td></tr>`).join('');
   else rows = L.map(([e, l], i) => { const inp = (k, m, v) => `<input class="att-in" style="width:36px" value="${v == null ? '' : v}" onchange="attLvSet('${attE(e.code)}','${k}',${m},this.value)">`;
@@ -21616,7 +21620,7 @@ function attLeaveHtml(){
   return `<div class="att-bar"><button class="att-btn" onclick="ATT.y=String(+ATT.y-1);renderAtt({local:true})">◀</button><span class="att-mon">${y}</span><button class="att-btn" onclick="ATT.y=String(+ATT.y+1);renderAtt({local:true})">▶</button><span style="flex:1"></span>
       ${attCanEdit() ? `<button class="att-btn ${ATT.edit ? 'pri' : ''}" onclick="ATT.edit=!ATT.edit;renderAtt({local:true})">${ATT.edit ? '✔ 수정 끝 / Xong' : '✏️ 수정 / Sửa'}</button>` : ''}<button class="att-btn" onclick="attExport()">📥 엑셀 / Xuất Excel</button></div>
     ${kpis}<div class="att-box"><table class="att-t"><thead>${head}</thead><tbody>${rows || '<tr><td colspan="8" class="empty">직원이 없습니다 · Chưa có nhân viên</td></tr>'}</tbody></table></div>
-    <div class="att-note">잔여 = 이월 + 발생 − 사용 · Còn lại = Tồn + Phát sinh − Đã dùng. 이월은 전년도 잔여가 자동으로 넘어옵니다(수정에서 숫자를 넣으면 그 값, 비우면 다시 자동) · Tồn năm trước tự chuyển sang. 사용은 ERP 근태의 F(1일)·F/2(0.5일)로 자동 계산, ERP 이전 달은 엑셀에서 가져온 값 · Tự tính từ chấm công (F, F/2).</div>`;
+    <div class="att-note">잔여 = 이월 + 발생 − 사용 · Còn lại = Tồn + Phát sinh − Đã dùng. 이월은 전년도 잔여가 자동으로 넘어오고 <b>3월 말까지만 사용</b> — 1~3월에 쓴 연차가 이월에서 먼저 빠지고, 남은 이월은 4월 1일 소멸(2027년부터) · Phép tồn năm trước chỉ dùng đến 31/3, còn lại hết hạn. 수정에서 이월 숫자를 넣으면 그 값, 비우면 자동. 사용은 ERP 근태의 F(1일)·F/2(0.5일)로 자동 계산, ERP 이전 달은 엑셀에서 가져온 값 · Tự tính từ chấm công (F, F/2).</div>`;
 }
 // ── 식수 — 숫자만 깔끔하게. ✏️ 수정을 눌러야 칸이 열린다
 function attMealHtml(){
@@ -21933,6 +21937,7 @@ async function attPayExport(){
 // ② 보험 증감 · 노조비 — 그달 근무일(평일·토요일, 공휴일 제외) 중 급여를 못 받은 날이 14일 이상이면 그달 보험 대상 아님
 //    (입사 전·퇴사 후·무급 Ro·결근 O·보험휴가 BH·출산 TS·CL = 급여 없음 / 출근·연차·경조사·공휴일 = 급여 있음)
 //    진행 중인 달은 오늘 이후를 '근무 예정'으로 보고 계산한다 (예상).
+const ATT_CARRY_FROM = 2027, ATT_CARRY_UNTIL = 3;   // 이월 연차 사용 기한: 그해 3월 말 (2026년 이월분은 엑셀 기록 그대로)
 const ATT_UNPAID = new Set(['Ro', 'O', 'BH', 'TS', 'CL', 'Quit']);
 function attNoIns(ym, e){
   const n = attDays(ym), r = attRowCur(ym, e.code), today = new Date().toISOString().slice(0, 10); let wd = 0, unpaid = 0, est = false;
