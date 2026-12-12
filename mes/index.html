@@ -293,8 +293,25 @@ async function loadMaster(){
 //    ERP 저장소: qgauge(계측기 + 교정 이력 cals) · qskill(작업자×공정 자격). ERP에 아직 자료가 없으면(옮기기 전) MES DB 값을 그대로 쓴다.
 //    ERP에 연결이 안 되면 마지막으로 받은 값(이 기기 저장) → 그것도 없으면 MES DB 값.
 const QME = {g: null, k: null, d: null, at: 0};
+// ✅ [2026-12-12] ERP 근태(att) — 그날 연차·결근·퇴사자는 작업자 선택·배치표에서 뺀다. 인시 생산성 보고서에도 쓴다.
+//    att 레코드: 'a|YYYY-MM|사번' → {d:{일:코드}, od:{일:주간잔업h}, on:{일:야간잔업h}}. 받은 값은 이 기기에 저장(ERP 연결 끊겨도 사용).
+const ATTX = {rows: {}, at: 0};
+try { const c = JSON.parse(localStorage.getItem('mes_att') || 'null'); if (c) ATTX.rows = c; } catch (e) {}
+const ATT_OFF = new Set(['F', 'Ro', 'O', 'N', 'BH', 'TS', 'CL', 'M', 'ĐB', 'H', 'Quit']), ATT_HALF = new Set(['F/2', 'Ro/2', 'N/2']);
+const ATT_NM = {F: '연차', 'F/2': '반차', Ro: '무급', 'Ro/2': '무급 반일', O: '결근', N: '휴무', 'N/2': '휴무 반일', BH: '보험휴가', TS: '출산휴가', CL: '무급', M: '경조사', 'ĐB': '경조사', H: '공휴일', Quit: '퇴사'};
+function attCode(wk, day){ day = day || ymd(new Date()); const r = ATTX.rows[day.slice(0, 7) + '|' + wk]; return r ? String((r.d || {})[+day.slice(8, 10)] || '') : ''; }
+const attOff = (wk, day) => ATT_OFF.has(attCode(wk, day));
+function attHours(wk, day){ const r = ATTX.rows[day.slice(0, 7) + '|' + wk]; if (!r) return null; const k = +day.slice(8, 10), c = String((r.d || {})[k] || ''), n = parseFloat(c);
+  const dh = c === 'X' ? 8 : ATT_HALF.has(c) ? 4 : c === 'V1' ? 8 : (isFinite(n) && String(n) === c ? n : 0); return dh + (+(r.od || {})[k] || 0) + (+(r.on || {})[k] || 0); }
+async function attFetch(){
+  const r = await erpCall('getHQStore', {store: 'att'}); if (!r || !r.ok) return;
+  const now = new Date(), lo = ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)).slice(0, 7), out = {};
+  (r.data || []).forEach(x => { const m = /^a\|(\d{4}-\d{2})\|(.+)$/.exec(String(x.id || '')); if (m && m[1] >= lo && !x.removed) out[m[1] + '|' + m[2]] = {d: x.d || {}, od: x.od || {}, on: x.on || {}}; });
+  ATTX.rows = out; ATTX.at = Date.now(); try { localStorage.setItem('mes_att', JSON.stringify(out)); } catch (e) {}
+}
 try { const c = JSON.parse(localStorage.getItem('mes_qm_erp') || 'null'); if (c) Object.assign(QME, c, {at: 0}); } catch (e) {}
 async function qmErpFetch(){
+  attFetch().catch(() => {});
   const to = new Promise(r => setTimeout(() => r(null), 8000));
   const [g, k, d] = await Promise.race([Promise.all([erpCall('getHQStore', {store: 'qgauge'}), erpCall('getHQStore', {store: 'qskill'}), erpCall('getHQStore', {store: 'qdoc'})]), to.then(() => [null, null, null])]);
   // ✅ [2026-11-19] 작업표준서·검사기준서: ERP 문서관리에서 '유효'(현재 개정 승인됨)이고 적용 공정이 있는 것만
@@ -668,7 +685,7 @@ function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
   // 작업자도 이 창에서 고른다 (태블릿 1대를 여러 명이 쓸 때 이름이 섞이지 않게). 호기마다 마지막 작업자를 기억.
   const reqM = !!((routeOf(w).find(p => p.code === S.proc) || {}).machines || []).length;   // 공정 순서에 설비를 지정한 공정은 설비 필수
-  const SK = skKey(S.proc, w), wkList = M.work.filter(x => x.active !== false && (!skillOn(SK) || (k => k && !k.expired && k.level >= 2)(skillOf(x.code, SK))));
+  const SK = skKey(S.proc, w), wkList = M.work.filter(x => x.active !== false && !attOff(x.code) && (!skillOn(SK) || (k => k && !k.expired && k.level >= 2)(skillOf(x.code, SK))));
   const mw = c => LS.get('mes_mw|' + c, '');
   // ✅ [2026-12-11] 작업자 기본값: 오늘 배치표 → 이 공정에 배치된(자격 있는) 작업자. 태블릿 작업자가 배치돼 있으면 그 사람, 아니면 배치된 첫 사람.
   //    배치표가 없으면 태블릿 작업자(자격 있을 때). 아무 근거 없이 목록 첫 사람을 고르지 않는다.
@@ -692,7 +709,7 @@ function startDlg(w){
     const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) st.lots.push(v); draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
     const draw = () => { ov.innerHTML = `<div class="box"><h2>▶ 작업 시작 <span class="vi">Bắt đầu</span></h2><div class="muted" style="margin-bottom:10px">${E(w.order_no)} · ${E(w.name)} · ${E(procName(S.proc))}</div>
       ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code || st.more.includes(m.code) ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
-      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
+      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}${(o => o.length ? `<span class="muted" style="font-weight:400;font-size:12px"> · 오늘 근태: ${o.map(x => E(x.name) + ' ' + (ATT_NM[attCode(x.code)] || attCode(x.code))).join(', ')}</span>` : '')(M.work.filter(x => x.active !== false && attOff(x.code)))}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
       ${SL.map((x, k) => `<div style="margin-top:12px;font-weight:700">${E(x.label)} LOT <span class="vi">${E(x.vi)}</span> <span style="color:var(--bad)">(필수)</span> <span class="muted">${E(x.code)}</span></div>
         <div style="display:flex;gap:6px;margin-top:4px;align-items:center"><input id="sd-slot-${k}" inputmode="none" data-scan="1" placeholder="${E(x.label)} 라벨 스캔 / Quét ${E(x.vi)}" style="flex:1;padding:10px 12px;border:2px solid ${slot[k] ? 'var(--ok)' : '#F59E0B'};border-radius:9px;font-size:15px">${slot[k] ? `<span class="tag m-idle">${lotChip(slot[k])} <a href="#" data-sdel="${k}">✕</a></span>` : ''}</div>`).join('')}
       <div style="margin-top:12px;font-weight:700">${SL.length ? '기타 ' : ''}투입 자재 LOT ${req && !SL.length ? '<span style="color:var(--bad)">(필수)</span>' : '<span class="muted">(선택)</span>'} <span class="muted">· 지금 올리는 자재 라벨을 찍으세요. 지난번 LOT이 들어 있으면 같은 자재인지 확인하세요.</span></div>
@@ -906,11 +923,12 @@ function asgHtml(){
     const sup = L.some(a => asgChk(a.worker_code, p.code)[0] === 'sup') && !L.some(a => ['ok'].includes(asgChk(a.worker_code, p.code)[0]));
     if (sup && first) warn++;
     const sh = m.key ? shareOf(p.code).filter(x => x.key !== m.key) : [];
-    const opts = ws.filter(w => !L.some(a => a.worker_code === w.code)).map(w => { const [c, t] = asgChk(w.code, p.code); return `<option value="${E(w.code)}">${E(w.name)}${t ? ' · ' + t : ''}${c === 'bad' ? ' ⚠' : ''}</option>`; }).join('');
+    const opts = ws.filter(w => !L.some(a => a.worker_code === w.code) && !attOff(w.code, AS.day)).map(w => { const [c, t] = asgChk(w.code, p.code); return `<option value="${E(w.code)}">${E(w.name)}${t ? ' · ' + t : ''}${c === 'bad' ? ' ⚠' : ''}</option>`; }).join('');
     return `<tr><td class="muted" style="width:34px;text-align:center">${m.key ? i + 1 : ''}</td><td style="white-space:nowrap"><b>${E(p.name)}</b>${ctqTag(p.code)}${p.btp ? ' <span class="muted" style="font-size:11px">BTP</span>' : ''}<div class="muted" style="font-size:11px">${E(p.code)}${sh.length ? ' · 공통: ' + sh.map(x => E(x.name)).join(', ') : ''}</div></td><td>${chips || '<span class="muted">미배치</span>'}${sup ? '<div style="color:#B45309;font-size:12px;font-weight:700">⚠ 감독하 작업자만 있음 — 단독(L3) 이상 1명 필요</div>' : ''}</td>
       <td>${ad ? `<select onchange="asgAdd('${E(p.code)}',this.value)" style="padding:6px"><option value="">+ 작업자 추가</option>${opts}</select>` : ''}</td></tr>`; };
   const rows = mods.map(m => `<tr><td colspan="4" style="background:#E7F1F8;font-weight:700;font-size:14px">${E(m.name)}${m.key ? ` <span class="muted" style="font-weight:400;font-size:12px">${E(m.key)} · 공정 ${m.procs.length}개</span>` : ''}</td></tr>` + m.procs.map((p, i) => rowOf(p, i, m)).join('')).join('');
-  const placed = new Set(AS.list.map(a => a.worker_code)), idle = ws.filter(w => !placed.has(w.code));
+  const off = ws.filter(w => attOff(w.code, AS.day)), half = ws.filter(w => ATT_HALF.has(attCode(w.code, AS.day)));
+  const placed = new Set(AS.list.map(a => a.worker_code)), idle = ws.filter(w => !placed.has(w.code) && !attOff(w.code, AS.day)), offPlaced = off.filter(w => placed.has(w.code));
   const multi = [...placed].filter(w => AS.list.filter(a => a.worker_code === w).length > 1);
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><button class="btn" onclick="asgMove(-1)">◀</button><input type="date" value="${AS.day}" onchange="AS.day=this.value;loadReport()" class="btn" style="padding:8px"><button class="btn" onclick="asgMove(1)">▶</button>
       <b style="font-size:16px">${AS.day} 작업자 배치표</b><span style="flex:1"></span>${ad ? '<button class="btn" onclick="asgCopy()">📋 전날 배치 복사</button>' : ''}<button class="btn" onclick="asgPrint()">🖨 인쇄</button></div>
@@ -920,7 +938,7 @@ function asgHtml(){
       <span style="padding:4px 10px;border-radius:8px;background:${warn ? '#FEE2E2;color:#B91C1C;font-weight:700' : '#DCFCE7;color:#166534'}">${warn ? '⚠ 자격 문제 ' + warn + '건' : '✔ 자격 일치'}</span>
       <span class="muted">초록 = 자격 OK · 노랑 = 감독하(L2) · 빨강 = 자격 없음·만료·교육 중</span></div>
     <div id="asg-doc"><table><thead><tr><th>순서</th><th>공정</th><th>배치 작업자</th><th style="width:220px"></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">공정이 없습니다.</td></tr>'}</tbody></table>
-    <p style="margin-top:10px;font-size:13px"><b>미배치:</b> ${idle.map(w => E(w.name)).join(', ') || '-'}${multi.length ? `<br><b>여러 공정:</b> ${multi.map(w => E(workName(w))).join(', ')}` : ''}</p></div>
+    <p style="margin-top:10px;font-size:13px">${off.length ? `<b>근태 (ERP):</b> ${off.map(w => E(w.name) + ' ' + E(ATT_NM[attCode(w.code, AS.day)] || attCode(w.code, AS.day))).join(', ')}<br>` : ''}${half.length ? `<b>반일:</b> ${half.map(w => E(w.name) + ' ' + E(ATT_NM[attCode(w.code, AS.day)] || '')).join(', ')}<br>` : ''}${offPlaced.length ? `<b style="color:#B91C1C">⚠ 근태상 쉬는 사람이 배치됨:</b> ${offPlaced.map(w => E(w.name)).join(', ')} — 빼 주세요<br>` : ''}<b>미배치:</b> ${idle.map(w => E(w.name)).join(', ') || '-'}${multi.length ? `<br><b>여러 공정:</b> ${multi.map(w => E(workName(w))).join(', ')}` : ''}</p></div>
     ${ad ? '' : '<p class="muted">배치 변경은 관리자 계정에서 합니다.</p>'}`;
 }
 function asgCSV(){ return {cols: ['일자','공정','작업자','자격'], rows: AS.list.map(a => [a.work_date, procName(a.process_code), workName(a.worker_code), asgChk(a.worker_code, a.process_code)[1] || '-'])}; }
@@ -934,7 +952,7 @@ async function asgReloadToday(){ try { const as = await sb.from('assignments').s
 async function asgCopy(){
   const x = new Date(AS.day + 'T00:00:00'); let src = []; for (let i = 1; i <= 7 && !src.length; i++) { x.setDate(x.getDate() - 1); const r = await sb.from('assignments').select('*').eq('work_date', ymd(x)); src = r.data || []; }
   if (!src.length) { alert('최근 7일 안에 복사할 배치가 없습니다.'); return; }
-  const add = src.filter(a => !AS.list.some(b => b.process_code === a.process_code && b.worker_code === a.worker_code)).map(a => ({work_date: AS.day, process_code: a.process_code, worker_code: a.worker_code, role: a.role}));
+  const add = src.filter(a => !AS.list.some(b => b.process_code === a.process_code && b.worker_code === a.worker_code) && !attOff(a.worker_code, AS.day)).map(a => ({work_date: AS.day, process_code: a.process_code, worker_code: a.worker_code, role: a.role}));
   if (!add.length) { alert('이미 같은 배치입니다.'); return; }
   const r = await sb.from('assignments').insert(add); if (r.error) { alert('복사 실패: ' + r.error.message); return; }
   if (AS.day === ymd(new Date())) await asgReloadToday(); loadReport(); }
@@ -1468,7 +1486,7 @@ function tvView(){
 const RP = {from: '', to: '', tab: 'out', lot: ''};
 function reportView(){
   if (!RP.from) { RP.to = ymd(new Date()); RP.from = RP.to.slice(0,8) + '01'; }
-  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['ls','라인 정지'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['lot','LOT 추적'],['erp','ERP 반영']];
+  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['ls','라인 정지'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['mh','인시 생산성'],['lot','LOT 추적'],['erp','ERP 반영']];
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${tabs.map(([k,l]) => `<button class="btn ${RP.tab === k ? 'pri' : ''}" onclick="RP.tab='${k}';render()">${l}</button>`).join('')}
       <span style="flex:1"></span>${!['lot','asg'].includes(RP.tab) ? `<input type="date" value="${RP.from}" onchange="RP.from=this.value;loadReport()" class="btn" style="padding:8px"> ~ <input type="date" value="${RP.to}" onchange="RP.to=this.value;loadReport()" class="btn" style="padding:8px">` : `<input id="rp-lot" value="${E(RP.lot)}" placeholder="LOT 번호 (완제품·자재)" onkeydown="if(event.key==='Enter'){RP.lot=parseLot(this.value).lot;loadReport()}" class="btn" style="padding:8px;min-width:240px"><button class="btn pri" onclick="RP.lot=parseLot($('rp-lot').value).lot;loadReport()">조회</button>`}
       <button class="btn" onclick="rpCSV()">⬇ CSV</button></div><div id="rp-body" class="card">⏳ 불러오는 중…</div>`;
@@ -1498,6 +1516,18 @@ async function loadReport(){
     cols = ['정지 시각','공정','설비','구분','내용','보고자','재가동 시각','정지 시간','원인','조치','확인자','상태'];
     rows = (r.data || []).map(x => [new Date(x.stopped_at).toLocaleString('ko-KR'), procName(x.process_code), x.machine_code ? machName(x.machine_code) : '공정 전체', lsKind(x.kind)[2], x.note || '', workName(x.reported_by) || '', x.resumed_at ? new Date(x.resumed_at).toLocaleString('ko-KR') : '-', dur((x.resumed_at ? new Date(x.resumed_at) : new Date()) - new Date(x.stopped_at)), x.cause || '', x.action || '', x.approved_by ? workName(x.approved_by) : '', x.status === 'stop' ? '정지 중' : '재가동']);
   } else if (RP.tab === 'asg') { await asgLoad(); el.innerHTML = asgHtml(); RPD = asgCSV(); return;
+  } else if (RP.tab === 'mh') {
+    // ✅ [2026-12-12] 인시 생산성 = 완성 양품(최종 공정) ÷ 근무시간(ERP 근태: 출근 8h·반일 4h + 잔업, MES 작업자만)
+    if (Date.now() - ATTX.at > 5 * 60000) await attFetch().catch(() => {});
+    const r = await sb.from('prod_records').select('*').eq('status','done').gte('created_at', fromIso).lte('created_at', toIso).limit(20000);
+    const g = {}; (r.data || []).filter(x => isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const d = ymd(x.created_at), o = g[d] = g[d] || {}; o[x.item_name] = (o[x.item_name] || 0) + (+x.good_qty || 0); });
+    const ws = M.work.filter(w => w.active !== false); let noAtt = 0;
+    for (let d = new Date(RP.from + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) { const day = ymd(d), it = g[day] || {}, good = Object.values(it).reduce((a, b) => a + b, 0);
+      const hs = ws.map(w => attHours(w.code, day)), has = hs.some(h => h !== null), h = hs.reduce((a, b) => a + (b || 0), 0), ppl = hs.filter(x => x > 0).length;
+      if (!has && !good) continue; if (!has) noAtt++;
+      rows.push([day, has ? ppl : '-', has ? h : '-', good, Object.entries(it).map(([k, v]) => k + ' ' + N(v)).join(' · '), has && h ? N(good / h) : '-']); }
+    cols = ['일자','출근 인원','근무시간 (잔업 포함, h)','완성 양품','품목별','인시당 양품'];
+    if (noAtt) toast('ERP 근태가 없는 날은 근무시간이 비어 있습니다 (ERP 근태 탭에서 입력)');
   } else if (RP.tab === 'pm') {
     const y = RP.from.slice(0, 4), [r, it] = await Promise.all([sb.from('pm_records').select('*').gte('done_on', y + '-01-01').lte('done_on', y + '-12-31').order('done_on').limit(20000), sb.from('pm_items').select('*').order('machine_code').order('seq')]);
     if (r.error || it.error) { el.innerHTML = `<p class="muted">예방보전 기록을 읽지 못했습니다: ${E((r.error || it.error).message)}</p>`; return; }
