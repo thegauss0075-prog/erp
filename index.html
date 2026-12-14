@@ -22356,7 +22356,7 @@ async function fundNew(how){
 }
 // ERP 구매(발주된 건) → 업체별 1줄 (부가세 포함). 이미 이 달·지난 2달 계획에 들어간 구매번호는 뺀다
 async function fundPickPurch(ym){
-  ym = ym || FUND.ym; FUND._pm = ym;
+  ym = ym || fundStep(FUND.ym, -1); FUND._pm = ym;   // 구매한 달의 다음 달에 결제 → 기본은 지난달 발주분
   if (!FUND._pr || Date.now() - FUND._pr.t > 60000) { const r = await api('getHQStore', {store: 'vpur'}), s = await api('getHQStore', {store: 'vsup'}); if (!r || !r.ok) { alert('구매 자료를 못 불러왔습니다 · Không tải được mua hàng'); return; } FUND._pr = {t: Date.now(), d: r.data || [], s: (s && s.data) || []}; }
   const sup = FUND._pr.s, used = new Set(); for (let k = 0; k <= 3; k++) { const pl = k ? await secGet('fund|' + fundStep(FUND.ym, -k)).catch(() => null) : FUND.plan; ((pl && pl.items) || []).forEach(i => { if (/^PUR:/.test(i.ref || '')) used.add(i.ref); }); }
   const cand = []; let dup = 0;
@@ -22366,8 +22366,8 @@ async function fundPickPurch(ym){
       cand.push({ref, no: d.no, date: d.orderDate || d.reqDate || '', sup: (sup.find(x => x.name === sp) || {}).fullName || sp, title: d.title || L.map(l => l.name).slice(0, 2).join(', '), amt: Math.round(sub * (1 + vat / 100))}); }); });
   cand.sort((a, b) => a.date.localeCompare(b.date)); FUND._cand = cand; const [y, m] = ym.split('-'), tot = cand.reduce((a, c) => a + c.amt, 0);
   hqModal('fund-pur', `<div class="att"><h3 style="margin:0 0 6px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3>
-    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,-1))">◀</button><b style="min-width:110px;text-align:center">발주월 ${+m}월 ${y}<span style="display:block;font-size:11px;color:#64748B;font-weight:400">Tháng đặt hàng ${+m}/${y}</span></b><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,1))">▶</button>
-      <span style="font-size:12px;color:#64748B;margin-left:6px">발주·입고 상태, 업체별 1줄 (부가세 포함)${dup ? ` · 이미 넣은 ${dup}건 제외` : ''} · Theo NCC, đã gồm VAT</span></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,-1))">◀</button><b style="min-width:150px;text-align:center">${+m}월 구매분<span style="display:block;font-size:11px;color:#64748B;font-weight:400">Mua tháng ${+m}/${y}</span></b><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,1))">▶</button>
+      <span style="font-size:12px;color:#64748B;margin-left:6px">${ym === fundStep(FUND.ym, -1) ? `→ ${+FUND.ym.slice(5)}월 결제 · Thanh toán tháng ${+FUND.ym.slice(5)}` : `<b style="color:#B45309">평소 결제월(${+fundStep(ym, 1).slice(5)}월)과 다름 · Khác tháng thanh toán thường lệ</b>`} · 발주·입고 상태, 업체별 1줄 (부가세 포함)${dup ? ` · 이미 넣은 ${dup}건 제외` : ''} · Theo NCC, đã gồm VAT</span></div>
     ${cand.length ? `<div style="max-height:55vh;overflow:auto"><table class="att-t" style="width:100%;table-layout:fixed"><colgroup><col style="width:30px"><col style="width:120px"><col style="width:90px"><col><col style="width:200px"><col style="width:110px"></colgroup>
       <tr><th><input type="checkbox" checked style="width:auto" onchange="document.querySelectorAll('[id^=fp-]').forEach(x=>x.checked=this.checked)"></th><th>구매번호</th><th>발주일</th><th class="l">내용</th><th class="l">업체</th><th>금액 VND</th></tr>
       ${cand.map((c, k) => `<tr><td><input type="checkbox" id="fp-${k}" checked style="width:auto"></td><td style="font-family:monospace;font-size:11.5px">${hqE(c.no)}</td><td>${hqE(c.date)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.title)}">${hqE(c.title)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.sup)}">${hqE(c.sup)}</td><td style="text-align:right">${fundN(c.amt)}</td></tr>`).join('')}
