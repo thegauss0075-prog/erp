@@ -22287,19 +22287,25 @@ async function fundNew(how){
   FUND.plan = p; fundMark();
 }
 // ERP 구매(발주된 건) → 업체별 1줄 (부가세 포함). 이미 이 달·지난 2달 계획에 들어간 구매번호는 뺀다
-async function fundPickPurch(){
-  const r = await api('getHQStore', {store: 'vpur'}), s = await api('getHQStore', {store: 'vsup'}); if (!r || !r.ok) { alert('구매 자료를 못 불러왔습니다 · Không tải được mua hàng'); return; }
-  const sup = (s && s.data) || [], used = new Set(); for (let k = 0; k <= 2; k++) { const pl = k ? await secGet('fund|' + fundStep(FUND.ym, -k)).catch(() => null) : FUND.plan; ((pl && pl.items) || []).forEach(i => { if (/^PUR:/.test(i.ref || '')) used.add(i.ref); }); }
-  const lo = fundStep(FUND.ym, -2) + '-01', cand = [];
-  (r.data || []).filter(d => ['발주', '입고중', '완료'].includes(d.status) && String(d.orderDate || d.reqDate || '') >= lo).forEach(d => { const vat = d.vat === '' || d.vat == null ? 10 : +d.vat, by = {};
+async function fundPickPurch(ym){
+  ym = ym || FUND.ym; FUND._pm = ym;
+  if (!FUND._pr || Date.now() - FUND._pr.t > 60000) { const r = await api('getHQStore', {store: 'vpur'}), s = await api('getHQStore', {store: 'vsup'}); if (!r || !r.ok) { alert('구매 자료를 못 불러왔습니다 · Không tải được mua hàng'); return; } FUND._pr = {t: Date.now(), d: r.data || [], s: (s && s.data) || []}; }
+  const sup = FUND._pr.s, used = new Set(); for (let k = 0; k <= 3; k++) { const pl = k ? await secGet('fund|' + fundStep(FUND.ym, -k)).catch(() => null) : FUND.plan; ((pl && pl.items) || []).forEach(i => { if (/^PUR:/.test(i.ref || '')) used.add(i.ref); }); }
+  const cand = []; let dup = 0;
+  FUND._pr.d.filter(d => ['발주', '입고중', '완료'].includes(d.status) && String(d.orderDate || d.reqDate || '').slice(0, 7) === ym).forEach(d => { const vat = d.vat === '' || d.vat == null ? 10 : +d.vat, by = {};
     (d.lines || []).forEach(l => { if (l.sup && l.name) (by[l.sup] = by[l.sup] || []).push(l); });
-    Object.entries(by).forEach(([sp, L]) => { const ref = 'PUR:' + d.no + ':' + sp; if (used.has(ref)) return; const sub = L.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0);
+    Object.entries(by).forEach(([sp, L]) => { const ref = 'PUR:' + d.no + ':' + sp; if (used.has(ref)) { dup++; return; } const sub = L.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0);
       cand.push({ref, no: d.no, date: d.orderDate || d.reqDate || '', sup: (sup.find(x => x.name === sp) || {}).fullName || sp, title: d.title || L.map(l => l.name).slice(0, 2).join(', '), amt: Math.round(sub * (1 + vat / 100))}); }); });
-  if (!cand.length) { alert('가져올 새 구매(발주) 건이 없습니다 · Không có đơn mua mới.'); return; }
-  cand.sort((a, b) => a.date.localeCompare(b.date)); FUND._cand = cand;
-  hqModal('fund-pur', `<h3 style="margin:0 0 8px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3><div style="font-size:12px;color:#64748B;margin-bottom:8px">발주·입고 상태 구매요청, 업체별 1줄 (부가세 포함) · Theo NCC, đã gồm VAT</div>
-    <div style="max-height:60vh;overflow:auto"><table class="att-t">${cand.map((c, k) => `<tr><td><input type="checkbox" id="fp-${k}" checked style="width:auto"></td><td class="l" style="font-family:monospace">${hqE(c.no)}</td><td>${hqE(c.date)}</td><td class="l">${hqE(c.title)}</td><td class="l">${hqE(c.sup)}</td><td style="text-align:right">${fundN(c.amt)}</td></tr>`).join('')}</table></div>
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-pur')">닫기 · Đóng</button><button class="att-btn pri" onclick="fundAddPurch()">추가 · Thêm</button></div>`, 820);
+  cand.sort((a, b) => a.date.localeCompare(b.date)); FUND._cand = cand; const [y, m] = ym.split('-'), tot = cand.reduce((a, c) => a + c.amt, 0);
+  hqModal('fund-pur', `<h3 style="margin:0 0 6px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,-1))">◀</button><b style="min-width:110px;text-align:center">발주월 ${+m}월 ${y}<span style="display:block;font-size:11px;color:#64748B;font-weight:400">Tháng đặt hàng ${+m}/${y}</span></b><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,1))">▶</button>
+      <span style="font-size:12px;color:#64748B;margin-left:6px">발주·입고 상태, 업체별 1줄 (부가세 포함)${dup ? ` · 이미 넣은 ${dup}건 제외` : ''} · Theo NCC, đã gồm VAT</span></div>
+    ${cand.length ? `<div style="max-height:55vh;overflow:auto"><table class="att-t" style="width:100%;table-layout:fixed"><colgroup><col style="width:30px"><col style="width:120px"><col style="width:90px"><col><col style="width:200px"><col style="width:110px"></colgroup>
+      <tr><th><input type="checkbox" checked style="width:auto" onchange="document.querySelectorAll('[id^=fp-]').forEach(x=>x.checked=this.checked)"></th><th>구매번호</th><th>발주일</th><th class="l">내용</th><th class="l">업체</th><th>금액 VND</th></tr>
+      ${cand.map((c, k) => `<tr><td><input type="checkbox" id="fp-${k}" checked style="width:auto"></td><td style="font-family:monospace;font-size:11.5px">${hqE(c.no)}</td><td>${hqE(c.date)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.title)}">${hqE(c.title)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.sup)}">${hqE(c.sup)}</td><td style="text-align:right">${fundN(c.amt)}</td></tr>`).join('')}
+      <tr class="tot"><td colspan="5" class="l">합계 · Tổng (${cand.length})</td><td style="text-align:right">${fundN(tot)}</td></tr></table></div>`
+      : `<div class="empty">${+m}월에 발주된 새 구매 건이 없습니다 · Không có đơn mua mới trong tháng ${+m}.</div>`}
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-pur')">닫기 · Đóng</button>${cand.length ? `<button class="att-btn pri" onclick="fundAddPurch()">선택 추가 · Thêm</button>` : ''}</div>`, 900);
 }
 function fundAddPurch(){ (FUND._cand || []).forEach((c, k) => { const x = document.getElementById('fp-' + k); if (x && x.checked) FUND.plan.items.push({id: fundId(), cat: 6, name: c.title, vendor: c.sup, vnd: c.amt, due: '28', ref: c.ref, note: c.no}); }); hqClose('fund-pur'); fundMark(); }
 // 식비: 지난달 식수(ERP 근태) × 1식 단가
