@@ -22149,11 +22149,12 @@ async function fundLoad(ym){ FUND.ym = ym; FUND.plan = null; FUND.dirty = false;
   if (!FUND.plan && FUND.noauto !== ym) await fundAutoFixed(); }
 // ── 은행 잔액 (계좌별: 안빈·비엣틴, VND·USD) — 기초(지난달 말 잔액 자동) + 입금 − 출금 − 실지급 = 현재 잔액, 통장 잔액과 대조
 //   본사 송금 요청 = 계획 합계(USD) − 월초 은행 잔액 합계(USD 환산)
-const FUND_ACC0 = [{id: 'abv', bank: 'An Bình (ABBANK)', cur: 'VND'}, {id: 'abu', bank: 'An Bình (ABBANK)', cur: 'USD'}, {id: 'vtv', bank: 'VietinBank', cur: 'VND'}, {id: 'vtu', bank: 'VietinBank', cur: 'USD'}];
+const FUND_ACC0 = [{id: 'vtv', bank: 'VietinBank', cur: 'VND'}, {id: 'vtu', bank: 'VietinBank', cur: 'USD'}, {id: 'abv', bank: 'An Binh Bank (ABBANK)', cur: 'VND'}, {id: 'abu', bank: 'An Binh Bank (ABBANK)', cur: 'USD'}];
+const fundAccFix = a => { if (a.bank === 'An Bình (ABBANK)') a.bank = 'An Binh Bank (ABBANK)'; return a; };
 const FUND_TX = {hq: ['본사 입금', 'Nhận tiền HQ'], conv: ['환전 USD → VND', 'Đổi USD sang VND'], xfer: ['계좌 이체', 'Chuyển khoản nội bộ'], in: ['기타 입금', 'Thu khác'], out: ['기타 출금', 'Chi khác']};
 const fundNum = v => v === '' || v == null || isNaN(+v) ? 0 : +v;
-const fundAccs = p => (p && p.bank && Array.isArray(p.bank.acc) && p.bank.acc.length) ? p.bank.acc : (p === FUND.plan && FUND.prevAccs) || FUND_ACC0;
-const fundPayAcc = p => { const A = fundAccs(p), id = (p.bank && p.bank.pay) || (p === FUND.plan && FUND.prevPay) || ''; return A.find(a => a.id === id && a.cur === 'VND') || A.find(a => a.cur === 'VND') || null; };
+const fundAccs = p => (p && p.bank && Array.isArray(p.bank.acc) && p.bank.acc.length) ? p.bank.acc.map(fundAccFix) : (p === FUND.plan && FUND.prevAccs) || FUND_ACC0;
+const fundPayAcc = p => { const A = fundAccs(p), b = p.bank || {}, id = (b.pay && (b.paySet || b.pay !== 'abv') ? b.pay : '') || (p === FUND.plan && FUND.prevPay !== 'abv' && FUND.prevPay) || 'vtv'; return A.find(a => a.id === id && a.cur === 'VND') || A.find(a => a.cur === 'VND') || null; };
 const fundCurFmt = (cur, v) => cur === 'USD' ? fundU(v) : fundN(v);
 function fundOpen(p, a, prev){ return a.open === '' || a.open == null ? (prev && a.id in prev ? prev[a.id] : fundNum(a._open)) : +a.open; }
 function fundOpenUsd(p){ const rate = +p.rate || 0, prev = p === FUND.plan ? FUND.prevClose : null; if (!(p.bank && Array.isArray(p.bank.acc)) && !prev) return 0;
@@ -22166,14 +22167,14 @@ function fundBankCalc(p, prev){ const T = (p.bank && p.bank.tx) || [], pay = fun
     return {...a, open, auto: (a.open === '' || a.open == null) && !!(prev && a.id in prev), inn, out, paid, close: open + inn - out - paid}; });
   const tot = cur => acc.filter(a => a.cur === cur).reduce((s, a) => ({open: s.open + a.open, close: s.close + a.close}), {open: 0, close: 0});
   return {acc, V: tot('VND'), U: tot('USD'), act, pay}; }
-function fundBkEnsure(){ const b = FUND.plan.bank = FUND.plan.bank || {}; if (!Array.isArray(b.acc) || !b.acc.length) b.acc = fundAccs(FUND.plan).map(a => ({id: a.id, bank: a.bank, cur: a.cur})); if (!b.pay) { const pa = fundPayAcc(FUND.plan); b.pay = pa ? pa.id : ''; } b.tx = b.tx || []; return b; }
+function fundBkEnsure(){ const b = FUND.plan.bank = FUND.plan.bank || {}; if (!Array.isArray(b.acc) || !b.acc.length) b.acc = fundAccs(FUND.plan).map(a => ({id: a.id, bank: a.bank, cur: a.cur})); { const pa = fundPayAcc(FUND.plan); if (pa && !b.paySet) b.pay = pa.id; } b.tx = b.tx || []; return b; }
 function fundBk(f, v, id){ if (!['master', 'edit'].includes(secRole())) return; const b = fundBkEnsure(), num = x => String(x).trim() === '' ? '' : (+String(x).replace(/[^\d.-]/g, '') || 0);
   if (f === 'tx') { const x = b.tx.find(t => t.id === id); if (!x) return; const [k, val] = v; if (k === 'del') { if (!confirm('이 입출금 줄을 지울까요? · Xóa dòng này?')) return; b.tx = b.tx.filter(t => t !== x); } else x[k] = ['amt', 'vnd'].includes(k) ? num(val) : val; }
   else if (f === 'acc') { const a = b.acc.find(t => t.id === id); if (!a) return; const [k, val] = v;
     if (k === 'del') { if (b.tx.some(t => t.from === id || t.to === id)) { alert('이 계좌를 쓰는 입출금 줄이 있어 지울 수 없습니다 · Tài khoản đang được dùng.'); return; } if (!confirm(`${a.bank} ${a.cur} 계좌를 목록에서 뺄까요? · Bỏ tài khoản?`)) return; b.acc = b.acc.filter(t => t !== a); }
     else a[k] = ['open', 'stmt'].includes(k) ? num(val) : val; }
   else if (f === 'addAcc') { const bank = prompt('은행 이름 · Tên ngân hàng:', ''); if (!bank) return; const cur = /usd/i.test(prompt('통화 VND 또는 USD · Loại tiền:', 'VND') || '') ? 'USD' : 'VND'; b.acc.push({id: fundId(), bank: bank.trim(), cur}); }
-  else if (f === 'pay') b.pay = v;
+  else if (f === 'pay') { b.pay = v; b.paySet = 1; }
   else if (f === 'add') { const A = b.acc, U = A.find(a => a.cur === 'USD'), V = A.find(a => a.cur === 'VND');
     b.tx.push({id: fundId(), kind: v, date: new Date().toISOString().slice(0, 10), from: v === 'conv' ? (U || {}).id : ['xfer', 'out'].includes(v) ? (V || {}).id : '', to: v === 'conv' ? (V || {}).id : v === 'hq' ? (U || {}).id : ['xfer', 'in'].includes(v) ? (V || {}).id : '', amt: '', vnd: '', note: ''}); }
   fundMark(); }
