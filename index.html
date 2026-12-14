@@ -22212,10 +22212,10 @@ function fundFxAddMissing(){ const have = new Set((FUND.plan.items || []).map(fu
   add.forEach(f => FUND.plan.items.push(fundFxItem(f))); fundMark(); hqToast(`📌 고정 항목 ${add.length}개 추가 · Đã thêm ${add.length} hạng mục cố định`); }
 function fundFxEdit(){ const L = (FUND.plan && FUND.plan.items) || [], keys = new Set((FUND.autoTpl || fundFx()).map(fundKey)), first = !fundFx().length && !FUND.autoTpl;
   if (!L.length) { alert('먼저 이 달 항목을 넣은 뒤 고정 항목을 고르세요 · Hãy nhập hạng mục trước.'); return; }
-  hqModal('fund-fx', `<h3 style="margin:0 0 4px;font-size:16px">📌 매달 고정 항목 · Hạng mục cố định hằng tháng</h3>
+  hqModal('fund-fx', `<div class="att"><h3 style="margin:0 0 4px;font-size:16px">📌 매달 고정 항목 · Hạng mục cố định hằng tháng</h3>
     <div style="font-size:12px;color:#64748B;margin-bottom:8px">체크한 항목은 새 달을 시작하거나 '📌 고정 항목 넣기'를 누르면 분류·업체·지불일이 자동으로 들어갑니다 (금액은 직접 입력)${first ? ' · 처음이라 엑셀 기준으로 매달 나가는 항목을 미리 골라 두었습니다' : ''}<br>Hạng mục được chọn sẽ tự điền khi tạo tháng mới.</div>
     <div style="max-height:60vh;overflow:auto"><table class="att-t">${L.map((i, k) => `<tr><td><input type="checkbox" id="fx-${k}" style="width:auto" ${(first ? (i.cat !== 9 && i.cat !== 6 && FUND_FX_GUESS.test((i.vendor || '') + ' ' + (i.name || ''))) : keys.has(fundKey(i))) ? 'checked' : ''}></td><td>${i.cat || 9}</td><td class="l">${hqE(i.name || '')}</td><td class="l">${hqE(i.vendor || '')}</td><td style="text-align:right">${fundN(i.vnd)}</td><td>${i.due ? i.due + '일' : ''}</td></tr>`).join('')}</table></div>
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-fx')">닫기 · Đóng</button><button class="att-btn pri" onclick="fundFxSave()">저장 · Lưu</button></div>`, 820); }
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-fx')">닫기 · Đóng</button><button class="att-btn pri" onclick="fundFxSave()">저장 · Lưu</button></div></div>`, 820); }
 async function fundFxSave(){ const L = FUND.plan.items || [], sel = L.filter((i, k) => { const x = document.getElementById('fx-' + k); return x && x.checked && String(i.name || '').trim(); });
   L.forEach(i => { i.fix = sel.includes(i) ? 1 : 0; });
   const items = sel.map(i => ({cat: i.cat || 9, name: fundClean(i.name), vendor: i.vendor || '', due: i.due || '', note: /^\d+식 ×/.test(i.note || '') ? '' : (i.note || '')}));
@@ -22365,7 +22365,7 @@ async function fundPickPurch(ym){
     Object.entries(by).forEach(([sp, L]) => { const ref = 'PUR:' + d.no + ':' + sp; if (used.has(ref)) { dup++; return; } const sub = L.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0);
       cand.push({ref, no: d.no, date: d.orderDate || d.reqDate || '', sup: (sup.find(x => x.name === sp) || {}).fullName || sp, title: d.title || L.map(l => l.name).slice(0, 2).join(', '), amt: Math.round(sub * (1 + vat / 100))}); }); });
   cand.sort((a, b) => a.date.localeCompare(b.date)); FUND._cand = cand; const [y, m] = ym.split('-'), tot = cand.reduce((a, c) => a + c.amt, 0);
-  hqModal('fund-pur', `<h3 style="margin:0 0 6px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3>
+  hqModal('fund-pur', `<div class="att"><h3 style="margin:0 0 6px;font-size:16px">ERP 구매 가져오기 · Lấy từ mua hàng ERP</h3>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,-1))">◀</button><b style="min-width:110px;text-align:center">발주월 ${+m}월 ${y}<span style="display:block;font-size:11px;color:#64748B;font-weight:400">Tháng đặt hàng ${+m}/${y}</span></b><button class="att-btn" onclick="fundPickPurch(fundStep(FUND._pm,1))">▶</button>
       <span style="font-size:12px;color:#64748B;margin-left:6px">발주·입고 상태, 업체별 1줄 (부가세 포함)${dup ? ` · 이미 넣은 ${dup}건 제외` : ''} · Theo NCC, đã gồm VAT</span></div>
     ${cand.length ? `<div style="max-height:55vh;overflow:auto"><table class="att-t" style="width:100%;table-layout:fixed"><colgroup><col style="width:30px"><col style="width:120px"><col style="width:90px"><col><col style="width:200px"><col style="width:110px"></colgroup>
@@ -22373,7 +22373,7 @@ async function fundPickPurch(ym){
       ${cand.map((c, k) => `<tr><td><input type="checkbox" id="fp-${k}" checked style="width:auto"></td><td style="font-family:monospace;font-size:11.5px">${hqE(c.no)}</td><td>${hqE(c.date)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.title)}">${hqE(c.title)}</td><td class="l" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(c.sup)}">${hqE(c.sup)}</td><td style="text-align:right">${fundN(c.amt)}</td></tr>`).join('')}
       <tr class="tot"><td colspan="5" class="l">합계 · Tổng (${cand.length})</td><td style="text-align:right">${fundN(tot)}</td></tr></table></div>`
       : `<div class="empty">${+m}월에 발주된 새 구매 건이 없습니다 · Không có đơn mua mới trong tháng ${+m}.</div>`}
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-pur')">닫기 · Đóng</button>${cand.length ? `<button class="att-btn pri" onclick="fundAddPurch()">선택 추가 · Thêm</button>` : ''}</div>`, 900);
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-pur')">닫기 · Đóng</button>${cand.length ? `<button class="att-btn pri" onclick="fundAddPurch()">선택 추가 · Thêm</button>` : ''}</div></div>`, 900);
 }
 function fundAddPurch(){ (FUND._cand || []).forEach((c, k) => { const x = document.getElementById('fp-' + k); if (x && x.checked) FUND.plan.items.push({id: fundId(), cat: 6, name: c.title, vendor: c.sup, vnd: c.amt, due: '28', ref: c.ref, note: c.no}); }); hqClose('fund-pur'); fundMark(); }
 // 식비: 지난달 식수(ERP 근태) × 1식 단가
