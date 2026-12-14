@@ -230,7 +230,7 @@ function erpCall(action, data, token){
 }
 // MES 적용 범위 (여기 없는 제품은 ERP 실적 입력을 그대로 씀) — ERP index.html의 isMesWO와 같은 규칙으로 맞출 것
 //   · 200kW PCDU: 전체
-//   · 솔루엠 3.2KW OUT-L: 2026-12-14(월) 이후 ERP에서 만든 작업지시부터 (그 전 작업지시는 ERP에서 마감)
+//   · 솔루엠 3.2KW OUT-L: 2026-12-15(화) 이후 ERP에서 만든 작업지시부터 (그 전 작업지시는 ERP에서 마감)
 const MES_SCOPE = [{t: s => /PCDU/i.test(s)},
   {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2026-12-15'}];
 const inScope = (code, name) => { if (!name && code && typeof M !== 'undefined') { const c = String(code), w = (M.wo || []).find(x => x.code === c) || (M.erpItems || []).find(x => x.code === c) || (M.wo || []).find(x => x.code === c.replace(/-BTP$/i, '')) || (M.erpItems || []).find(x => x.code === c.replace(/-BTP$/i, '')); if (w) name = w.name; }   // 공정 순서처럼 코드만 있을 때는 작업지시의 품명으로 판단
