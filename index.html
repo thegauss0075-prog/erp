@@ -22145,47 +22145,67 @@ const fundEmpty = ym => ({ym, rate: '', offsets: [], mealPrice: '', items: []});
 function fundCatOf(t){ t = String(t || '').toUpperCase(); return /NHÀ XƯỞNG|NHA XUONG/.test(t) ? 1 : /^ĐIỆN|ĐIỆN$|ĐIỆN\b/.test(t) && !/DỊCH/.test(t) ? 2 : /DỊCH VỤ MUA/.test(t) ? 3 : /LƯƠNG|BẢO HIỂM|CÔNG ĐOÀN/.test(t) ? 4 : /ĂN UỐNG/.test(t) ? 5 : /VẬT TƯ/.test(t) ? 6 : /VẬN CHUYỂN/.test(t) ? 7 : /VAY/.test(t) ? 8 : /NGOÀI KẾ HOẠCH/.test(t) ? 9 : 0; }
 async function fundLoad(ym){ FUND.ym = ym; FUND.plan = null; FUND.dirty = false; FUND.auto = 0; FUND.autoTpl = null; try { FUND.plan = await secGet('fund|' + ym); } catch (e) { FUND.err = e.message; }
   try { FUND.fixed = (await secGet('fund|fixed')) || null; } catch (e) { FUND.fixed = null; }
-  FUND.prevClose = null; try { const pv = await secGet('fund|' + fundStep(ym, -1)); if (pv) { const c = fundBankCalc(pv, null); if (c.has || pv.bank) FUND.prevClose = {v: c.closeV, u: c.closeU}; } } catch (e) {}
+  FUND.prevClose = null; FUND.prevAccs = null; try { const pv = await secGet('fund|' + fundStep(ym, -1)); if (pv && pv.bank && Array.isArray(pv.bank.acc)) { const c = fundBankCalc(pv, null); FUND.prevClose = {}; c.acc.forEach(a => FUND.prevClose[a.id] = a.close); FUND.prevAccs = pv.bank.acc.map(a => ({id: a.id, bank: a.bank, cur: a.cur})); FUND.prevPay = pv.bank.pay; } } catch (e) {}
   if (!FUND.plan && FUND.noauto !== ym) await fundAutoFixed(); }
-// ── 은행 잔액: 기초(지난달 말 잔액 자동) + 본사 입금·환전·기타 − 실지급 = 현재 잔액, 통장 잔액과 대조
-const FUND_TX = {hq: ['본사 입금 (USD)', 'Nhận USD từ HQ'], conv: ['환전 USD → VND', 'Đổi USD sang VND'], in: ['기타 입금', 'Thu khác'], out: ['기타 출금', 'Chi khác (ngoài kế hoạch)']};
+// ── 은행 잔액 (계좌별: 안빈·비엣틴, VND·USD) — 기초(지난달 말 잔액 자동) + 입금 − 출금 − 실지급 = 현재 잔액, 통장 잔액과 대조
+//   본사 송금 요청 = 계획 합계(USD) − 월초 은행 잔액 합계(USD 환산)
+const FUND_ACC0 = [{id: 'abv', bank: 'An Bình (ABBANK)', cur: 'VND'}, {id: 'abu', bank: 'An Bình (ABBANK)', cur: 'USD'}, {id: 'vtv', bank: 'VietinBank', cur: 'VND'}, {id: 'vtu', bank: 'VietinBank', cur: 'USD'}];
+const FUND_TX = {hq: ['본사 입금', 'Nhận tiền HQ'], conv: ['환전 USD → VND', 'Đổi USD sang VND'], xfer: ['계좌 이체', 'Chuyển khoản nội bộ'], in: ['기타 입금', 'Thu khác'], out: ['기타 출금', 'Chi khác']};
 const fundNum = v => v === '' || v == null || isNaN(+v) ? 0 : +v;
-function fundBankCalc(p, prev){ const b = p.bank || {}, T = b.tx || [], t = fundTot(p);
-  const openV = b.openV === '' || b.openV == null ? (prev ? prev.v : fundNum(b._openV)) : +b.openV, openU = b.openU === '' || b.openU == null ? (prev ? prev.u : fundNum(b._openU)) : +b.openU;
-  const sum = (k, f) => T.filter(x => x.kind === k).reduce((a, x) => a + fundNum(x[f]), 0);
-  const hq = sum('hq', 'usd'), cU = sum('conv', 'usd'), cV = sum('conv', 'vnd'), iV = sum('in', 'vnd'), iU = sum('in', 'usd'), oV = sum('out', 'vnd'), oU = sum('out', 'usd');
-  return {has: !!(b.openV !== undefined || b.openU !== undefined || T.length), openV, openU, autoV: (b.openV === '' || b.openV == null) && !!prev, autoU: (b.openU === '' || b.openU == null) && !!prev,
-    inV: cV + iV, inU: hq + iU, outV: oV + t.act, outU: cU + oU, pay: t.act, hq, cU, cV, closeV: openV + cV + iV - oV - t.act, closeU: openU + hq + iU - cU - oU}; }
-function fundBk(f, v, id){ const b = FUND.plan.bank = FUND.plan.bank || {}; if (!['master', 'edit'].includes(secRole())) return; const n = String(v).trim() === '' ? '' : (+String(v).replace(/[^\d.-]/g, '') || 0);
-  if (id) { const x = (b.tx || []).find(t => t.id === id); if (!x) return; if (f === 'del') { if (!confirm('이 입출금 줄을 지울까요? · Xóa dòng này?')) return; b.tx = b.tx.filter(t => t !== x); } else x[f] = ['usd', 'vnd'].includes(f) ? n : v; }
-  else if (f === 'add') (b.tx = b.tx || []).push({id: fundId(), kind: v, date: new Date().toISOString().slice(0, 10), usd: '', vnd: '', note: ''});
-  else b[f] = ['openV', 'openU', 'stmtV', 'stmtU'].includes(f) ? n : v;
+const fundAccs = p => (p && p.bank && Array.isArray(p.bank.acc) && p.bank.acc.length) ? p.bank.acc : (p === FUND.plan && FUND.prevAccs) || FUND_ACC0;
+const fundPayAcc = p => { const A = fundAccs(p), id = (p.bank && p.bank.pay) || (p === FUND.plan && FUND.prevPay) || ''; return A.find(a => a.id === id && a.cur === 'VND') || A.find(a => a.cur === 'VND') || null; };
+const fundCurFmt = (cur, v) => cur === 'USD' ? fundU(v) : fundN(v);
+function fundOpen(p, a, prev){ return a.open === '' || a.open == null ? (prev && a.id in prev ? prev[a.id] : fundNum(a._open)) : +a.open; }
+function fundOpenUsd(p){ const rate = +p.rate || 0, prev = p === FUND.plan ? FUND.prevClose : null; if (!(p.bank && Array.isArray(p.bank.acc)) && !prev) return 0;
+  return fundAccs(p).reduce((s, a) => s + (a.cur === 'USD' ? fundOpen(p, a, prev) : rate ? fundOpen(p, a, prev) / rate : 0), 0); }
+function fundBankCalc(p, prev){ const T = (p.bank && p.bank.tx) || [], pay = fundPayAcc(p), act = (p.items || []).reduce((a, i) => a + fundNum(i.act), 0);
+  const acc = fundAccs(p).map(a => { const open = fundOpen(p, a, prev); let inn = 0, out = 0;
+    T.forEach(x => { if (x.kind === 'conv') { if (x.from === a.id) out += fundNum(x.amt); if (x.to === a.id) inn += fundNum(x.vnd); }
+      else { if (x.to === a.id && ['hq', 'xfer', 'in'].includes(x.kind)) inn += fundNum(x.amt); if (x.from === a.id && ['xfer', 'out'].includes(x.kind)) out += fundNum(x.amt); } });
+    const paid = pay && pay.id === a.id ? act : 0;
+    return {...a, open, auto: (a.open === '' || a.open == null) && !!(prev && a.id in prev), inn, out, paid, close: open + inn - out - paid}; });
+  const tot = cur => acc.filter(a => a.cur === cur).reduce((s, a) => ({open: s.open + a.open, close: s.close + a.close}), {open: 0, close: 0});
+  return {acc, V: tot('VND'), U: tot('USD'), act, pay}; }
+function fundBkEnsure(){ const b = FUND.plan.bank = FUND.plan.bank || {}; if (!Array.isArray(b.acc) || !b.acc.length) b.acc = fundAccs(FUND.plan).map(a => ({id: a.id, bank: a.bank, cur: a.cur})); if (!b.pay) { const pa = fundPayAcc(FUND.plan); b.pay = pa ? pa.id : ''; } b.tx = b.tx || []; return b; }
+function fundBk(f, v, id){ if (!['master', 'edit'].includes(secRole())) return; const b = fundBkEnsure(), num = x => String(x).trim() === '' ? '' : (+String(x).replace(/[^\d.-]/g, '') || 0);
+  if (f === 'tx') { const x = b.tx.find(t => t.id === id); if (!x) return; const [k, val] = v; if (k === 'del') { if (!confirm('이 입출금 줄을 지울까요? · Xóa dòng này?')) return; b.tx = b.tx.filter(t => t !== x); } else x[k] = ['amt', 'vnd'].includes(k) ? num(val) : val; }
+  else if (f === 'acc') { const a = b.acc.find(t => t.id === id); if (!a) return; const [k, val] = v;
+    if (k === 'del') { if (b.tx.some(t => t.from === id || t.to === id)) { alert('이 계좌를 쓰는 입출금 줄이 있어 지울 수 없습니다 · Tài khoản đang được dùng.'); return; } if (!confirm(`${a.bank} ${a.cur} 계좌를 목록에서 뺄까요? · Bỏ tài khoản?`)) return; b.acc = b.acc.filter(t => t !== a); }
+    else a[k] = ['open', 'stmt'].includes(k) ? num(val) : val; }
+  else if (f === 'addAcc') { const bank = prompt('은행 이름 · Tên ngân hàng:', ''); if (!bank) return; const cur = /usd/i.test(prompt('통화 VND 또는 USD · Loại tiền:', 'VND') || '') ? 'USD' : 'VND'; b.acc.push({id: fundId(), bank: bank.trim(), cur}); }
+  else if (f === 'pay') b.pay = v;
+  else if (f === 'add') { const A = b.acc, U = A.find(a => a.cur === 'USD'), V = A.find(a => a.cur === 'VND');
+    b.tx.push({id: fundId(), kind: v, date: new Date().toISOString().slice(0, 10), from: v === 'conv' ? (U || {}).id : ['xfer', 'out'].includes(v) ? (V || {}).id : '', to: v === 'conv' ? (V || {}).id : v === 'hq' ? (U || {}).id : ['xfer', 'in'].includes(v) ? (V || {}).id : '', amt: '', vnd: '', note: ''}); }
   fundMark(); }
 function fundBankHtml(p, t){
-  const c = fundBankCalc(p, FUND.prevClose), b = p.bank || {}, ed = ['master', 'edit'].includes(secRole()), rate = +p.rate || 0;
-  const I = (f, val, ph, w) => ed ? `<input class="att-in" style="width:${w || 130}px;text-align:right" value="${val === '' || val == null ? '' : (/U$/.test(f) ? fundU(val) : fundN(val))}" placeholder="${ph || ''}" onchange="fundBk('${f}',this.value)">` : `<b>${/U$/.test(f) ? fundU(val) : fundN(val)}</b>`;
-  const diff = (st, cl, u) => st === '' || st == null ? '' : Math.abs(+st - cl) < (u ? 0.01 : 1) ? '<span style="color:#047857">✓ 일치 · Khớp</span>' : `<span style="color:#B91C1C">차이 · Lệch ${u ? fundU(+st - cl) : fundN(+st - cl)}</span>`;
-  const row = (ko, vi, v, u, st) => `<tr${st ? ' class="tot"' : ''}><td class="l">${ko}<span class="att-vi">${vi}</span></td><td style="text-align:right">${v}</td><td style="text-align:right">${u}</td></tr>`;
-  const need = rate ? Math.max(0, t.usd - (c.openV / rate + c.openU)) : 0;
-  const tx = (b.tx || []).slice().sort((a, x) => String(a.date).localeCompare(String(x.date)));
-  return `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px">
-    <div class="att-box" style="flex:0 0 auto;min-width:440px"><table class="att-t"><thead><tr><th class="l">🏦 은행 잔액<span class="att-vi">Số dư ngân hàng</span></th><th>VND ${ed ? `<input class="att-in" style="width:110px;display:block;margin:2px auto 0" value="${hqE(b.nameV || '')}" placeholder="은행명 · Ngân hàng" onchange="fundBk('nameV',this.value)">` : `<span class="att-vi">${hqE(b.nameV || '')}</span>`}</th><th>USD ${ed ? `<input class="att-in" style="width:110px;display:block;margin:2px auto 0" value="${hqE(b.nameU || '')}" placeholder="은행명 · Ngân hàng" onchange="fundBk('nameU',this.value)">` : `<span class="att-vi">${hqE(b.nameU || '')}</span>`}</th></tr></thead><tbody>
-      ${row('기초 잔액 (월초)', `Đầu kỳ 01/${FUND.ym.slice(5)}${c.autoV || c.autoU ? ' · 지난달 말 잔액 자동' : ''}`, I('openV', b.openV, c.autoV ? fundN(c.openV) : '0'), I('openU', b.openU, c.autoU ? fundU(c.openU) : '0.00', 100))}
-      ${row('＋ 입금 (본사 입금·환전·기타)', 'Thu (HQ, đổi tiền, khác)', fundN(c.inV), fundU(c.inU))}
-      ${row('− 실지급 (계획표 실지급 합계)', 'Đã chi theo kế hoạch', fundN(c.pay), '')}
-      ${row('− 기타 출금·환전', 'Chi khác, đổi tiền', fundN(c.outV - c.pay), fundU(c.outU))}
-      ${row('= 현재 잔액', 'Số dư hiện tại', `<b>${fundN(c.closeV)}</b>`, `<b>${fundU(c.closeU)}</b>`, 1)}
-      ${row('통장 잔액 (확인용)', 'Số dư sao kê', I('stmtV', b.stmtV, '', 120) + '<div style="font-size:11px">' + diff(b.stmtV, c.closeV) + '</div>', I('stmtU', b.stmtU, '', 100) + '<div style="font-size:11px">' + diff(b.stmtU, c.closeU, 1) + '</div>')}
-    </tbody></table>
-    ${rate ? `<div class="att-note" style="padding:6px 10px">USD 환산 합계 · Tổng quy đổi: 기초 <b>${fundU(c.openV / rate + c.openU)}</b> · 현재 <b>${fundU(c.closeV / rate + c.closeU)}</b> USD<br>참고 — 계획 합계에서 월초 잔액을 뺀 필요 금액 · Cần thêm sau khi trừ số dư đầu kỳ: <b>${fundU(need)} USD</b></div>` : ''}</div>
-    <div class="att-box" style="flex:1;min-width:460px"><table class="att-t"><thead><tr><th>날짜<span class="att-vi">Ngày</span></th><th class="l">구분<span class="att-vi">Loại</span></th><th>USD</th><th>VND</th><th class="l">내용<span class="att-vi">Nội dung</span></th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
-      ${tx.map(x => `<tr><td>${ed ? `<input type="date" class="att-in" style="width:130px" value="${hqE(x.date || '')}" onchange="fundBk('date',this.value,'${x.id}')">` : hqE(x.date || '')}</td><td class="l">${FUND_TX[x.kind][0]}<span class="att-vi">${FUND_TX[x.kind][1]}</span></td>
-        <td style="text-align:right">${x.kind === 'conv' || x.kind === 'hq' || ed ? (ed ? `<input class="att-in" style="width:90px;text-align:right" value="${x.usd === '' ? '' : fundU(x.usd)}" ${x.kind === 'conv' ? 'placeholder="−USD"' : ''} onchange="fundBk('usd',this.value,'${x.id}')">` : fundU(x.usd)) : ''}</td>
-        <td style="text-align:right">${x.kind === 'hq' ? '' : ed ? `<input class="att-in" style="width:120px;text-align:right" value="${x.vnd === '' ? '' : fundN(x.vnd)}" ${x.kind === 'conv' ? 'placeholder="+VND"' : ''} onchange="fundBk('vnd',this.value,'${x.id}')">` : fundN(x.vnd)}</td>
-        <td class="l">${ed ? `<input class="att-in" style="width:160px;text-align:left" value="${hqE(x.note || '')}" onchange="fundBk('note',this.value,'${x.id}')">` : hqE(x.note || '')}</td>${ed ? `<td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" onclick="fundBk('del','','${x.id}')">✕</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="6" class="empty">이번 달 입출금 기록 없음 · Chưa có giao dịch</td></tr>`}
-    </tbody></table>
-    ${ed ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px">${Object.entries(FUND_TX).map(([k, [ko, vi]]) => `<button class="att-btn" style="padding:4px 10px" onclick="fundBk('add','${k}')">＋ ${ko}<span class="att-vi">${vi}</span></button>`).join('')}</div>` : ''}
-    <div class="att-note" style="padding:4px 10px 8px">계획표의 실지급은 VND 계좌에서 자동으로 빠집니다. 환전은 USD(나간 금액)와 VND(들어온 금액)를 같이 적으세요 · Khoản thực chi tự trừ vào tài khoản VND.</div></div></div>`;
+  const c = fundBankCalc(p, FUND.prevClose), ed = ['master', 'edit'].includes(secRole()), rate = +p.rate || 0, A = c.acc, T = ((p.bank && p.bank.tx) || []).slice().sort((a, x) => String(a.date).localeCompare(String(x.date)));
+  const inp = (val, cur, on, ph, w) => ed ? `<input class="att-in" style="width:${w || (cur === 'USD' ? 100 : 125)}px;text-align:right" value="${val === '' || val == null ? '' : fundCurFmt(cur, val)}" placeholder="${ph || ''}" onchange="${on}">` : `<b>${fundCurFmt(cur, val)}</b>`;
+  const diff = a => a.stmt === '' || a.stmt == null ? '' : Math.abs(+a.stmt - a.close) < (a.cur === 'USD' ? 0.01 : 1) ? '<div style="font-size:11px;color:#047857">✓ 일치 · Khớp</div>' : `<div style="font-size:11px;color:#B91C1C">차이 · Lệch ${fundCurFmt(a.cur, +a.stmt - a.close)}</div>`;
+  const accSel = (x, k, cur) => ed ? `<select class="att-in" style="width:150px" onchange="fundBk('tx',['${k}',this.value],'${x.id}')"><option value="">–</option>${A.filter(a => !cur || a.cur === cur).map(a => `<option value="${a.id}" ${x[k] === a.id ? 'selected' : ''}>${hqE(a.bank)} ${a.cur}</option>`).join('')}</select>` : (A.find(a => a.id === x[k]) ? hqE(A.find(a => a.id === x[k]).bank + ' ' + A.find(a => a.id === x[k]).cur) : '');
+  const curOf = id => (A.find(a => a.id === id) || {}).cur || 'VND';
+  const rows = A.map(a => `<tr><td class="l">${ed ? `<input class="att-in" style="width:140px;text-align:left" value="${hqE(a.bank)}" onchange="fundBk('acc',['bank',this.value],'${a.id}')">` : hqE(a.bank)}</td><td><b>${a.cur}</b></td>
+      <td style="text-align:right">${inp((p.bank && Array.isArray(p.bank.acc) && (p.bank.acc.find(x => x.id === a.id) || {}).open) ?? '', a.cur, `fundBk('acc',['open',this.value],'${a.id}')`, fundCurFmt(a.cur, a.open))}${a.auto ? '<div style="font-size:10.5px;color:#64748B">지난달 말 자동</div>' : ''}</td>
+      <td style="text-align:right">${fundCurFmt(a.cur, a.inn)}</td><td style="text-align:right">${fundCurFmt(a.cur, a.out + a.paid)}${a.paid ? `<div style="font-size:10.5px;color:#64748B">실지급 ${fundN(a.paid)}</div>` : ''}</td>
+      <td style="text-align:right"><b>${fundCurFmt(a.cur, a.close)}</b></td><td style="text-align:right">${inp(a.stmt, a.cur, `fundBk('acc',['stmt',this.value],'${a.id}')`, '')}${diff(a)}</td>${ed ? `<td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" title="계좌 빼기" onclick="fundBk('acc',['del'],'${a.id}')">✕</button></td>` : ''}</tr>`).join('');
+  const sumRow = (ko, cur, s) => `<tr class="tot"><td class="l" colspan="2">${ko} ${cur}</td><td style="text-align:right">${fundCurFmt(cur, s.open)}</td><td></td><td></td><td style="text-align:right">${fundCurFmt(cur, s.close)}</td><td></td>${ed ? '<td></td>' : ''}</tr>`;
+  const txt = x => { const k = x.kind;
+    const amtCur = k === 'conv' ? 'USD' : curOf(k === 'out' || k === 'xfer' ? x.from : x.to);
+    const from = ['conv', 'xfer', 'out'].includes(k) ? accSel(x, 'from', k === 'conv' ? 'USD' : '') : '', to = ['conv', 'xfer', 'in', 'hq'].includes(k) ? accSel(x, 'to', k === 'conv' ? 'VND' : '') : '';
+    return `<tr><td>${ed ? `<input type="date" class="att-in" style="width:128px" value="${hqE(x.date || '')}" onchange="fundBk('tx',['date',this.value],'${x.id}')">` : hqE(x.date || '')}</td><td class="l">${FUND_TX[k][0]}<span class="att-vi">${FUND_TX[k][1]}</span></td>
+      <td class="l">${from || '<span style="color:#CBD5E1">–</span>'}</td><td class="l">${to || '<span style="color:#CBD5E1">–</span>'}</td>
+      <td style="text-align:right">${ed ? `<input class="att-in" style="width:105px;text-align:right" value="${x.amt === '' ? '' : fundCurFmt(amtCur, x.amt)}" placeholder="${amtCur}" onchange="fundBk('tx',['amt',this.value],'${x.id}')">` : fundCurFmt(amtCur, x.amt) + ' ' + amtCur}</td>
+      <td style="text-align:right">${k === 'conv' ? (ed ? `<input class="att-in" style="width:120px;text-align:right" value="${x.vnd === '' ? '' : fundN(x.vnd)}" placeholder="+VND" onchange="fundBk('tx',['vnd',this.value],'${x.id}')">` : fundN(x.vnd)) : ''}</td>
+      <td class="l">${ed ? `<input class="att-in" style="width:130px;text-align:left" value="${hqE(x.note || '')}" onchange="fundBk('tx',['note',this.value],'${x.id}')">` : hqE(x.note || '')}</td>${ed ? `<td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" onclick="fundBk('tx',['del'],'${x.id}')">✕</button></td>` : ''}</tr>`; };
+  const pay = c.pay;
+  return `<div class="att-box" style="margin-bottom:10px"><table class="att-t"><thead><tr><th class="l">🏦 은행<span class="att-vi">Ngân hàng</span></th><th>통화</th><th>기초 잔액 (월초)<span class="att-vi">Đầu kỳ 01/${FUND.ym.slice(5)}</span></th><th>＋ 입금<span class="att-vi">Thu</span></th><th>− 출금<span class="att-vi">Chi</span></th><th>= 현재 잔액<span class="att-vi">Số dư hiện tại</span></th><th>통장 잔액 (확인용)<span class="att-vi">Số dư sao kê</span></th>${ed ? '<th></th>' : ''}</tr></thead>
+      <tbody>${rows}${sumRow('합계 · Tổng', 'VND', c.V)}${sumRow('합계 · Tổng', 'USD', c.U)}</tbody></table>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 10px;font-size:12.5px">
+      <span>계획표 실지급이 빠지는 계좌 · TK chi theo kế hoạch: ${ed ? `<select class="att-in" style="width:180px" onchange="fundBk('pay',this.value)">${A.filter(a => a.cur === 'VND').map(a => `<option value="${a.id}" ${pay && pay.id === a.id ? 'selected' : ''}>${hqE(a.bank)} VND</option>`).join('')}</select>` : `<b>${pay ? hqE(pay.bank) + ' VND' : '–'}</b>`}</span>
+      ${ed ? `<button class="att-btn" style="padding:3px 10px" onclick="fundBk('addAcc')">＋ 계좌 추가<span class="att-vi">Thêm tài khoản</span></button>` : ''}
+      <span style="flex:1"></span>${rate ? `<span>월초 잔액 USD 환산 · Quy đổi đầu kỳ: <b>${fundU(t.openUsd)}</b> · 현재 <b>${fundU(c.V.close / rate + c.U.close)}</b> USD</span>` : ''}</div></div>
+    <div class="att-box" style="margin-bottom:12px"><table class="att-t"><thead><tr><th>날짜<span class="att-vi">Ngày</span></th><th class="l">구분<span class="att-vi">Loại</span></th><th class="l">출금 계좌<span class="att-vi">Từ TK</span></th><th class="l">입금 계좌<span class="att-vi">Đến TK</span></th><th>금액<span class="att-vi">Số tiền</span></th><th>환전 VND<span class="att-vi">VND nhận</span></th><th class="l">내용<span class="att-vi">Nội dung</span></th>${ed ? '<th></th>' : ''}</tr></thead>
+      <tbody>${T.map(txt).join('') || `<tr><td colspan="8" class="empty">이번 달 입출금 기록 없음 · Chưa có giao dịch</td></tr>`}</tbody></table>
+    ${ed ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px">${Object.entries(FUND_TX).map(([k, [ko, vi]]) => `<button class="att-btn" style="padding:4px 10px" onclick="fundBk('add','${k}')">＋ ${ko}<span class="att-vi">${vi}</span></button>`).join('')}</div>` : ''}</div>`;
 }
 // 새 달을 열면 고정 항목을 자동으로 넣어 둔다 (저장 전). 고정 항목을 아직 안 정했으면 최근 계획에서 매달 나가는 항목을 골라 쓴다
 const fundClean = n => String(n || '').replace(/\(\s*\d{1,2}[.\/]\d{4}[^)]*\)/g, '').replace(/\s+\d{1,2}(\s*월)?\s*$/, '').replace(/\s{2,}/g, ' ').trim();
@@ -22225,7 +22245,7 @@ async function fundFxSync(p){ return; if (!fundFx().length || !['master', 'edit'
   const F = fundFx().map(f => ({...f})); (p.items || []).filter(i => i.fix).forEach(i => { const f = F.find(x => fundKey(x) === fundKey(i)); if (f && i.vnd !== '' && i.vnd != null && +i.vnd !== +f.vnd) { f.vnd = +i.vnd; ch = true; } });
   if (ch) try { await secPut('fund|fixed', {...FUND.fixed, items: F, updatedAt: new Date().toISOString()}, 'fund'); FUND.fixed = {...FUND.fixed, items: F}; } catch (e) {} }
 async function fundSave(){
-  const p = FUND.plan; if (!p) return; p.ym = FUND.ym; if (FUND.prevClose) { p.bank = p.bank || {}; p.bank._openV = FUND.prevClose.v; p.bank._openU = FUND.prevClose.u; }
+  const p = FUND.plan; if (!p) return; p.ym = FUND.ym; if (FUND.prevClose || p.bank) fundBkEnsure(); if (p.bank && Array.isArray(p.bank.acc)) p.bank.acc.forEach(a => { if (FUND.prevClose && a.id in FUND.prevClose) a._open = FUND.prevClose[a.id]; });
   if (FUND.autoTpl) { try { await secPut('fund|fixed', {items: FUND.autoTpl, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''}, 'fund'); FUND.fixed = {items: FUND.autoTpl}; FUND.autoTpl = null; } catch (e) {} } { const K = new Set(fundFx().map(fundKey)); (p.items || []).forEach(i => { if (K.has(fundKey(i))) i.fix = 1; }); } p.updatedBy = CURRENT_USER || ''; p.updatedAt = new Date().toISOString();
   const b = document.getElementById('fund-save'); if (b) b.textContent = '저장 중… · Đang lưu…';
   try { await secPut('fund|' + FUND.ym, p, 'fund'); FUND.dirty = false; FUND.auto = 0; FUND.noauto = '';  hqToast('💾 자금 계획 저장 (암호화) · Đã lưu'); } catch (e) { alert('저장 실패 · Lưu thất bại: ' + e.message); }
@@ -22234,7 +22254,7 @@ async function fundSave(){
 function fundTot(p){
   const rate = +p.rate || 0, t = {vnd: 0, act: 0, d10: 0, d28: 0, dx: 0, cat: {}};
   (p.items || []).forEach(i => { const v = +i.vnd || 0; t.vnd += v; t.act += +i.act || 0; t[i.due === '10' ? 'd10' : i.due === '28' ? 'd28' : 'dx'] += v; t.cat[i.cat || 9] = (t.cat[i.cat || 9] || 0) + v; });
-  t.usd = rate ? t.vnd / rate : 0; t.off = (p.offsets || []).reduce((a, o) => a + (+o.usd || 0), 0); t.send = Math.max(0, t.usd - t.off); return t;
+  t.usd = rate ? t.vnd / rate : 0; t.openUsd = fundOpenUsd(p); t.send = Math.max(0, t.usd - t.openUsd); return t;
 }
 // ── 결재: draft(작성) → review(확인 요청) → approved(법인장 승인 = 본사 보고) / rejected(반려 → 다시 작성)
 const FUND_ST = {draft: ['작성 중', 'Đang soạn', '#64748B', '#F1F5F9'], review: ['확인 요청', 'Chờ duyệt', '#B45309', '#FEF3C7'], approved: ['승인 · 본사 보고됨', 'Đã duyệt · Đã báo cáo HQ', '#047857', '#D1FAE5'], rejected: ['반려', 'Trả lại', '#B91C1C', '#FEE2E2']};
@@ -22291,15 +22311,15 @@ function fundHtml(){
       <td class="l">${inp(i, 'vendor', 180)}</td><td style="text-align:right">${inp(i, 'vnd', 110, 1)}</td><td style="color:#64748B">${rate && i.vnd ? fundU(i.vnd / rate) : ''}</td>
       <td>${ed ? `<select class="att-in" style="width:104px" onchange="fundSet('${i.id}','due',this.value,0)"><option value="" ${!i.due ? 'selected' : ''}>미정</option><option value="10" ${i.due === '10' ? 'selected' : ''}>10일 · ngày 10</option><option value="28" ${i.due === '28' ? 'selected' : ''}>28일 · ngày 28</option></select>` : dueTx(i.due)}</td>
       <td style="text-align:right">${(role === 'edit' || role === 'master') ? `<input class="att-in" style="width:100px;text-align:right" value="${i.act === '' || i.act == null ? '' : fundN(i.act)}" onchange="fundSet('${i.id}','act',this.value,1)">` : fundN(i.act)}</td><td class="l">${inp(i, 'note', 120)}</td>${ed ? `<td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" title="삭제 · Xóa" onclick="fundDel('${i.id}')">✕</button></td>` : ''}</tr>`).join(''); }).join('');
-  const offs = (p.offsets || []).map((o, k) => ed ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input class="att-in" style="width:320px;text-align:left" value="${hqE(o.name || '')}" placeholder="내용 · Nội dung" onchange="fundOff(${k},'name',this.value)"><input class="att-in" style="width:110px;text-align:right" value="${o.usd === '' || o.usd == null ? '' : fundU(o.usd)}" placeholder="USD" onchange="fundOff(${k},'usd',this.value)"><button class="att-btn" style="padding:2px 8px;color:#B91C1C" onclick="fundOff(${k},'del')">✕</button></div>`
-    : `<div style="margin-top:4px;font-size:13px">${hqE(o.name || '')} : <b>${fundU(o.usd)} USD</b></div>`).join('');
   const banner = FUND.auto ? `<div style="background:#ECFDF5;border:1px solid #6EE7B7;border-radius:10px;padding:10px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <span style="font-size:13px">📌 매달 고정 항목 <b>${FUND.auto}개</b>를 자동으로 넣었습니다. 노란 칸에 금액을 넣고 💾 저장하세요.${FUND.autoTpl ? ' (지난 계획에서 매달 나가는 항목을 골랐습니다 — 📌 고정 설정에서 바꿀 수 있습니다)' : ''}
     <span style="display:block;font-size:11.5px;color:#64748B">Đã tự thêm ${FUND.auto} hạng mục cố định. Nhập số tiền vào ô vàng rồi Lưu.</span></span><span style="flex:1"></span>
     <button class="att-btn" onclick="fundNoAuto()">다른 방법으로 시작<span class="att-vi">Cách khác</span></button></div>` : '';
   return bar + banner + kpi + `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px">
       <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px"><b style="font-size:12.5px">환율 · Tỷ giá</b><div style="margin-top:4px;font-size:13px">1 USD = ${ed ? `<input class="att-in" style="width:90px;text-align:right" value="${p.rate ? fundN(p.rate) : ''}" placeholder="26,005" onchange="fundRate(this.value)">` : `<b>${fundN(p.rate)}</b>`} VND</div></div>
-      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;flex:1;min-width:420px"><b style="font-size:12.5px">본사 송금에서 뺄 금액 (USD) · Khấu trừ khỏi số tiền HQ chuyển</b>${ed ? ` <button class="att-btn" style="padding:2px 8px;margin-left:6px" onclick="fundOff(-1,'add')">＋</button>` : ''}${offs || '<div class="att-note" style="margin-top:4px">없음 · Không có</div>'}</div></div>
+      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;flex:1;min-width:420px"><b style="font-size:12.5px">본사 송금 요청 (자동 계산) · Đề nghị HQ chuyển (tự tính)</b>
+        <div style="margin-top:4px;font-size:13px">계획 합계 <b>${rate ? fundU(t.usd) : '–'}</b> − 월초 은행 잔액 <b>${rate ? fundU(t.openUsd) : '–'}</b> = <b style="color:#0F766E">${rate ? fundU(t.send) : '–'} USD</b></div>
+        <div class="att-note" style="margin-top:2px">Tổng kế hoạch − Số dư ngân hàng đầu kỳ (quy đổi USD). 월초 잔액은 아래 은행 표의 기초 잔액 합계입니다.</div></div></div>
     ${fundBankHtml(p, t)}
     <div class="att-box"><table class="att-t"><thead><tr>${ed ? '<th>분류<span class="att-vi">Loại</span></th>' : ''}<th class="l">비용 세부<span class="att-vi">Chi tiết chi phí</span></th><th class="l">공급업체<span class="att-vi">Nhà cung cấp</span></th><th>금액 VND<span class="att-vi">Số tiền</span></th><th>USD</th><th>지불일<span class="att-vi">Hạn TT</span></th><th>실지급 VND<span class="att-vi">Thực tế đã chi</span></th><th class="l">메모<span class="att-vi">Ghi chú</span></th>${ed ? '<th></th>' : ''}</tr></thead>
       <tbody>${rows || `<tr><td colspan="9" class="empty">항목이 없습니다 · Chưa có hạng mục</td></tr>`}<tr class="tot"><td colspan="${ed ? 3 : 2}" class="l">합계 · Tổng cộng</td><td style="text-align:right">${fundN(t.vnd)}</td><td>${rate ? fundU(t.usd) : ''}</td><td></td><td style="text-align:right">${fundN(t.act)}</td><td colspan="${ed ? 2 : 1}"></td></tr></tbody></table></div>
@@ -22324,17 +22344,15 @@ async function fundPrint(){
     <div class="k"><div>Tổng / 계획 합계<b>${fundN(t.vnd)} VND</b></div><div>USD (1 USD = ${fundN(rate)})<b>${rate ? fundU(t.usd) : '–'}</b></div><div>Trước ngày 10 / 10일까지<b>${fundN(t.d10)}</b></div><div>Trước ngày 28 / 28일까지<b>${fundN(t.d28)}</b></div><div>Đề nghị HQ chuyển / 본사 송금 요청<b>${rate ? fundU(t.send) + ' USD' : '–'}</b></div></div>
     <table><tr><th>No</th><th>Chi tiết chi phí / 비용 세부</th><th>Nhà cung cấp / 공급업체</th><th>Hạn / 지불일</th><th>Ghi chú / 비고</th><th>VND</th><th>USD</th></tr>${body}
       <tr class="t"><td colspan="5">Tổng cộng / 합계</td><td class="r">${fundN(t.vnd)}</td><td class="r">${rate ? fundU(t.usd) : ''}</td></tr>
-      ${(p.offsets || []).map(o => `<tr><td colspan="6">Trừ / 차감: ${hqE(o.name || '')}</td><td class="r">−${fundU(o.usd)}</td></tr>`).join('')}
+      <tr><td colspan="6">Trừ số dư ngân hàng đầu kỳ / 월초 은행 잔액 차감 (USD)</td><td class="r">−${fundU(t.openUsd)}</td></tr>
       <tr class="t"><td colspan="6">Số tiền cần gửi / 본사 송금 요청 (USD)</td><td class="r">${rate ? fundU(t.send) : ''}</td></tr></table>
     ${prev ? `<h2>THÁNG ${+prevYm.slice(5)}: KẾ HOẠCH vs THỰC TẾ — ${+prevYm.slice(5)}월 계획 대비 실지급</h2><table><tr><th>Loại / 분류</th><th>Kế hoạch / 계획</th><th>Thực tế / 실지급</th><th>Chênh lệch / 차이</th></tr>${cmp}
       <tr class="t"><td>Tổng / 합계</td><td class="r">${fundN(pt.vnd)}</td><td class="r">${fundN(pt.act)}</td><td class="r">${fundN(pt.act - pt.vnd)}</td></tr></table>` : ''}
-    ${(() => { const c = fundBankCalc(p, FUND.prevClose); if (!c.has && !FUND.prevClose) return ''; const b = p.bank || {};
-      return `<h2>SỐ DƯ NGÂN HÀNG — 은행 잔액</h2><table><tr><th></th><th>VND ${hqE(b.nameV || '')}</th><th>USD ${hqE(b.nameU || '')}</th></tr>
-      <tr><td>Đầu kỳ / 기초 잔액</td><td class="r">${fundN(c.openV)}</td><td class="r">${fundU(c.openU)}</td></tr>
-      <tr><td>Thu (HQ, đổi tiền, khác) / 입금</td><td class="r">${fundN(c.inV)}</td><td class="r">${fundU(c.inU)}</td></tr>
-      <tr><td>Chi / 지급·출금</td><td class="r">${fundN(c.outV)}</td><td class="r">${fundU(c.outU)}</td></tr>
-      <tr class="t"><td>Số dư hiện tại / 현재 잔액</td><td class="r">${fundN(c.closeV)}</td><td class="r">${fundU(c.closeU)}</td></tr>
-      ${(b.tx || []).map(x => `<tr><td>${hqE(x.date || '')} · ${FUND_TX[x.kind][1]} / ${FUND_TX[x.kind][0]}${x.note ? ' · ' + hqE(x.note) : ''}</td><td class="r">${fundN(x.vnd)}</td><td class="r">${fundU(x.usd)}</td></tr>`).join('')}</table>`; })()}
+    ${(() => { const c = fundBankCalc(p, FUND.prevClose), A = c.acc; const nm = id => { const a = A.find(x => x.id === id); return a ? hqE(a.bank + ' ' + a.cur) : ''; };
+      return `<h2>SỐ DƯ NGÂN HÀNG — 은행 잔액</h2><table><tr><th>Ngân hàng / 은행</th><th>Đầu kỳ / 기초</th><th>Thu / 입금</th><th>Chi / 출금</th><th>Số dư / 현재 잔액</th></tr>
+      ${A.map(a => `<tr><td>${hqE(a.bank)} ${a.cur}</td><td class="r">${fundCurFmt(a.cur, a.open)}</td><td class="r">${fundCurFmt(a.cur, a.inn)}</td><td class="r">${fundCurFmt(a.cur, a.out + a.paid)}</td><td class="r">${fundCurFmt(a.cur, a.close)}</td></tr>`).join('')}
+      <tr class="t"><td>Tổng VND / 합계</td><td class="r">${fundN(c.V.open)}</td><td></td><td></td><td class="r">${fundN(c.V.close)}</td></tr><tr class="t"><td>Tổng USD / 합계</td><td class="r">${fundU(c.U.open)}</td><td></td><td></td><td class="r">${fundU(c.U.close)}</td></tr></table>
+      ${((p.bank && p.bank.tx) || []).length ? `<table style="margin-top:6px"><tr><th>Ngày</th><th>Loại / 구분</th><th>Từ / 출금</th><th>Đến / 입금</th><th>Số tiền / 금액</th><th>Ghi chú</th></tr>${p.bank.tx.map(x => `<tr><td>${hqE(x.date || '')}</td><td>${FUND_TX[x.kind][1]} / ${FUND_TX[x.kind][0]}</td><td>${nm(x.from)}</td><td>${nm(x.to)}</td><td class="r">${x.kind === 'conv' ? fundU(x.amt) + ' USD → ' + fundN(x.vnd) + ' VND' : fundCurFmt((A.find(a => a.id === (x.kind === 'out' || x.kind === 'xfer' ? x.from : x.to)) || {}).cur, x.amt)}</td><td>${hqE(x.note || '')}</td></tr>`).join('')}</table>` : ''}`; })()}
     <table class="sg" style="margin-top:18px"><tr><th>NGƯỜI LẬP BIỂU (작성)</th><th>XÉT DUYỆT (확인)</th><th>NGƯỜI PHÊ DUYỆT (승인)</th></tr><tr><td>${hqE(p.preparedBy || '')}</td><td></td><td>${hqE(p.approvedBy || '')}</td></tr></table>
     </body></html>`); w.document.close();
 }
@@ -22407,7 +22425,7 @@ async function fundImport(file){
   const rate = val(ws.getCell(1, c0)), offName = str(ws.getCell(1, c0 + 2)), offUsd = val(ws.getCell(1, c0 + 3));
   if (!items.length) { alert('항목을 찾지 못했습니다 · Không tìm thấy hạng mục.'); return; }
   if (!confirm(`${file.name}\n${m}월 계획 ${items.length}개 항목${typeof rate === 'number' ? ` · 환율 ${fundN(rate)}` : ''}${offName ? `\n차감: ${offName} ${fundU(offUsd)} USD` : ''}\n\n가져온 뒤 확인하고 💾 저장을 누르세요. 진행할까요? · Tiếp tục?`)) return;
-  FUND.plan = {...fundEmpty(FUND.ym), rate: typeof rate === 'number' ? rate : '', offsets: offName && typeof offUsd === 'number' ? [{name: offName, usd: offUsd}] : [], items}; fundMark();
+  FUND.plan = {...fundEmpty(FUND.ym), rate: typeof rate === 'number' ? rate : '', offsets: [], items}; fundMark();
 }
 // 본사 보고 엑셀 (두 언어)
 async function fundExport(){
@@ -22427,10 +22445,11 @@ async function fundExport(){
   sum(`Cần thanh toán trước mùng 10 / ${m}월 10일까지`, t.d10, rate ? +(t.d10 / rate).toFixed(2) : null);
   sum(`Cần thanh toán trước 28 tháng ${m} / ${m}월 28일까지`, t.d28, rate ? +(t.d28 / rate).toFixed(2) : null);
   if (t.dx) sum('Chưa có hạn 지불일 미정', t.dx, rate ? +(t.dx / rate).toFixed(2) : null);
-  (p.offsets || []).forEach(o => sum(`Trừ 차감: ${o.name || ''}`, null, -(+o.usd || 0)));
+  sum('Trừ số dư ngân hàng đầu kỳ · 월초 은행 잔액 차감 (USD)', null, -(+t.openUsd.toFixed(2)));
   sum('Số tiền còn lại cần gửi · 본사 송금 요청 (USD)', null, rate ? +t.send.toFixed(2) : null, 1);
-  { const c = fundBankCalc(p, FUND.prevClose); if (c.has || FUND.prevClose) { r++; const L = [['Số dư đầu kỳ · 기초 잔액', c.openV, c.openU, 1], ['Thu · 입금 (본사·환전·기타)', c.inV, c.inU], ['Chi · 지급·출금', c.outV, c.outU], ['Số dư hiện tại · 현재 잔액', c.closeV, c.closeU, 1]];
-    L.forEach(([l, v, u, bd]) => sum(l, Math.round(v), +u.toFixed(2), bd)); } }
+  { const c = fundBankCalc(p, FUND.prevClose); r++; sum('SỐ DƯ NGÂN HÀNG · 은행 잔액 (기초 → 현재)', null, null, 1);
+    c.acc.forEach(a => sum(`${a.bank} ${a.cur}: ${fundCurFmt(a.cur, a.open)} → ${fundCurFmt(a.cur, a.close)}`, a.cur === 'VND' ? Math.round(a.close) : null, a.cur === 'USD' ? +a.close.toFixed(2) : null));
+    sum('Tổng · 합계 (현재)', Math.round(c.V.close), +c.U.close.toFixed(2), 1); }
   for (let rr = 5; rr < r; rr++) for (let k = 1; k <= 9; k++) { const c = ws.getCell(rr, k); c.border = B; if (!c.font || !c.font.bold) c.font = font; c.alignment = {vertical: 'middle', wrapText: true, horizontal: k >= 5 && k <= 8 && k !== 7 ? 'right' : k === 1 ? 'center' : 'left'}; if ([5, 8].includes(k)) c.numFmt = '#,##0'; if (k === 6) c.numFmt = '#,##0.00'; }
   [6, 30, 40, 34, 16, 12, 30, 16, 20].forEach((w, i) => ws.getColumn(i + 1).width = w); ws.views = [{state: 'frozen', ySplit: 5}];
   r += 1; ['NGƯỜI LẬP BIỂU (작성)', 'XÉT DUYỆT (확인)', 'NGƯỜI PHÊ DUYỆT (승인)'].forEach((s, k) => { ws.getCell(r, 2 + k * 3).value = s; ws.getCell(r, 2 + k * 3).font = {...font, bold: true}; });
