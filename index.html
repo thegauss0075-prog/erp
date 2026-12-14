@@ -22143,11 +22143,25 @@ const fundYM = d => { const x = d || new Date(); return x.getFullYear() + '-' + 
 const fundStep = (ym, k) => { const [y, m] = ym.split('-').map(Number); return fundYM(new Date(y, m - 1 + k, 1)); };
 const fundEmpty = ym => ({ym, rate: '', offsets: [], mealPrice: '', items: []});
 function fundCatOf(t){ t = String(t || '').toUpperCase(); return /NHÀ XƯỞNG|NHA XUONG/.test(t) ? 1 : /^ĐIỆN|ĐIỆN$|ĐIỆN\b/.test(t) && !/DỊCH/.test(t) ? 2 : /DỊCH VỤ MUA/.test(t) ? 3 : /LƯƠNG|BẢO HIỂM|CÔNG ĐOÀN/.test(t) ? 4 : /ĂN UỐNG/.test(t) ? 5 : /VẬT TƯ/.test(t) ? 6 : /VẬN CHUYỂN/.test(t) ? 7 : /VAY/.test(t) ? 8 : /NGOÀI KẾ HOẠCH/.test(t) ? 9 : 0; }
-async function fundLoad(ym){ FUND.ym = ym; FUND.plan = null; FUND.dirty = false; try { FUND.plan = await secGet('fund|' + ym); } catch (e) { FUND.err = e.message; }
-  try { FUND.fixed = (await secGet('fund|fixed')) || null; } catch (e) { FUND.fixed = null; } }
+async function fundLoad(ym){ FUND.ym = ym; FUND.plan = null; FUND.dirty = false; FUND.auto = 0; FUND.autoTpl = null; try { FUND.plan = await secGet('fund|' + ym); } catch (e) { FUND.err = e.message; }
+  try { FUND.fixed = (await secGet('fund|fixed')) || null; } catch (e) { FUND.fixed = null; }
+  if (!FUND.plan && FUND.noauto !== ym) await fundAutoFixed(); }
+// 새 달을 열면 고정 항목을 자동으로 넣어 둔다 (저장 전). 고정 항목을 아직 안 정했으면 최근 계획에서 매달 나가는 항목을 골라 쓴다
+const fundClean = n => String(n || '').replace(/\(\s*\d{1,2}[.\/]\d{4}[^)]*\)/g, '').replace(/\s+\d{1,2}(\s*월)?\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+async function fundAutoFixed(){
+  if (!['master', 'edit'].includes(secRole())) return;
+  let prev = null; for (let k = 1; k <= 3 && !prev; k++) prev = await secGet('fund|' + fundStep(FUND.ym, -k)).catch(() => null);
+  let F = fundFx();
+  if (!F.length && prev) { const seen = new Set(); F = (prev.items || []).filter(i => i.cat !== 9 && i.cat !== 6 && FUND_FX_GUESS.test((i.vendor || '') + ' ' + (i.name || '')))
+      .map(i => ({cat: i.cat || 9, name: fundClean(i.name), vendor: i.vendor || '', due: i.due || ''})).filter(f => f.name && !seen.has(fundKey(f)) && seen.add(fundKey(f)));
+    if (F.length) FUND.autoTpl = F; }
+  if (!F.length) return;
+  FUND.plan = {...fundEmpty(FUND.ym), rate: (prev && prev.rate) || '', mealPrice: (prev && prev.mealPrice) || '', items: F.map(fundFxItem)}; FUND.auto = F.length;
+}
+function fundNoAuto(){ FUND.noauto = FUND.ym; FUND.plan = null; FUND.auto = 0; FUND.dirty = false; renderSec({local: true}); }
 // ── 매달 고정 항목 (암호화 'fund|fixed') — 항목 추가·새 달 시작 때 자동 기입, 저장할 때 금액은 최근 값으로 갱신
 const fundFx = () => (FUND.fixed && FUND.fixed.items) || [];
-const fundKey = i => String(i.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const fundKey = i => fundClean(i.name).toLowerCase().replace(/\s+/g, ' ');
 const FUND_FX_GUESS = /BW HD|BÁCH MỸ|ĐIỆN LỰC|VNPT|VIETTEL|GLOBAL HIGH|KPLJ|BẢO HIỂM|NGƯỜI LAO ĐỘNG|CÔNG ĐOÀN|NHẬT HẰNG|THANH TRANG|MAI LINH|DREAM|AB BANK/i;
 const fundFxItem = f => ({id: fundId(), cat: f.cat || 9, name: f.name, vendor: f.vendor || '', vnd: '', due: f.due || '', note: f.note || '', fix: 1});
 function fundFxFill(i){ const f = fundFx().find(x => fundKey(x) === fundKey(i)); if (!f) return false;
@@ -22155,7 +22169,7 @@ function fundFxFill(i){ const f = fundFx().find(x => fundKey(x) === fundKey(i));
 function fundFxAddMissing(){ const have = new Set((FUND.plan.items || []).map(fundKey)), add = fundFx().filter(f => !have.has(fundKey(f)));
   if (!fundFx().length) return fundFxEdit(); if (!add.length) { hqToast('고정 항목이 모두 들어 있습니다 · Đã có đủ hạng mục cố định'); return; }
   add.forEach(f => FUND.plan.items.push(fundFxItem(f))); fundMark(); hqToast(`📌 고정 항목 ${add.length}개 추가 · Đã thêm ${add.length} hạng mục cố định`); }
-function fundFxEdit(){ const L = (FUND.plan && FUND.plan.items) || [], keys = new Set(fundFx().map(fundKey)), first = !fundFx().length;
+function fundFxEdit(){ const L = (FUND.plan && FUND.plan.items) || [], keys = new Set((FUND.autoTpl || fundFx()).map(fundKey)), first = !fundFx().length && !FUND.autoTpl;
   if (!L.length) { alert('먼저 이 달 항목을 넣은 뒤 고정 항목을 고르세요 · Hãy nhập hạng mục trước.'); return; }
   hqModal('fund-fx', `<h3 style="margin:0 0 4px;font-size:16px">📌 매달 고정 항목 · Hạng mục cố định hằng tháng</h3>
     <div style="font-size:12px;color:#64748B;margin-bottom:8px">체크한 항목은 새 달을 시작하거나 '📌 고정 항목 넣기'를 누르면 분류·업체·지불일이 자동으로 들어갑니다 (금액은 직접 입력)${first ? ' · 처음이라 엑셀 기준으로 매달 나가는 항목을 미리 골라 두었습니다' : ''}<br>Hạng mục được chọn sẽ tự điền khi tạo tháng mới.</div>
@@ -22163,16 +22177,17 @@ function fundFxEdit(){ const L = (FUND.plan && FUND.plan.items) || [], keys = ne
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button class="att-btn" onclick="hqClose('fund-fx')">닫기 · Đóng</button><button class="att-btn pri" onclick="fundFxSave()">저장 · Lưu</button></div>`, 820); }
 async function fundFxSave(){ const L = FUND.plan.items || [], sel = L.filter((i, k) => { const x = document.getElementById('fx-' + k); return x && x.checked && String(i.name || '').trim(); });
   L.forEach(i => { i.fix = sel.includes(i) ? 1 : 0; });
-  const items = sel.map(i => ({cat: i.cat || 9, name: String(i.name).trim(), vendor: i.vendor || '', due: i.due || '', note: /^\d+식 ×/.test(i.note || '') ? '' : (i.note || '')}));
-  try { await secPut('fund|fixed', {items, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''}, 'fund'); FUND.fixed = {items}; hqClose('fund-fx'); hqToast(`📌 고정 항목 ${items.length}개 저장 · Đã lưu`); fundMark(); }
+  const items = sel.map(i => ({cat: i.cat || 9, name: fundClean(i.name), vendor: i.vendor || '', due: i.due || '', note: /^\d+식 ×/.test(i.note || '') ? '' : (i.note || '')}));
+  try { await secPut('fund|fixed', {items, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''}, 'fund'); FUND.fixed = {items}; FUND.autoTpl = null; hqClose('fund-fx'); hqToast(`📌 고정 항목 ${items.length}개 저장 · Đã lưu`); fundMark(); }
   catch (e) { alert('저장 실패 · Lưu thất bại: ' + e.message); } }
 async function fundFxSync(p){ return; if (!fundFx().length || !['master', 'edit'].includes(secRole())) return; let ch = false;
   const F = fundFx().map(f => ({...f})); (p.items || []).filter(i => i.fix).forEach(i => { const f = F.find(x => fundKey(x) === fundKey(i)); if (f && i.vnd !== '' && i.vnd != null && +i.vnd !== +f.vnd) { f.vnd = +i.vnd; ch = true; } });
   if (ch) try { await secPut('fund|fixed', {...FUND.fixed, items: F, updatedAt: new Date().toISOString()}, 'fund'); FUND.fixed = {...FUND.fixed, items: F}; } catch (e) {} }
 async function fundSave(){
-  const p = FUND.plan; if (!p) return; p.ym = FUND.ym; { const K = new Set(fundFx().map(fundKey)); (p.items || []).forEach(i => { if (K.has(fundKey(i))) i.fix = 1; }); } p.updatedBy = CURRENT_USER || ''; p.updatedAt = new Date().toISOString();
+  const p = FUND.plan; if (!p) return; p.ym = FUND.ym;
+  if (FUND.autoTpl) { try { await secPut('fund|fixed', {items: FUND.autoTpl, updatedAt: new Date().toISOString(), updatedBy: CURRENT_USER || ''}, 'fund'); FUND.fixed = {items: FUND.autoTpl}; FUND.autoTpl = null; } catch (e) {} } { const K = new Set(fundFx().map(fundKey)); (p.items || []).forEach(i => { if (K.has(fundKey(i))) i.fix = 1; }); } p.updatedBy = CURRENT_USER || ''; p.updatedAt = new Date().toISOString();
   const b = document.getElementById('fund-save'); if (b) b.textContent = '저장 중… · Đang lưu…';
-  try { await secPut('fund|' + FUND.ym, p, 'fund'); FUND.dirty = false;  hqToast('💾 자금 계획 저장 (암호화) · Đã lưu'); } catch (e) { alert('저장 실패 · Lưu thất bại: ' + e.message); }
+  try { await secPut('fund|' + FUND.ym, p, 'fund'); FUND.dirty = false; FUND.auto = 0; FUND.noauto = '';  hqToast('💾 자금 계획 저장 (암호화) · Đã lưu'); } catch (e) { alert('저장 실패 · Lưu thất bại: ' + e.message); }
   renderSec({local: true});
 }
 function fundTot(p){
@@ -22215,7 +22230,7 @@ function fundHtml(){
   const acts = [];
   if (ed) acts.push(B('📌 고정 항목 넣기', 'Thêm hạng mục cố định', 'fundFxAddMissing()'), B('📌 고정 설정', 'Cài hạng mục cố định', 'fundFxEdit()'), B('＋ ERP 구매', 'Lấy mua hàng ERP', 'fundPickPurch()'), B('🍱 식수 × 단가', 'Suất ăn × đơn giá', 'fundMeal()'));
   acts.push(B('🖨 보고서', 'Báo cáo / PDF', 'fundPrint()'), B('📥 엑셀', 'Xuất Excel', 'fundExport()'));
-  if (FUND.dirty) acts.push(`<button id="fund-save" class="att-btn pri" onclick="fundSave()">💾 저장 · Lưu</button>`);
+  if (FUND.dirty || FUND.auto) acts.push(`<button id="fund-save" class="att-btn pri" onclick="fundSave()">💾 저장 · Lưu</button>`);
   else if ((role === 'edit' || role === 'master') && (st === 'draft' || st === 'rejected')) acts.push(B('📨 확인 요청', 'Gửi duyệt', "fundAct('submit')", 1));
   if (!FUND.dirty && st === 'review' && (role === 'edit' || role === 'master') && role !== 'master') acts.push(B('↩ 회수', 'Thu hồi', "fundAct('recall')"));
   if (!FUND.dirty && st === 'review' && role === 'master') acts.push(B('↩ 반려', 'Trả lại', "fundAct('reject')"), B('✅ 승인 · 본사 보고', 'Duyệt & báo cáo HQ', "fundAct('approve')", 1));
@@ -22226,7 +22241,7 @@ function fundHtml(){
   const kpi = `<div class="att-kpis">${attKpi(fundN(t.vnd) || 0, '계획 합계 VND', 'Tổng kế hoạch')}${attKpi(rate ? fundU(t.usd) : '–', '계획 합계 USD', 'Tổng USD')}
     ${attKpi(fundN(t.d10) || 0, '10일까지', 'Trước ngày 10')}${attKpi(fundN(t.d28) || 0, '28일까지', 'Trước ngày 28')}${t.dx ? attKpi(fundN(t.dx), '지불일 미정', 'Chưa có hạn', '#D97706') : ''}
     ${attKpi(rate ? fundU(t.send) : '–', '본사 송금 요청 USD', 'Đề nghị HQ chuyển', '#0F766E')}${t.act ? attKpi(fundN(t.act), '실지급 VND', 'Thực tế đã chi', '#2563EB') : ''}</div>`;
-  const inp = (i, k, w, num) => !ed ? `<span>${hqE(num ? fundN(i[k]) : (i[k] || ''))}</span>` : `<input class="att-in" ${k === 'name' ? 'list="fund-fx-dl" placeholder="고정 항목 이름을 고르면 자동 기입 · Chọn để tự điền"' : k === 'vnd' && (i[k] === '' || i[k] == null) ? 'placeholder="금액 입력 · Nhập số tiền"' : ''} style="${k === 'vnd' && (i[k] === '' || i[k] == null) ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}width:${w}px;text-align:${num ? 'right' : 'left'}" value="${hqE(num ? (i[k] === '' || i[k] == null ? '' : fundN(i[k])) : (i[k] || ''))}" onchange="fundSet('${i.id}','${k}',this.value,${num ? 1 : 0})">`;
+  const inp = (i, k, w, num) => !ed ? `<span>${hqE(num ? fundN(i[k]) : (i[k] || ''))}</span>` : `<input class="att-in" ${k === 'name' ? 'list="fund-fx-dl" placeholder="고정 항목 이름을 고르면 자동 기입 · Chọn để tự điền"' : k === 'vnd' && (i[k] === '' || i[k] == null) ? 'placeholder="금액 · Số tiền"' : ''} style="${k === 'vnd' && (i[k] === '' || i[k] == null) ? 'background:#FFFBEB;border-color:#F59E0B;' : ''}width:${w}px;text-align:${num ? 'right' : 'left'}" value="${hqE(num ? (i[k] === '' || i[k] == null ? '' : fundN(i[k])) : (i[k] || ''))}" onchange="fundSet('${i.id}','${k}',this.value,${num ? 1 : 0})">`;
   const dueTx = d => d === '10' ? '10일 · ngày 10' : d === '28' ? '28일 · ngày 28' : '미정';
   const rows = FUND_CATS.map(([c, ko, vi]) => { const L = (p.items || []).filter(i => (i.cat || 9) === c); if (!L.length) return '';
     return `<tr class="tot"><td colspan="${ed ? 9 : 7}" class="l" style="background:#F1F5F9">${c}. ${ko} <span style="font-weight:400;color:#64748B">· ${vi}</span><span style="float:right">${fundN(t.cat[c])}</span></td></tr>` + L.map(i => `<tr>
@@ -22237,7 +22252,11 @@ function fundHtml(){
       <td style="text-align:right">${(role === 'edit' || role === 'master') ? `<input class="att-in" style="width:100px;text-align:right" value="${i.act === '' || i.act == null ? '' : fundN(i.act)}" onchange="fundSet('${i.id}','act',this.value,1)">` : fundN(i.act)}</td><td class="l">${inp(i, 'note', 120)}</td>${ed ? `<td><button class="att-btn" style="padding:2px 8px;color:#B91C1C" title="삭제 · Xóa" onclick="fundDel('${i.id}')">✕</button></td>` : ''}</tr>`).join(''); }).join('');
   const offs = (p.offsets || []).map((o, k) => ed ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input class="att-in" style="width:320px;text-align:left" value="${hqE(o.name || '')}" placeholder="내용 · Nội dung" onchange="fundOff(${k},'name',this.value)"><input class="att-in" style="width:110px;text-align:right" value="${o.usd === '' || o.usd == null ? '' : fundU(o.usd)}" placeholder="USD" onchange="fundOff(${k},'usd',this.value)"><button class="att-btn" style="padding:2px 8px;color:#B91C1C" onclick="fundOff(${k},'del')">✕</button></div>`
     : `<div style="margin-top:4px;font-size:13px">${hqE(o.name || '')} : <b>${fundU(o.usd)} USD</b></div>`).join('');
-  return bar + kpi + `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px">
+  const banner = FUND.auto ? `<div style="background:#ECFDF5;border:1px solid #6EE7B7;border-radius:10px;padding:10px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span style="font-size:13px">📌 매달 고정 항목 <b>${FUND.auto}개</b>를 자동으로 넣었습니다. 노란 칸에 금액을 넣고 💾 저장하세요.${FUND.autoTpl ? ' (지난 계획에서 매달 나가는 항목을 골랐습니다 — 📌 고정 설정에서 바꿀 수 있습니다)' : ''}
+    <span style="display:block;font-size:11.5px;color:#64748B">Đã tự thêm ${FUND.auto} hạng mục cố định. Nhập số tiền vào ô vàng rồi Lưu.</span></span><span style="flex:1"></span>
+    <button class="att-btn" onclick="fundNoAuto()">다른 방법으로 시작<span class="att-vi">Cách khác</span></button></div>` : '';
+  return bar + banner + kpi + `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px">
       <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px"><b style="font-size:12.5px">환율 · Tỷ giá</b><div style="margin-top:4px;font-size:13px">1 USD = ${ed ? `<input class="att-in" style="width:90px;text-align:right" value="${p.rate ? fundN(p.rate) : ''}" placeholder="26,005" onchange="fundRate(this.value)">` : `<b>${fundN(p.rate)}</b>`} VND</div></div>
       <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;flex:1;min-width:420px"><b style="font-size:12.5px">본사 송금에서 뺄 금액 (USD) · Khấu trừ khỏi số tiền HQ chuyển</b>${ed ? ` <button class="att-btn" style="padding:2px 8px;margin-left:6px" onclick="fundOff(-1,'add')">＋</button>` : ''}${offs || '<div class="att-note" style="margin-top:4px">없음 · Không có</div>'}</div></div>
     <div class="att-box"><table class="att-t"><thead><tr>${ed ? '<th>분류<span class="att-vi">Loại</span></th>' : ''}<th class="l">비용 세부<span class="att-vi">Chi tiết chi phí</span></th><th class="l">공급업체<span class="att-vi">Nhà cung cấp</span></th><th>금액 VND<span class="att-vi">Số tiền</span></th><th>USD</th><th>지불일<span class="att-vi">Hạn TT</span></th><th>실지급 VND<span class="att-vi">Thực tế đã chi</span></th><th class="l">메모<span class="att-vi">Ghi chú</span></th>${ed ? '<th></th>' : ''}</tr></thead>
