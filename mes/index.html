@@ -245,25 +245,17 @@ const fitsModel = (txt, w) => { if (!w) return true; const tg = MODEL_TAGS.filte
 const skKey = (pc, w) => { const m = modelKey(w); return !m || m === 'PCDU' ? pc : pc + '@' + m; };
 const skPC = () => skKey(S.proc, woOf(S.wo));
 const woInScope = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || ''), id = +(w.id || w.wo_id) || 0;
-  // 시작일 전 지시라도 아직 생산 중인 반제품(BTP) 지시는 받는다 — 시작일 뒤 완제품 지시가 그 반제품 LOT을 쓰기 때문
-  const liveBTP = /-BTP$/i.test(String(w.code || '')) || String(w.cat || '').toUpperCase() === 'BTP' ? ['대기', '진행중'].includes(w.status || '대기') : false;
-  return MES_SCOPE.some(x => x.t(s) && (!x.from || !id || liveBTP || id >= new Date(x.from + 'T00:00:00+07:00').getTime())); };
+  return MES_SCOPE.some(x => x.t(s) && (!x.from || !id || id >= new Date(x.from + 'T00:00:00+07:00').getTime())); };
 async function syncWO(silent){
   const r = await erpCall('getWorkOrders', {});
   if (!r || !r.ok) { if (!silent) alert('ERP 작업지시를 받지 못했습니다: ' + (r && r.error)); return; }
   M.erpItems = [...new Map((r.data || []).filter(w => inScope(w.code, w.name)).map(w => [w.code + '|' + (w.cat || 'TP'), {code: w.code, cat: w.cat || 'TP', name: w.name}])).values()];   // 공정 순서 등록용 품목 목록
-  // ✅ [2026-12-14] 범위 안 완제품 지시에 ERP에서 연결된 반제품(BTP) 지시는 만든 날짜와 상관없이 같이 받는다
-  //    (예: 3.2KW 완제품 WO261214-080318 ← 반제품 WO261107-155754, 11/7 생성이라 시작일 기준에서 빠지던 문제)
-  const inS = (r.data || []).filter(woInScope), linked = new Set();
-  try { const mm = await erpCall('getWOMaterials', {}); const ids = new Set(inS.map(w => String(w.id)));
-    ((mm && mm.data) || []).forEach(x => { if (ids.has(String(x.workOrderId)) && String(x.cat).toUpperCase() === 'BTP' && x.lot) linked.add(x.code + '|' + x.lot); }); } catch (e) {}
-  const inScopeW = w => woInScope(w) || (String(w.cat).toUpperCase() === 'BTP' && inScope(w.code, w.name) && linked.has(w.code + '|' + w.lot));
-  const rows = (r.data || []).filter(inScopeW).filter(w => w.status === '대기' || w.status === '진행중' || (w.status === '완료' && Date.now() - (+w.id||0) < 90*864e5))
+  const rows = (r.data || []).filter(woInScope).filter(w => w.status === '대기' || w.status === '진행중' || (w.status === '완료' && Date.now() - (+w.id||0) < 90*864e5))
     .map(w => ({wo_id: String(w.id), order_no: w.orderNo, code: w.code, name: w.name, cat: w.cat, unit: w.unit || 'Ea', plan_qty: +w.planQty || 0, lot: w.lot || '', status: w.status || '대기', due_date: w.dueDate ? String(w.dueDate).slice(0,10) : null, synced_at: new Date().toISOString()}));
   if (rows.length) { const u = await sb.from('work_orders').upsert(rows, {onConflict: 'wo_id'});
     if (u.error) { if (!silent) alert('작업지시 저장 실패: ' + u.error.message); return; } }
   // ERP에서 지운 작업지시는 MES에서도 "삭제됨"으로 바꿔 현장 목록에서 뺀다 (실적 기록은 그대로 남김)
-  const erpIds = new Set((r.data || []).filter(inScopeW).map(w => String(w.id)));
+  const erpIds = new Set((r.data || []).filter(woInScope).map(w => String(w.id)));
   const gone = M.wo.filter(w => !erpIds.has(w.wo_id) && w.status !== '삭제됨' && !String(w.wo_id).startsWith('SIM-')).map(w => w.wo_id);   // SIM- = 시뮬레이션용 (ERP에 없음)
   if (gone.length) await sb.from('work_orders').update({status: '삭제됨', synced_at: new Date().toISOString()}).in('wo_id', gone);
   if (!silent) toast(`🔄 ERP 작업지시 ${rows.length}건을 받았습니다.` + (gone.length ? ` (ERP에서 삭제된 ${gone.length}건 정리)` : ''));
