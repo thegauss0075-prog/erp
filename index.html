@@ -17375,7 +17375,7 @@ function spoOpenQty(code){
   return SPO.filter(p => p.code === code).map(p => spoRow(p, a)).reduce((s,r)=>s + r.remain, 0);
 }
 // ✈️ [2026-12-09] 본사가 올린 베트남 발송 인보이스(바로 작성·파일 첨부) — 발주와 연결되지 않아도 입고 예정에 보이게
-var _spoInvAt = 0, _spoInvData = null;
+var _spoInvAt = 0, _spoInvData = null, vnInvAutoSaving = {};
 async function spoInvBoard(){
   const el = document.getElementById('spo-inv'); if (!el) return;
   try {
@@ -17390,6 +17390,13 @@ async function spoInvBoard(){
       return {h, ls, done, part, nIn: ins.length};
     }).filter(x => (!onlyOpen || !x.done) && (!q || [x.h.invNo, x.h.note, ...x.ls.map(l => l.code + ' ' + l.name)].join(' ').toLowerCase().includes(q)))
       .sort((a, b) => String(b.h.shipDate || '').localeCompare(String(a.h.shipDate || '')));
+    // ✅ [2026-12-15] 법인 입고 기록으로 전부 들어온 인보이스는 본사 상태도 '입고 완료'로 저장 (본사 구매 화면에도 완료로 보이게)
+    if (ADMIN_TOKEN && USER_ROLE !== 'hq') (_spoInvData || []).forEach(h => { if (h.status === '입고 완료' || h.status === '취소' || !(h.lines || []).length || vnInvAutoSaving[h.id]) return;
+      const tag = '[INV ' + h.invNo + ']', ins = (txLog || []).filter(t => t.type === 'in' && String(t.note || '').includes(tag));
+      if (!h.lines.every(l => ins.filter(t => t.code === l.code).reduce((a, t) => a + (+t.qty || 0), 0) >= (+l.qty || 0) - 1e-9)) return;
+      vnInvAutoSaving[h.id] = 1; const rec = {...h, status: '입고 완료', vnDoneAt: new Date().toISOString(), vnDoneBy: CURRENT_USER || '', updatedAt: new Date().toISOString(), updatedBy: (CURRENT_USER || '') + ' (법인 입고 완료 자동)'};
+      api('saveHQStore', {store: 'hqship', rec, token: ADMIN_TOKEN, user: CURRENT_USER || ''}).then(r => { if (r && r.ok) { const i = _spoInvData.findIndex(y => String(y.id) === String(h.id)); if (i >= 0) _spoInvData[i] = rec;
+        if (typeof HQS !== 'undefined' && HQS.hqship) { const j = HQS.hqship.findIndex(y => String(y.id) === String(h.id)); if (j >= 0) HQS.hqship[j] = rec; } try { hqToast(`✈️ 인보이스 ${h.invNo} 입고 완료 → 본사 상태 '입고 완료'`); } catch (e) {} } }).catch(() => {}); });
     if (!rows.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<h3 style="margin:4px 0 6px;font-size:14px">✈️ 본사 발송 인보이스 — 입고 대기 <span style="font-weight:400;font-size:12px;color:#5D6977">/ Invoice từ HQ chờ nhập kho · 입출고 탭 자재 입고에서 이 Invoice No를 고르면 연결됩니다</span></h3>
       <div class="tw" style="margin-bottom:14px"><table style="width:100%"><thead><tr><th>발송일</th><th>Invoice No</th><th>구분</th><th>자재 · 수량 (입고)</th><th>ETA</th><th>인보이스</th><th>상태</th></tr></thead><tbody>${rows.map(x => { const h = x.h, f = (h.files || [])[0];
