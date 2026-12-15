@@ -6007,7 +6007,7 @@ async function autoInboundFromQC(qcBody, totalQty, unit) {
   const txEntry = {
     id: Date.now(), type: txType, code: qcBody.code, name: qcBody.name, cat: qcBody.cat,
     unit: unit || '', qty: totalQty,
-    note: qcBody.inspType === '출하검사' ? '[출하검사 합격] QC 자동입고' : '[수입검사 합격] QC 자동입고' + (qcBody.invoiceNo ? ` [INV ${qcBody.invoiceNo}]` : ''),
+    note: qcBody.inspType === '출하검사' ? '[출하검사 합격] QC 자동입고' : '[수입검사 합격] QC 자동입고' + (qcInvNoOf(qcBody) ? ` [INV ${qcInvNoOf(qcBody)}]` : ''),
     lot: qcBody.lot || '', dt, dest: ''
   };
   let res = await api('addTx', { ...txEntry, token: ADMIN_TOKEN, user: CURRENT_USER || '' });
@@ -8119,6 +8119,16 @@ async function doSubmit(dir){
   const makerElD=document.getElementById(dir+'-maker');
   const makerVal=makerElD?makerElD.value:'';
   let note = vnInvNote(dir, makerVal ? (noteBase ? `[${makerVal}] ${noteBase}` : `[제조사: ${makerVal}]`) : noteBase);
+  // ✅ [2026-12-15] 인보이스 번호 확인 — 없는 번호·취소된 번호·자재 불일치·수량 불일치면 저장 전에 묻는다 (TG261208 오입력, TG261123 취소 건, 30.07/30.7 오타 재발 방지)
+  if (dir === 'in') { const inv = ((document.getElementById('in-inv') || {}).value || '').trim();
+    if (inv) { try { const all = await vnShips(), hit = all.filter(x => String(x.invNo || '').trim().toUpperCase() === inv.toUpperCase()), live = hit.find(x => x.status !== '취소');
+      let warn = '';
+      if (!hit.length) warn = `인보이스 ${inv} 는 본사 발송 목록에 없는 번호입니다.\nInvoice ${inv} không có trong danh sách HQ.`;
+      else if (!live) warn = `인보이스 ${inv} 는 본사에서 취소된 번호입니다. 새 번호를 확인하세요.\nInvoice ${inv} đã bị HQ hủy.`;
+      else { const l = (live.lines || []).find(x => x.code === code);
+        if ((live.lines || []).length && !l) warn = `인보이스 ${inv} 에 ${code} 자재가 없습니다.\nInvoice ${inv} không có mã ${code}.`;
+        else if (l && Math.abs((+l.qty || 0) - qty) > 1e-9) warn = `입고 수량 ${qty} 이(가) 인보이스 수량 ${+l.qty} 과 다릅니다.\nSố lượng nhập ${qty} khác Invoice ${+l.qty}.`; }
+      if (warn && !confirm(warn + '\n\n그래도 저장할까요? · Vẫn lưu?')) return; } catch (e) {} } }
   const lotEl=document.getElementById(dir+'-lot');
   const lot=lotEl?(lotEl.tagName==='SELECT'?lotEl.value:lotEl.value.trim()):'';
   const dest=dir==='otp'?curDest:null;
