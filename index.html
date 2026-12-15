@@ -4825,7 +4825,7 @@ async function submitEditWO() {
 //   200kW PCDU 전체 · 솔루엠 3.2KW OUT-L은 2026-12-14 이후 만든 작업지시부터
 const isMesWO = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || '');
   if (/PCDU/i.test(s)) return true;
-  if (/(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s)) return (+w.id || 0) >= new Date('2026-12-14T00:00:00+07:00').getTime();
+  if (/(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s)) return (+w.id || 0) >= new Date('2026-12-21T00:00:00+07:00').getTime();
   return false; };
 function mesOnlyAlert(w) {
   if (confirm(`${w.orderNo || ''} ${w.name || ''}\n\n이 제품(PCDU·3.2KW OUT-L)은 MES에서만 실적·공정 작업일지를 입력합니다.\nERP에서는 입력할 수 없습니다.\n\nMES를 열까요?`)) window.open('mes/', '_blank');
