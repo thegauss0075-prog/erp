@@ -18804,7 +18804,7 @@ async function invSaveMaster(){
   // 품목별 HS·품명·박스 입수, 양식별 연락처·운송 정보를 저장(다음 서류에 자동으로 채움)
   const d = JSON.parse(JSON.stringify(invDoc()));
   d.items = d.items || {}; d.tpl = d.tpl || {};
-  INV.lines.forEach(l => { d.items[l.code] = {_v: bdToday(), hs:l.hs, vi:l.vi, en:l.en, pcsBox:+l.pcsBox||'', unitKg:+l.unitKg||'', perPallet:+l.perPallet||'', palDims:l.palDims, palTare:+l.palTare||0}; });
+  INV.lines.forEach(l => { d.items[l.code] = {_v: bdToday(), hs:l.hs, vi:l.vi, en:l.en, pcsBox:+l.pcsBox||'', unitKg:+l.unitKg||'', perPallet:+(l._ppStd ?? l.perPallet)||'', palDims:l.palDims, palTare:+l.palTare||0}; });
   d.tpl[INV.kind] = {contact:INV.contact, phone:INV.phone, mode:INV.mode, incoterm:INV.incoterm};
   d.tpl[INV.kind + '_' + INV.mode] = {from:INV.from, to:INV.to, packMode: INV.packMode || 'pallet', boxDims: INV.boxDims || '', boxTare: INV.boxTare ?? ''};
   if (JSON.stringify(d) !== JSON.stringify(invDoc())) await saveCost('model', '_doc', d);
@@ -19559,6 +19559,9 @@ function invApplyPlanPallets(p){
     // ✅ [2026-12-16] 한 팔레트에 56박스(4층)보다 많이 쌓았으면 팔레트 높이를 층수대로 (14박스/층, 층당 0.19m + 팔레트 0.12m)
     const mxb = Math.max(0, ...p.pallets.map(x => splPalBoxN(x)));
     if (mxb > 56 && !p.pallets.some(x => (x.rows || []).some(r => /^CH330125/i.test(r.code)))) { INV.dims = `1.1*1.1*${(0.12 + Math.ceil(mxb / 14) * 0.19).toFixed(2)}`; INV.auto.dims = false; }
+    // 품목 줄의 「팔레트당 박스」도 실제 구성(한 팔레트에 가장 많이 실은 박스 수)과 맞춘다 — 품목 기본값(56)은 그대로 저장
+    INV.lines.forEach(l => { const m = Math.max(0, ...p.pallets.map(pp => (pp.rows||[]).filter(r => r.code === l.code).reduce((a, r) => a + splRowBoxes(r), 0)));
+      if (m > 0) { if (l._ppStd == null) l._ppStd = l.perPallet; if (m > (+l._ppStd || 56)) l.perPallet = m; else l.perPallet = l._ppStd; } });
     invEstimate();
   }
 }
