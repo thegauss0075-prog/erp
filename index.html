@@ -19498,23 +19498,27 @@ async function splConfirm(id){
   const mm = splMismatch(p);
   if (mm.length) { alert(`⛔ 인보이스 수량과 지정한 LOT 수량이 다릅니다.\n${mm.join('\n')}\n\n✏️(수정)로 LOT 수량을 인보이스와 맞춘 뒤 확정해주세요.`); return; }
   const plans = [];
+  // ✅ [2026-12-16] 지난번에 중간에 멈췄으면 이미 등록된 LOT(같은 출고예정 번호의 출고 기록)은 건너뛴다
+  const donePL = new Set((txLog||[]).filter(t => t.type === 'otp' && String(t.note||'').startsWith(`[출고예정 ${p.no}]`)).map(t => `${t.code}|${t.lot}`));
   for (const l of (p.lines||[])) {
     if (p.posted && p.posted[l.code]) continue;   // 지난번에 일부만 등록되고 멈췄다면 이미 등록된 모델은 건너뜀
     if (l.lots && l.lots.length) {
       // 지정한 LOT 그대로 — 그 사이 다른 출고로 LOT 잔여가 줄었으면 멈춘다
       const avail = splLotList(l.code, p.id);
       for (const x of l.lots) {
+        if (donePL.has(`${l.code}|${x.lot}`)) continue;
         const a = avail.find(y => y.lot === x.lot);
         if (!a || a.remain + 0.0005 < x.qty) { alert(`⛔ ${l.name} ${splLotName(x.lot)}: 잔여 ${(a ? a.remain : 0).toLocaleString()} < 지정 ${x.qty.toLocaleString()}\n그 사이 다른 출고가 있었습니다. ✏️로 LOT을 다시 지정해주세요.`); return; }
       }
-      plans.push({l, a:{allocations: l.lots.map(x => ({lot:x.lot, qty:+x.qty}))}});
+      plans.push({l, a:{allocations: l.lots.filter(x => !donePL.has(`${l.code}|${x.lot}`)).map(x => ({lot:x.lot, qty:+x.qty}))}});
     } else {
       const a = splAlloc(l.code, +l.qty||0);   // 예전에 LOT 없이 등록된 예정만 오래된 순
       if (!a.ok) { alert(`⛔ 재고 부족 / Không đủ tồn kho\n${l.name}: 요청 ${(+l.qty).toLocaleString()} · 부족 ${a.shortage.toLocaleString()}\n출고 확정을 하지 않았습니다.`); return; }
       plans.push({l, a});
     }
   }
-  const summary = (p.lines||[]).map(l => `· ${l.name} ${(+l.qty).toLocaleString()}개  (${(l.lots||[]).map(x => `${splLotName(x.lot)} ${(+x.qty).toLocaleString()}`).join(', ') || 'LOT 오래된 순'})`).join('\n');
+  const nDone = [...donePL].length;
+  const summary = (nDone ? `※ 지난번에 이미 등록된 ${nDone}개 LOT은 건너뛰고 나머지만 등록합니다.\n` : '') + (p.lines||[]).map(l => `· ${l.name} ${(+l.qty).toLocaleString()}개  (${(l.lots||[]).map(x => `${splLotName(x.lot)} ${(+x.qty).toLocaleString()}`).join(', ') || 'LOT 오래된 순'})`).join('\n');
   if (!confirm(`출고 확정 / Xác nhận xuất — ${p.no}${p.invNo ? ' · ' + p.invNo : ''}\n${summary}\n\n완제품 출고로 등록하고 재고를 줄입니다. 계속할까요?`)) return;
   const note = `[출고예정 ${p.no}]${p.invNo ? ' INV ' + p.invNo + (p.invRev ? ' Rev.' + p.invRev : '') : ''}${p.note ? ' ' + p.note : ''}`;
   p.posted = p.posted || {};
