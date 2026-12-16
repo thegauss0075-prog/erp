@@ -9474,9 +9474,11 @@ const _LOCK_BUSY_RE = /잠금\s*시간\s*초과|잠금 상태를 너무 오래|l
 const LOCK_BUSY_MSG = '다른 작업(다른 사용자의 저장·동기화 등)이 서버에서 진행 중이라 처리하지 못했습니다. 잠시 후 다시 시도해주세요. (변경된 내용은 없습니다)\nMáy chủ đang bận xử lý tác vụ khác. Vui lòng thử lại sau giây lát.';
 function isLockBusy(r) { return !!(r && r.ok === false && (r.lockBusy || _LOCK_BUSY_RE.test(String(r.error || '')))); }
 async function _withLockRetry(doCall) {
-  const waits = [3000, 6000, 10000];
+  // ✅ [2026-12-16] 서버가 바쁘면 더 오래(약 2분) 자동 재시도하고, 기다리는 동안 안내를 띄운다
+  const waits = [3000, 6000, 10000, 15000, 20000, 25000];
   let r = await doCall();
   for (let i = 0; i < waits.length && isLockBusy(r); i++) {
+    try { hqToast(`⏳ 서버가 다른 저장을 처리 중 — 자동으로 다시 시도합니다 (${i + 1}/${waits.length}) · Máy chủ bận, đang thử lại`); } catch (e) {}
     await new Promise(ok => setTimeout(ok, waits[i]));
     r = await doCall();
   }
