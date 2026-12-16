@@ -19153,7 +19153,8 @@ function invSheetPacking(ws){
 //  서버: SHIP_PLAN 시트 (getShipPlans / saveShipPlan / deleteShipPlan)
 // ════════════════════════════════════════════════════════════
 let SPL = [], _splLoaded = false, _splLoading = null, SPL_DRAFT = [], SPL_FORM = {dest:'Solum Vina', date:'', note:''}, SPL_PICK = null, SPL_EDIT = null;
-let SPL_PAL = [];   // ✅ [2026-11-13] 팔레트별·LOT별 박스 구성 [{rows:[{code, lot, per, n}]}]
+let SPL_PAL = [], SPL_CAP = 56;   // ✅ [2026-12-16] 팔레트당 최대 박스 (기본 56 = 14박스×4층, 한 팔레트에 더 쌓을 때 70=5층·84=6층)
+//   // ✅ [2026-11-13] 팔레트별·LOT별 박스 구성 [{rows:[{code, lot, per, n}]}]
 const SPL_DEST = {KR:'🏠 본사(한국) / Trụ sở HQ', 'Solum Vina':'🏭 솔루엠비나 / Solum Vina'};
 const SPL_ST = {wait:['출고 대기','Chờ xuất','#b45309','#FEF3C7'], inv:['인보이스 발행','Đã có Invoice','#185FA5','#E8F0F8'], done:['출고 완료','Đã xuất','#166534','#DCFCE7'], cancel:['취소','Đã hủy','#8A95A3','#F1F5F9']};
 async function loadShipPlans(){
@@ -19234,7 +19235,7 @@ function splDraftLots(){ const m = {}; SPL_DRAFT.forEach(l => (l.lots||[]).forEa
 // LOT별 수량을 박스로 나눠 팔레트당 56박스씩 쌓는다 (같은 LOT은 한 줄, 넘치면 다음 팔레트로)
 function splPalAuto(){
   if (SPL_PAL.length && !confirm('지금 팔레트 구성을 삭제하고 자동으로 다시 만들까요?')) return;
-  const cap = 56, out = []; let cur = {rows: []}, used = 0;
+  const cap = +SPL_CAP || 56, out = []; let cur = {rows: []}, used = 0;
   const add = (code, lot, q) => { const r = cur.rows.find(x => x.code === code && x.lot === lot); if (r) r.qty += q; else cur.rows.push({code, lot, qty: q}); };
   Object.entries(splDraftLots()).forEach(([k, q]) => { const [code, lot] = k.split('|'), per = splPer(code) || q;
     while (q > 0) { if (used >= cap) { out.push(cur); cur = {rows: []}; used = 0; }
@@ -19248,7 +19249,7 @@ function splPalLeft(code, lot, skip){ const need = splDraftLots()[code + '|' + s
 // 남은 수량이 있는 LOT 중 첫 번째 (모델 우선, 없으면 다른 모델)
 function splPalNext(code){ const ks = Object.keys(splDraftLots()); const pick = ks.find(k => (!code || k.split('|')[0] === code) && splPalLeft(...k.split('|')) > 0) || ks.find(k => splPalLeft(...k.split('|')) > 0); return pick ? pick.split('|') : null; }
 // 팔레트에 남은 자리(박스)에 들어가는 만큼만
-function splPalFit(k, code, q){ const used = splPalBoxN(SPL_PAL[k]), room = Math.max(0, 56 - used), per = splPer(code) || q; return Math.ceil(q / per) <= room ? q : room * per; }
+function splPalFit(k, code, q){ const used = splPalBoxN(SPL_PAL[k]), room = Math.max(0, (+SPL_CAP || 56) - used), per = splPer(code) || q; return Math.ceil(q / per) <= room ? q : room * per; }
 function splPalAddRow(k){ splPalKeep(); const nx = splPalNext((SPL_PAL[k].rows.slice(-1)[0]||{}).code);
   if (!nx) { alert('모든 LOT을 팔레트에 다 넣었습니다. / Đã phân bổ hết LOT.'); return; }
   SPL_PAL[k].rows.push({code: nx[0], lot: nx[1], qty: splPalFit(k, nx[0], splPalLeft(nx[0], nx[1]))}); renderShipPlans(); }
@@ -19268,9 +19269,9 @@ function splPalHtml(){
   const n = v => (+v||0).toLocaleString(), inp = 'padding:4px 6px;border:1px solid var(--line,#DCE1E7);border-radius:6px;font-size:12.5px';
   const nm = c => (SPL_DRAFT.find(l => l.code === c) || {}).name || c;
   const lotsOf = c => [...new Set(((SPL_DRAFT.find(l => l.code === c) || {}).lots || []).map(x => splBase(x.lot)))];
-  const pals = SPL_PAL.map((p, k) => { const nb = splPalBoxN(p), lay = Math.min(4, Math.max(1, Math.ceil(nb / 14)));
+  const pals = SPL_PAL.map((p, k) => { const nb = splPalBoxN(p), cap = +SPL_CAP || 56, lay = Math.max(1, Math.ceil(nb / 14));
     return `<div style="border:1px solid var(--line,#DCE1E7);border-radius:8px;padding:8px;margin-bottom:6px;background:#fff">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:13px">팔레트 ${k+1} / Pallet ${k+1}</b><span style="font-size:12px;color:${nb > 56 ? '#b91c1c' : '#5D6977'}">박스 ${nb}개${nb > 56 ? ' ⚠️ 56박스 초과' : ''} · ${lay}층 (높이 ${(0.12 + lay*0.19).toFixed(2)}m) <button onclick="splPalKeep();SPL_PAL.splice(${k},1);renderShipPlans()" title="팔레트 빼기" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button></span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:13px">팔레트 ${k+1} / Pallet ${k+1}</b><span style="font-size:12px;color:${nb > cap ? '#b91c1c' : '#5D6977'}">박스 ${nb}개${nb > cap ? ` ⚠️ ${cap}박스 초과` : ''} · ${lay}층 (높이 ${(0.12 + lay*0.19).toFixed(2)}m) <button onclick="splPalKeep();SPL_PAL.splice(${k},1);renderShipPlans()" title="팔레트 빼기" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button></span></div>
       <table style="font-size:12.5px;width:100%"><thead><tr><th>모델<span class="vi">Model</span></th><th>LOT</th><th style="text-align:right">수량<span class="vi">SL</span></th><th>박스 (자동)<span class="vi">Thùng</span></th><th></th></tr></thead><tbody>
       ${p.rows.map((r, j) => { const bx = splBoxes(r.code, splRowQty(r)); return `<tr>
         <td><select data-splpal="${k}|${j}|code" onchange="splPalPick(${k},${j})" style="${inp};max-width:220px">${SPL_DRAFT.map(l => `<option value="${l.code}" ${l.code === r.code ? 'selected' : ''}>${l.name} (${splPer(l.code) || '?'}개/박스)</option>`).join('')}</select></td>
@@ -19282,7 +19283,8 @@ function splPalHtml(){
   const ck = splPalCheck(), bad = ck.filter(c => Math.abs(c.need - c.got) > 0.0005);
   return `<div style="border-top:1px dashed var(--line,#DCE1E7);margin-top:8px;padding-top:8px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px"><div style="font-weight:600;font-size:13px">🧱 팔레트 구성 <span class="vi">Phân bổ pallet</span> <span style="font-weight:400;font-size:12px;color:#5D6977">— 팔레트마다 LOT 수량만 입력하면 박스(12개·48개)는 자동 계산 · LOT 끝 -0001/-0002는 한 LOT으로 합침</span></div>
-      <div style="display:flex;gap:6px"><button onclick="splPalAuto()" title="LOT별 수량을 박스로 나눠 56박스씩 쌓기" style="padding:5px 10px;border-radius:6px;border:1px solid var(--line,#DCE1E7);background:#fff;cursor:pointer;font-size:12.5px">자동 채우기 / Tự động</button>
+      <div style="display:flex;gap:6px"><label style="font-size:12.5px;display:flex;align-items:center;gap:4px">팔레트당 <select onchange="splPalKeep();SPL_CAP=+this.value;renderShipPlans()" style="padding:4px 6px;border:1px solid var(--line,#DCE1E7);border-radius:6px;font-size:12.5px">${[56,70,84,98].concat([+SPL_CAP||56]).filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>a-b).map(v => `<option value="${v}" ${v === (+SPL_CAP||56) ? 'selected' : ''}>${v}박스 (${Math.ceil(v/14)}층 · ${(0.12 + Math.ceil(v/14)*0.19).toFixed(2)}m)</option>`).join('')}</select><span class="vi">Thùng/pallet</span></label>
+      <button onclick="splPalAuto()" title="LOT별 수량을 박스로 나눠 팔레트당 최대 박스씩 쌓기" style="padding:5px 10px;border-radius:6px;border:1px solid var(--line,#DCE1E7);background:#fff;cursor:pointer;font-size:12.5px">자동 채우기 / Tự động</button>
       <button onclick="splPalKeep();SPL_PAL.push({rows:[]});splPalAddRow(SPL_PAL.length-1)" style="padding:5px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;cursor:pointer;font-size:12.5px">+ 팔레트 / Pallet</button></div></div>
     ${pals || '<div style="font-size:12.5px;color:#5D6977;margin-bottom:6px">아직 팔레트 구성이 없습니다. "자동 채우기"로 만든 뒤 실제 포장대로 수량만 수정하세요.</div>'}
     ${SPL_PAL.length ? `<div style="font-size:12px;margin-top:4px">${ck.map(c => `<span style="display:inline-block;margin:2px 8px 2px 0;color:${Math.abs(c.need - c.got) > 0.0005 ? '#b91c1c' : '#166534'}">${nm(c.code)} ${splLotName(c.lot)}: ${n(c.got)} / ${n(c.need)} ${Math.abs(c.need - c.got) > 0.0005 ? '⚠️' : '✓'}</span>`).join('')}</div>
@@ -19396,7 +19398,7 @@ async function splSave(){
   const rec = old ? {...old, date, dest: document.getElementById('spl-dest').value, lines: SPL_DRAFT.map(l => JSON.parse(JSON.stringify(l))), note: document.getElementById('spl-note').value.trim(), editedBy: CURRENT_USER||'', editedAt: new Date().toISOString()}
     : {id:'P'+Date.now(), no: splNextNo(date), date, dest: document.getElementById('spl-dest').value, lines: SPL_DRAFT.map(l => JSON.parse(JSON.stringify(l))),
     note: document.getElementById('spl-note').value.trim(), status:'wait', createdBy: CURRENT_USER||'', createdAt: new Date().toISOString()};
-  rec.pallets = pals;
+  rec.pallets = pals; rec.palCap = +SPL_CAP || 56;
   if (!rec.date0) rec.date0 = old ? (old.date0 || old.date) : date;          // 처음 등록한 예정일
   if (!rec.baseDate) rec.baseDate = old ? (old.baseDate || old.date0 || old.date) : date;   // 납기 기준일
   if (dchg) { rec.dateLog = [...(old && old.dateLog || []), dchg]; if (dchg.cust) rec.baseDate = date; }
@@ -19404,7 +19406,7 @@ async function splSave(){
   let r; try { r = await apiAuto('saveShipPlan', {rec}); } finally { guard.release(); }
   if (!r || !r.ok) { alert('저장 실패: ' + (r && r.error || '서버 응답 없음') + (r && /unknown action/i.test(r.error||'') ? '\n서버(Code.gs)를 새 버전으로 배포해야 합니다.' : '')); return; }
   if (old) Object.assign(old, rec); else SPL.push(rec);
-  SPL_DRAFT = []; SPL_PAL = []; SPL_EDIT = null; SPL_PICK = null; SPL_FORM.note = ''; document.getElementById('spl-note').value = '';
+  SPL_DRAFT = []; SPL_PAL = []; SPL_CAP = 56; SPL_EDIT = null; SPL_PICK = null; SPL_FORM.note = ''; document.getElementById('spl-note').value = '';
   renderShipPlans(); if (typeof renderInvPanel === 'function' && isMaster) renderInvPanel();
 }
 // 인보이스(수정본) 수량과 LOT 지정 수량이 다른 모델
@@ -19420,7 +19422,7 @@ function splMismatch(p){
 }
 function splEdit(id){
   const p = SPL.find(x => x.id === id); if (!p) return;
-  SPL_EDIT = id; SPL_DRAFT = JSON.parse(JSON.stringify(p.lines||[])); SPL_PAL = JSON.parse(JSON.stringify(p.pallets||[])); SPL_PICK = null;
+  SPL_EDIT = id; SPL_DRAFT = JSON.parse(JSON.stringify(p.lines||[])); SPL_PAL = JSON.parse(JSON.stringify(p.pallets||[])); SPL_PICK = null; SPL_CAP = +p.palCap || Math.max(56, ...(p.pallets||[]).map(x => splPalBoxN(x)));
   Object.assign(SPL_FORM, {dest:p.dest, date:p.date, note:p.note||''});
   const d = document.getElementById('spl-dest'); if (d) d.value = p.dest; const t = document.getElementById('spl-date'); if (t) t.value = p.date; const nn = document.getElementById('spl-note'); if (nn) nn.value = p.note||'';
   renderShipPlans();
@@ -19546,6 +19548,9 @@ function invApplyPlanPallets(p){
       Object.keys(lots).forEach(i => { lotTxt[i] = lots[i].map(x => `${x.lot} ${x.qty}`).join('\n'); });
       return {q, lots, lotTxt, boxes: '', net: '', gross: ''}; });
     INV.palAuto = false; INV.auto = {...(INV.auto || {}), net: true, gross: true, cbm: true, pallets: true};
+    // ✅ [2026-12-16] 한 팔레트에 56박스(4층)보다 많이 쌓았으면 팔레트 높이를 층수대로 (14박스/층, 층당 0.19m + 팔레트 0.12m)
+    const mxb = Math.max(0, ...p.pallets.map(x => splPalBoxN(x)));
+    if (mxb > 56 && !p.pallets.some(x => (x.rows || []).some(r => /^CH330125/i.test(r.code)))) { INV.dims = `1.1*1.1*${(0.12 + Math.ceil(mxb / 14) * 0.19).toFixed(2)}`; INV.auto.dims = false; }
     invEstimate();
   }
 }
