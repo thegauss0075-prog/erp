@@ -18400,7 +18400,7 @@ function renderInvPanel(){
   const pick = document.getElementById('inv-plan-pick');
   if (pick) {
     const kind = document.getElementById('inv-kind').value;
-    const ps = (typeof SPL !== 'undefined' ? SPL : []).filter(p => p.status === 'wait' && splKindOf(p.dest) === kind);
+    const ps = (typeof SPL !== 'undefined' ? SPL : []).filter(p => p.status === 'wait' && !p.invNo && splKindOf(p.dest) === kind);   // 인보이스가 이미 있는 출고 예정은 「만든 인보이스」에서 연다
     pick.innerHTML = ps.length ? `<span style="font-size:12.5px;color:#5D6977">또는 출고 예정에서 / Hoặc từ kế hoạch:</span> ${ps.map(p => `<button onclick="invFromPlan('${p.id}')" style="padding:6px 10px;border-radius:8px;border:1px solid #166534;background:#fff;color:#166534;font-weight:600;cursor:pointer;font-size:12.5px">📦 ${p.no} (${splLines(p).reduce((s,l)=>s+(+l.qty||0),0).toLocaleString()}개)</button>`).join(' ')}` : '';
   }
   if (!INV) document.getElementById('inv-editor').innerHTML = '';
