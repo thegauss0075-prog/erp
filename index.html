@@ -9706,6 +9706,9 @@ const COST_MODEL_ORDER = ['ML27A040118A','ML27A040091A','ML27A040090A','ML27A040
 function costEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // 베트남 시간 기준 YYYY-MM
 function costYM(dt){ const d=new Date(dt); if(isNaN(d)) return String(dt||'').slice(0,7); return new Date(d.getTime()+7*3600e3).toISOString().slice(0,7); }
+// ✅ [2026-12-16] 인보이스 작성 권한: 마스터 또는 직원 계정에 「인보이스 작성」이 켜진 사람 (서버에서도 확인)
+function invCan(){ try { return !!isMaster || (['user','admin'].includes(USER_ROLE) && !!safeLSGet('erp_vnid','') && safeLSGet('_vninv','') === '1'); } catch(e){ return !!isMaster; } }
+const invCostKeyOK = (section, key) => section === 'model' && (String(key).startsWith('_inv_') || String(key) === '_doc');
 function costCanEdit(){ return !!isMaster || (USER_ROLE === 'hq' && hqCan('cost', 'W')); }
 
 async function loadCost(){
@@ -9728,7 +9731,7 @@ async function loadCost(){
   }
 }
 async function saveCost(section, key, value){
-  if (!costCanEdit()) { alert('관리자 로그인이 필요합니다.'); return false; }
+  if (!costCanEdit() && !(invCan() && invCostKeyOK(section, key))) { alert('관리자 로그인이 필요합니다.'); return false; }
   const r = await retrySafe(() => api('saveCostData', {section, key:String(key), value: value===null ? '' : JSON.stringify(value), token: ADMIN_TOKEN, user: CURRENT_USER || ''}));
   if (r && r.ok) {
     if (!COST[section]) COST[section] = {};
@@ -11058,7 +11061,7 @@ async function loginViewer() {
 // 👤 [2026-12-01 SQ] 베트남 직원 개인 계정 로그인 완료 처리
 function vnLoginDone(r){
   CURRENT_USER = r.name || r.id;
-  try { safeLSSet('erp_username', CURRENT_USER); safeLSSet('erp_vnid', r.id); safeLSSet('_vnmc', r.mustChange ? '1' : ''); } catch (e) {}
+  try { safeLSSet('erp_username', CURRENT_USER); safeLSSet('erp_vnid', r.id); safeLSSet('_vnmc', r.mustChange ? '1' : ''); safeLSSet('_vninv', r.inv ? '1' : ''); } catch (e) {}
   if (r.role === 'admin') { USER_ROLE = 'admin'; ADMIN_TOKEN = r.token; setMaster(false); try { safeLSSet('_adm', r.token); if (r.staffToken) safeLSSet('_stf', r.staffToken); safeLSSet('erp_role', 'admin'); } catch (e) {} }
   else { USER_ROLE = 'user'; STAFF_DEPT = ''; ADMIN_TOKEN = r.token; try { safeLSSet('_stf', r.token); safeLSSet('erp_role', 'user'); safeLSSet('erp_dept', ''); } catch (e) {} }
   closeLoginModal(); applyRoleUI(); startAutoSync(); vnMyBtn();
@@ -11166,7 +11169,7 @@ function logoutUser() {
   if (!confirm('로그아웃 하시겠습니까?')) return;
   try { safeLSRemove('erp_username'); safeLSRemove('erp_role'); safeLSRemove('erp_dept'); safeLSRemove('_vwr'); safeLSRemove('_hqt'); safeLSRemove('_hqu'); } catch(e){}
   HQ_ME = null;   // 저장해 둔 조회 자료는 계정별로 나뉘어 있어 로그아웃해도 남겨 둔다 (같은 사람이 다시 로그인하면 바로 뜸)
-  try { safeLSRemove('_adm'); safeLSRemove('_stf'); safeLSRemove('erp_vnid'); safeLSRemove('_vnmc'); } catch(e){}  // ✅ staff 토큰도 삭제
+  try { safeLSRemove('_adm'); safeLSRemove('_stf'); safeLSRemove('erp_vnid'); safeLSRemove('_vnmc'); safeLSRemove('_vninv'); } catch(e){}  // ✅ staff 토큰도 삭제
   try { const b = document.getElementById('vn-mypw'); if (b) b.style.display = 'none'; } catch(e){}
   CURRENT_USER=''; USER_ROLE='viewer'; isAdmin=false; setMaster(false); ADMIN_TOKEN=''; STAFF_DEPT='';
   applyAdminUI(false);
@@ -11580,7 +11583,7 @@ function initMultiUser() {
         // 👤 개인 계정: 정지·비밀번호 초기화되면 바로 로그아웃, 임시 비밀번호면 변경 창
         if (safeLSGet('erp_vnid', '') && (savedRole === 'admin' || savedRole === 'user')) {
           vnMyBtn();
-          api('checkLogin', {token: ADMIN_TOKEN}).then(r => { if (r && r.ok === false && !/unknown action/i.test(r.error || '')) { try { ['_adm','_stf','erp_role','erp_vnid','_vnmc'].forEach(safeLSRemove); } catch (e) {} USER_ROLE = ''; ADMIN_TOKEN = ''; showLoginModal(); } }).catch(() => {});
+          api('checkLogin', {token: ADMIN_TOKEN}).then(r => { if (r && r.ok === false && !/unknown action/i.test(r.error || '')) { try { ['_adm','_stf','erp_role','erp_vnid','_vnmc','_vninv'].forEach(safeLSRemove); } catch (e) {} USER_ROLE = ''; ADMIN_TOKEN = ''; showLoginModal(); } }).catch(() => {});
           if (safeLSGet('_vnmc', '') === '1') setTimeout(() => vnPwChange(true), 500);
         }
         return;
@@ -14358,7 +14361,7 @@ function vnuView(){
       <div style="font-size:13px">${VNU.sharedOff ? '✅ <b>공용 비밀번호 로그인 꺼짐</b> — 개인 아이디로만 로그인합니다. (마스터 비밀번호 로그인은 그대로)' : `⚠️ <b>공용 비밀번호 로그인 켜짐</b> — 이름 + 공용 비밀번호로도 들어올 수 있습니다. 직원 계정을 모두 만든 뒤 끄세요. (사용 중 계정 ${act}개)`}</div>
       <button onclick="vnuShared(${!VNU.sharedOff})" style="padding:7px 14px;border-radius:8px;border:1px solid ${VNU.sharedOff ? '#B45309' : '#15803D'};background:#fff;color:${VNU.sharedOff ? '#B45309' : '#15803D'};font-weight:600;cursor:pointer">${VNU.sharedOff ? '공용 로그인 다시 켜기' : '🔒 공용 로그인 끄기'}</button></div>
     ${rows.length ? `<div class="tw"><table><thead><tr><th>이름</th><th>아이디</th><th>권한</th><th>상태</th><th>최근 로그인</th><th>비밀번호 변경</th><th></th></tr></thead><tbody>${rows.map(u => `<tr style="${u.active ? '' : 'color:#94a3b8'}">
-        <td style="font-weight:600">${hqE(u.name)}</td><td style="font-family:monospace">${hqE(u.id)}</td><td>${u.role === 'admin' ? '<b style="color:#B45309">관리자</b>' : '직원'}</td>
+        <td style="font-weight:600">${hqE(u.name)}</td><td style="font-family:monospace">${hqE(u.id)}</td><td>${u.role === 'admin' ? '<b style="color:#B45309">관리자</b>' : '직원'}${u.inv ? ' <span title="인보이스 작성" style="font-size:11.5px;padding:1px 6px;border-radius:8px;background:#EFF6FF;color:#185FA5">🧾 인보이스</span>' : ''}</td>
         <td>${!u.active ? '정지' : u.mustChange ? '<span style="color:#b45309">첫 로그인 전</span>' : '사용 중'}</td><td style="font-size:12px">${hqE(fmt(u.lastLogin))}</td><td style="font-size:12px">${hqE(String(u.pwAt || '').slice(0, 10))}</td>
         <td style="white-space:nowrap"><button class="edit-btn" data-keep="1" title="수정" onclick="vnuEdit('${hqE(u.id)}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">아직 직원 계정이 없습니다. ➕ 직원 계정 만들기로 시작하세요.</div>'}
@@ -14373,6 +14376,7 @@ function vnuEdit(id){
       ${hqFld('이름 * (기록에 남는 이름)', '', `<input id="vnu-name" value="${hqE(r.name)}" placeholder="예: Nguyen Thi Giang" style="${HQ_IN}">`)}
       ${hqFld('권한', '', `<select id="vnu-role" style="${HQ_IN}"><option value="staff" ${r.role !== 'admin' ? 'selected' : ''}>직원 (일반 입력)</option><option value="admin" ${r.role === 'admin' ? 'selected' : ''}>관리자 (수정·삭제·품질검사 포함)</option></select>`)}
     </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input id="vnu-inv" type="checkbox" ${r.inv ? 'checked' : ''} style="width:auto;margin:0"> 🧾 인보이스 작성 (출고 인보이스·패킹리스트 작성/저장 — 판매가·가공비만 보이고 자재 단가·원가는 안 보임)</label>
     <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input id="vnu-active" type="checkbox" ${r.active !== false ? 'checked' : ''} style="width:auto;margin:0"> 사용 중 (끄면 바로 로그인·저장이 막힙니다 — 퇴사·휴직 시)</label>
     <div id="vnu-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
     <div style="display:flex;justify-content:space-between;gap:6px;margin-top:12px"><div>${isNew ? '' : `<button data-keep="1" onclick="vnuReset('${hqE(r.id)}')" style="padding:7px 12px;border-radius:8px;border:1px solid #b45309;background:#fff;color:#b45309;cursor:pointer">🔑 비밀번호 초기화</button>`}</div>
@@ -14381,7 +14385,7 @@ function vnuEdit(id){
 }
 async function vnuSave(isNew){
   const v = id => document.getElementById(id).value.trim(), err = document.getElementById('vnu-err'), btn = document.getElementById('vnu-go');
-  const rec = {id: v('vnu-id').toLowerCase(), name: v('vnu-name'), role: v('vnu-role'), active: document.getElementById('vnu-active').checked};
+  const rec = {id: v('vnu-id').toLowerCase(), name: v('vnu-name'), role: v('vnu-role'), active: document.getElementById('vnu-active').checked, inv: document.getElementById('vnu-inv').checked};
   if (!/^[a-z0-9._-]{2,30}$/.test(rec.id)) { err.textContent = '아이디는 영문 소문자·숫자·. - _ 2~30자로 해 주세요.'; return; }
   if (!rec.name) { err.textContent = '이름을 입력하세요.'; return; }
   btn.disabled = true; const r = await apiPost('vnUserSave', {rec, isNew}); btn.disabled = false;
@@ -18389,7 +18393,7 @@ async function invLinkExisting(){
 }
 function renderInvPanel(){
   const box = document.getElementById('inv-panel'); if (!box) return;
-  if (!isMaster) { box.style.display = 'none'; return; }
+  if (!invCan()) { box.style.display = 'none'; return; }
   box.style.display = '';
   if (COST_SERVER_OK !== true && !_invCostTried && (API_URL || IS_GAS)) { _invCostTried = true; loadCost().then(() => { if (INV) { INV = null; } renderInvPanel(); if (typeof renderShipPlans==='function') renderShipPlans(); }); }
   renderInvImgRow(); renderInvRecords();
@@ -19352,7 +19356,7 @@ function renderShipPlans(){
     const changed = p.invLines && p.invLines.length && JSON.stringify(p.invLines.map(l=>[l.code,+l.qty])) !== JSON.stringify((p.lines||[]).map(l=>[l.code,+l.qty]));
     const act = [];
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splConfirm('${p.id}')" style="padding:4px 10px;border-radius:6px;border:none;background:#166534;color:#fff;font-weight:600;cursor:pointer;font-size:12px">출고 확정 / Xác nhận xuất</button>`);
-    if ((p.status === 'wait' || p.status === 'inv') && isMaster) act.push(`<button onclick="invFromPlan('${p.id}')" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">${p.invNo ? '인보이스 열기' : '인보이스 작성'}</button>`);
+    if ((p.status === 'wait' || p.status === 'inv') && invCan()) act.push(`<button onclick="invFromPlan('${p.id}')" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">${p.invNo ? '인보이스 열기' : '인보이스 작성'}</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splEdit('${p.id}')" title="LOT·수량 수정" class="edit-btn">✏️</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splCancel('${p.id}')" title="출고 예정 취소 / Hủy" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button>`);
     if ((p.status === 'inv' || p.status === 'done') && p.invFileId && !['viewer','hq'].includes(USER_ROLE)) act.push(`<button onclick="splDownloadInv('${p.id}')" title="${(p.invFileName||'').replace(/"/g,'')}" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">📄 인보이스 받기 / Tải Invoice</button>`);
@@ -19417,7 +19421,7 @@ async function splSave(){
   if (!r || !r.ok) { alert('저장 실패: ' + (r && r.error || '서버 응답 없음') + (r && /unknown action/i.test(r.error||'') ? '\n서버(Code.gs)를 새 버전으로 배포해야 합니다.' : '')); return; }
   if (old) Object.assign(old, rec); else SPL.push(rec);
   SPL_DRAFT = []; SPL_PAL = []; SPL_CAP = 56; SPL_LAY = 0; SPL_EDIT = null; SPL_PICK = null; SPL_FORM.note = ''; document.getElementById('spl-note').value = '';
-  renderShipPlans(); if (typeof renderInvPanel === 'function' && isMaster) renderInvPanel();
+  renderShipPlans(); if (typeof renderInvPanel === 'function' && invCan()) renderInvPanel();
 }
 // 인보이스(수정본) 수량과 LOT 지정 수량이 다른 모델
 function splMismatch(p){
