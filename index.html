@@ -19233,14 +19233,17 @@ const splBase = lot => String(lot || '').replace(/-\d{3,4}$/, '');
 // 수량 → 박스: 꽉 찬 박스 + 끝수 박스 (박스당 수량은 모델에서 자동: 12개·48개)
 const splBoxes = (code, q) => { const per = splPer(code) || q; q = +q || 0; if (!q) return []; const full = Math.floor(q / per), rem = q - full * per, out = []; if (full) out.push({per, n: full}); if (rem) out.push({per: rem, n: 1}); return out; };
 const splRowQty = r => r.qty != null ? (+r.qty || 0) : (+r.per || 0) * (+r.n || 0);   // 예전 형식(박스당×박스수) 호환
-const splRowBoxes = r => splBoxes(r.code, splRowQty(r)).reduce((a, c) => a + c.n, 0);
+// ✅ [2026-12-17] 박스 수를 직접 입력한 줄(에어코일 등 박스 입수가 매번 다른 품목)은 그 박스 수로 나눈다
+const splRowCartons = r => { const q = splRowQty(r), b = Math.floor(+r.bx || 0); if (!(b > 0) || !(q > 0)) return splBoxes(r.code, q);
+  const lo = Math.floor(q / b), rem = q - lo * b; return [rem ? {per: lo + 1, n: rem} : null, lo > 0 && b - rem > 0 ? {per: lo, n: b - rem} : null].filter(Boolean); };
+const splRowBoxes = r => splRowCartons(r).reduce((a, c) => a + c.n, 0);
 // 팔레트 박스 수: 줄마다 실제 포장 그대로 센다 (같은 LOT도 36개 박스 + 8개 박스처럼 따로 포장했으면 줄을 나눠 입력)
 const splPalBoxN = p => (p.rows || []).reduce((a, r) => a + splRowBoxes(r), 0);
 // 이 출고 예정의 모델별 LOT(합친 LOT) 지정 수량
 function splDraftLots(){ const m = {}; SPL_DRAFT.forEach(l => (l.lots||[]).forEach(x => { const k = l.code + '|' + splBase(x.lot); m[k] = (m[k] || 0) + (+x.qty || 0); })); return m; }
 // LOT별 수량을 박스로 나눠 팔레트당 56박스씩 쌓는다 (같은 LOT은 한 줄, 넘치면 다음 팔레트로)
 // 출고 예정 전체 박스 수 (LOT별 박스 올림 합계)
-function splTotBox(){ return Object.entries(splDraftLots()).reduce((a, [k, q]) => { const per = splPer(k.split('|')[0]) || q || 1; return a + Math.ceil((+q||0) / per); }, 0); }
+function splTotBox(){ if (SPL_PAL.length && SPL_PAL.some(p => (p.rows||[]).some(r => +r.bx > 0))) return SPL_PAL.reduce((a, p) => a + splPalBoxN(p), 0); return Object.entries(splDraftLots()).reduce((a, [k, q]) => { const per = splPer(k.split('|')[0]) || q || 1; return a + Math.ceil((+q||0) / per); }, 0); }
 // ✅ [2026-12-16] 팔레트 수를 고르면 전체 박스를 그 수로 나눠 자동 구성
 function splPalSetN(nP){ nP = Math.max(1, +nP || 1); const tb = splTotBox(); if (!tb) return;
   splPalKeep(); SPL_CAP = Math.max(1, Math.ceil(tb / nP)); splPalAuto(true); }
@@ -19253,7 +19256,7 @@ function splPalAuto(force){
       const need = Math.ceil(q / per), t = Math.min(need, cap - used), take = t === need ? q : t * per; add(code, lot, take); used += t; q -= take; } });
   if (cur.rows.length) out.push(cur); SPL_PAL = out; renderShipPlans();
 }
-function splPalKeep(){ document.querySelectorAll('[data-splpal]').forEach(el => { const [k, j, f] = el.dataset.splpal.split('|'); const r = SPL_PAL[+k] && SPL_PAL[+k].rows[+j]; if (!r) return; if (f === 'qty') { r.qty = +el.value || 0; delete r.per; delete r.n; } else r[f] = el.value; }); }
+function splPalKeep(){ document.querySelectorAll('[data-splpal]').forEach(el => { const [k, j, f] = el.dataset.splpal.split('|'); const r = SPL_PAL[+k] && SPL_PAL[+k].rows[+j]; if (!r) return; if (f === 'qty') { r.qty = +el.value || 0; delete r.per; delete r.n; } else if (f === 'bx') { const b = Math.floor(+el.value || 0); if (b > 0) r.bx = b; else delete r.bx; } else r[f] = el.value; }); }
 // 아직 팔레트에 안 넣은 수량 (skip = 지금 고치는 줄은 빼고 셈)
 function splPalLeft(code, lot, skip){ const need = splDraftLots()[code + '|' + splBase(lot)] || 0; let got = 0;
   SPL_PAL.forEach((p, k) => p.rows.forEach((r, j) => { if (skip && skip[0] === k && skip[1] === j) return; if (r.code === code && splBase(r.lot) === splBase(lot)) got += splRowQty(r); })); return Math.max(0, need - got); }
@@ -19283,12 +19286,12 @@ function splPalHtml(){
   const pals = SPL_PAL.map((p, k) => { const nb = splPalBoxN(p), cap = +SPL_CAP || 56, lay = splLayOf(nb);
     return `<div style="border:1px solid var(--line,#DCE1E7);border-radius:8px;padding:8px;margin-bottom:6px;background:#fff">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:13px">팔레트 ${k+1} / Pallet ${k+1}</b><span style="font-size:12px;color:${nb > cap ? '#b91c1c' : '#5D6977'}">박스 ${nb}개${nb > cap ? ` ⚠️ ${cap}박스 초과` : ''} · ${lay}층${SPL_LAY ? ` · 층당 ${Math.ceil(nb / lay)}박스` : ''} (높이 ${(0.12 + lay*0.19).toFixed(2)}m) <button onclick="splPalKeep();SPL_PAL.splice(${k},1);renderShipPlans()" title="팔레트 빼기" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button></span></div>
-      <table style="font-size:12.5px;width:100%"><thead><tr><th>모델<span class="vi">Model</span></th><th>LOT</th><th style="text-align:right">수량<span class="vi">SL</span></th><th>박스 (자동)<span class="vi">Thùng</span></th><th></th></tr></thead><tbody>
-      ${p.rows.map((r, j) => { const bx = splBoxes(r.code, splRowQty(r)); return `<tr>
+      <table style="font-size:12.5px;width:100%"><thead><tr><th>모델<span class="vi">Model</span></th><th>LOT</th><th style="text-align:right">수량<span class="vi">SL</span></th><th>박스 수 <span style="font-weight:400;font-size:11px;color:#8A95A3">(비우면 자동)</span><span class="vi">Số thùng</span></th><th></th></tr></thead><tbody>
+      ${p.rows.map((r, j) => { const bx = splRowCartons(r), bxAuto = splBoxes(r.code, splRowQty(r)).reduce((a,c)=>a+c.n,0); return `<tr>
         <td><select data-splpal="${k}|${j}|code" onchange="splPalPick(${k},${j})" style="${inp};max-width:220px">${SPL_DRAFT.map(l => `<option value="${l.code}" ${l.code === r.code ? 'selected' : ''}>${l.name} (${splPer(l.code) || '?'}개/박스)</option>`).join('')}</select></td>
         <td><select data-splpal="${k}|${j}|lot" onchange="splPalPick(${k},${j})" style="${inp};font-family:monospace">${lotsOf(r.code).filter(x => x === splBase(r.lot) || splPalLeft(r.code, x, [k, j]) > 0).map(x => `<option value="${x}" ${x === splBase(r.lot) ? 'selected' : ''}>${splLotName(x)} (남음 ${n(splPalLeft(r.code, x, [k, j]))})</option>`).join('')}</select></td>
         <td style="text-align:right"><input type="number" min="0" data-splpal="${k}|${j}|qty" value="${splRowQty(r)||''}" onchange="splPalKeep();renderShipPlans()" style="${inp};width:90px;text-align:right"></td>
-        <td style="color:#185FA5;white-space:nowrap">${bx.map(c => c.n > 1 ? `${c.per}×${c.n}` : `${c.per}`).join(' + ') || '-'} <b style="color:#334155">= ${bx.reduce((a,c)=>a+c.n,0)}박스</b></td>
+        <td style="color:#185FA5;white-space:nowrap"><input type="number" min="1" step="1" data-splpal="${k}|${j}|bx" value="${+r.bx > 0 ? r.bx : ''}" placeholder="${bxAuto}" title="실제 포장한 박스 수 — 비우면 박스 입수로 자동 계산" onchange="splPalKeep();renderShipPlans()" style="${inp};width:60px;text-align:right;${+r.bx > 0 ? 'border-color:#185FA5;font-weight:700' : ''}"> ${bx.map(c => c.n > 1 ? `${c.per}×${c.n}` : `${c.per}`).join(' + ') || '-'} <b style="color:#334155">= ${bx.reduce((a,c)=>a+c.n,0)}박스</b>${+r.bx > 0 ? ' <span style="font-size:11px;color:#185FA5">직접</span>' : ''}</td>
         <td><button onclick="splPalKeep();SPL_PAL[${k}].rows.splice(${j},1);renderShipPlans()" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button></td></tr>`; }).join('')}
       </tbody></table><button onclick="splPalAddRow(${k})" style="margin-top:4px;padding:3px 9px;border-radius:6px;border:1px dashed #185FA5;background:#fff;color:#185FA5;cursor:pointer;font-size:12px">+ 줄 / Dòng</button></div>`; }).join('');
   const ck = splPalCheck(), bad = ck.filter(c => Math.abs(c.need - c.got) > 0.0005);
@@ -19397,7 +19400,7 @@ async function splSave(){
   if (over.length && !confirm(`재고(다른 출고 예정 제외)보다 많은 모델이 있습니다: ${over.map(l=>l.name).join(', ')}\n그래도 등록할까요? (출고 확정 때 재고가 부족하면 확정되지 않습니다)`)) return;
   if (SPL_DRAFT.some(l => !(l.lots && l.lots.length))) { alert('모든 모델에 LOT을 지정해주세요. / Chọn LOT cho tất cả model.'); return; }
   splPalKeep();
-  const pals = SPL_PAL.map(p => ({rows: p.rows.filter(r => r.code && r.lot && splRowQty(r) > 0).map(r => ({code: r.code, lot: splBase(r.lot), qty: splRowQty(r)}))})).filter(p => p.rows.length);
+  const pals = SPL_PAL.map(p => ({rows: p.rows.filter(r => r.code && r.lot && splRowQty(r) > 0).map(r => ({code: r.code, lot: splBase(r.lot), qty: splRowQty(r), ...(+r.bx > 0 ? {bx: Math.floor(+r.bx)} : {})}))})).filter(p => p.rows.length);
   if (pals.length) { const bad = splPalCheck().filter(c => Math.abs(c.need - c.got) > 0.0005);
     if (bad.length && !confirm(`팔레트 박스 합계가 LOT 지정 수량과 다릅니다:\n${bad.map(c => `${c.code} ${splLotName(c.lot)}: 박스 ${c.got.toLocaleString()} / 지정 ${c.need.toLocaleString()}`).join('\n')}\n\n그래도 저장할까요?`)) return; }
   const date = document.getElementById('spl-date').value || bdToday();
@@ -19562,7 +19565,7 @@ function invApplyPlanPallets(p){
   if ((p.pallets||[]).length && INV.packMode !== 'box') {
     INV.plan = p.pallets.map(pp => { const q = INV.lines.map(() => 0), lots = {}, lotTxt = {};
       pp.rows.forEach(r => { const i = INV.lines.findIndex(l => l.code === r.code); if (i < 0) return; lots[i] = lots[i] || [];
-        const lt = splBase(r.lot), rq = splRowQty(r); let x = lots[i].find(y => y.lot === lt); if (!x) { x = {lot: lt, qty: 0, cartons: []}; lots[i].push(x); } x.qty += rq; x.cartons.push(...splBoxes(r.code, rq)); q[i] += rq; });
+        const lt = splBase(r.lot), rq = splRowQty(r); let x = lots[i].find(y => y.lot === lt); if (!x) { x = {lot: lt, qty: 0, cartons: []}; lots[i].push(x); } x.qty += rq; x.cartons.push(...splRowCartons(r)); q[i] += rq; });
       Object.keys(lots).forEach(i => { lotTxt[i] = lots[i].map(x => `${x.lot} ${x.qty}`).join('\n'); });
       return {q, lots, lotTxt, boxes: '', net: '', gross: ''}; });
     INV.palAuto = false; INV.auto = {...(INV.auto || {}), net: true, gross: true, cbm: true, pallets: true};
