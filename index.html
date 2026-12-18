@@ -19499,7 +19499,14 @@ async function splDownloadInv(id){
 }
 async function splSavePlan(p){ const r = await apiAuto('saveShipPlan', {rec:p}); return r && r.ok; }
 // ③ 출고 확정: 모델별로 LOT 오래된 순 배정 → 완제품 출고(otp) 등록 → '완료'
+// ✅ [2026-12-18] 출고 확정 중복 방지 — 처리 중에 다시 누르면 무시 (12/18 SP20261218-1에서 두 번 눌려 9 LOT 이중 등록)
+let SPL_CONFIRMING = null;
 async function splConfirm(id){
+  if (SPL_CONFIRMING) { alert('⏳ 출고 확정을 처리하는 중입니다. 완료 메시지가 나올 때까지 기다려 주세요.\nĐang xử lý xuất hàng, vui lòng chờ.'); return; }
+  SPL_CONFIRMING = id;
+  try { try { if (API_URL || IS_GAS) await syncNow(); } catch (e) {} return await splConfirm__(id); } finally { SPL_CONFIRMING = null; }
+}
+async function splConfirm__(id){
   const p = SPL.find(x => x.id === id); if (!p) return;
   const lines = splLines(p);
   if (!p.invNo && !confirm('아직 인보이스가 없습니다. 그래도 출고 확정할까요?\nChưa có Invoice. Vẫn xác nhận xuất?')) return;
@@ -19536,6 +19543,7 @@ async function splConfirm(id){
     const it = (DB.tp||[]).find(r => r.code === l.code);
     for (let i = 0; i < a.allocations.length; i++) {
       const al = a.allocations[i];
+      if ((txLog||[]).some(t => t.type === 'otp' && t.code === l.code && t.lot === al.lot && String(t.note||'').startsWith(`[출고예정 ${p.no}]`))) continue;   // 이미 등록된 LOT은 다시 안 넣음
       const entry = {id: Date.now() + i, type:'otp', code:l.code, name:l.name, cat:'TP', unit:l.unit || (it && it.unit) || 'Ea', qty: al.qty, note, lot: al.lot, dt, dest: p.dest};
       const res = await retrySafe(() => api('addTx', {...entry, token: ADMIN_TOKEN, user: CURRENT_USER||''}));
       if (!res || !res.ok) {
