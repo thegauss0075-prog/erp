@@ -19505,14 +19505,19 @@ async function splDownloadInv(id){
     a.download = r.name || (p.invNo + '.xlsx'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
 }
-async function splSavePlan(p){ const r = await apiAuto('saveShipPlan', {rec:p}); return r && r.ok; }
+// ✅ [2026-12-18] 저장 전에 서버 사본의 인보이스 연결 정보를 지키기 — 오래 열어 둔 화면에서 출고 확정하면 인보이스 번호가 지워지던 문제 (SP20261218-2)
+const SPL_INV_KEYS = ['invNo', 'invRev', 'invLines', 'invFileId', 'invFileName'];
+async function splSavePlan(p, unlink){
+  if (!unlink) { try { const r0 = await api('getShipPlans', {}); const sv = r0 && r0.ok && (r0.data||[]).find(x => x.id === p.id);
+    if (sv) SPL_INV_KEYS.forEach(k => { if (p[k] == null && sv[k] != null) p[k] = sv[k]; }); } catch (e) {} }
+  const r = await apiAuto('saveShipPlan', {rec:p}); return r && r.ok; }
 // ③ 출고 확정: 모델별로 LOT 오래된 순 배정 → 완제품 출고(otp) 등록 → '완료'
 // ✅ [2026-12-18] 출고 확정 중복 방지 — 처리 중에 다시 누르면 무시 (12/18 SP20261218-1에서 두 번 눌려 9 LOT 이중 등록)
 let SPL_CONFIRMING = null;
 async function splConfirm(id){
   if (SPL_CONFIRMING) { alert('⏳ 출고 확정을 처리하는 중입니다. 완료 메시지가 나올 때까지 기다려 주세요.\nĐang xử lý xuất hàng, vui lòng chờ.'); return; }
   SPL_CONFIRMING = id;
-  try { try { if (API_URL || IS_GAS) await syncNow(); } catch (e) {} return await splConfirm__(id); } finally { SPL_CONFIRMING = null; }
+  try { try { if (API_URL || IS_GAS) { await syncNow(); await loadShipPlans(); } } catch (e) {} return await splConfirm__(id); } finally { SPL_CONFIRMING = null; }
 }
 async function splConfirm__(id){
   const p = SPL.find(x => x.id === id); if (!p) return;
@@ -19607,7 +19612,7 @@ async function splUnlinkInvoice(no){
   if (!no || typeof SPL === 'undefined') return;
   for (const p of SPL.filter(x => x.invNo === no && x.status !== 'done' && x.status !== 'cancel')) {
     delete p.invNo; delete p.invRev; delete p.invLines; delete p.invFileId; delete p.invFileName; p.status = 'wait';
-    await splSavePlan(p);
+    await splSavePlan(p, true);
   }
 }
 // 인보이스를 저장할 때 연결된 출고 예정에 번호·최종 수량을 남긴다
