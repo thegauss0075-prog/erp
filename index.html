@@ -18890,9 +18890,17 @@ async function invDeleteRecord(key){
     renderInvRecords(); renderShipPlans(); renderInvPanel();
   }
 }
+// ✅ [2026-12-18] 인보이스는 저장됐는데 출고 예정 연결이 빠진 경우(저장 중 출고 예정 목록 미로딩 등) 자동으로 다시 연결
+let SPL_HEALING = false;
+async function splHealInvLinks(list){
+  if (SPL_HEALING || typeof SPL === 'undefined' || !SPL.length || !invCan()) return; SPL_HEALING = true;
+  try { for (const r of list) { if (!r.planId) continue; const p = SPL.find(x => x.id === r.planId);
+      if (p && !p.invNo && p.status === 'wait') await splLinkInvoice(r); } } catch (e) {} finally { SPL_HEALING = false; }
+}
 function renderInvRecords(){
   const el = document.getElementById('inv-records'); if (!el) return;
   const list = invRecords();
+  splHealInvLinks(list).catch(() => {});
   if (!list.length) { el.innerHTML = ''; return; }
   const modeLbl = m => (INV_MODES[m] || {}).lbl || '';
   el.innerHTML = `<details ${list.some(r => !r.external && r.mode && r.mode !== 'TRUCK' && !r.vessel) ? 'open' : ''} style="margin-bottom:12px">
