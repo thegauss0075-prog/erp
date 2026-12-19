@@ -17924,6 +17924,27 @@ function woCapEnsure(){
   _woCapP = Promise.all([(BOM && BOM.length) ? null : loadBOM(), loadWOMaterials(), (QC && QC.length) ? null : loadQC()]).catch(() => {});
   return _woCapP;
 }
+// ✅ [2026-12-19] 반제품(권선) 지시서 계획수량: 와이어 재고를 롤(LOT)별로 보여 주고, 롤마다 만들 수 있는 수량과 누적을 알려 준다
+//    롤 단위 출고는 오래된 롤부터 통째로 나가므로, 누적 수량을 누르면 그 롤까지 쓰는 계획수량이 들어간다
+function woCapRollsHTML(r, mode){
+  const n = v => (Math.round((+v || 0) * 1000) / 1000).toLocaleString(), esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const qid = mode === 'edit' ? 'wo-edit-plan-qty' : 'wo-plan-qty';
+  let out = '';
+  (r.mats || []).filter(m => /COIL|WIRE|와이어/i.test(String(m.b.materialName || '')) || /^kg$/i.test(String(m.b.materialUnit || ''))).forEach(m => {
+    let lots = [];
+    try { const t = woMatLotTypes(m.b.materialCat); lots = (computeActiveLots(m.b.materialCode, t.inType, t.outType, m.b.materialCat).activeLots || []).filter(l => l.remain > 1e-9); } catch (e) {}
+    if (!lots.length || !(m.per > 0)) return;
+    let cum = 0;
+    const rows = lots.slice(0, 12).map(l => { const c = Math.floor(l.remain / m.per + 1e-9); cum += c;
+      return `<tr><td style="font-family:monospace">${esc(l.lot === '__nolot__' ? 'LOT 미지정' : l.lot)}</td><td style="text-align:right">${n(l.remain)} ${esc(m.b.materialUnit || '')}</td><td style="text-align:right">≈ ${c.toLocaleString()}개</td>
+        <td style="text-align:right"><a href="#" title="이 롤까지 쓰는 계획수량으로 입력" onclick="event.preventDefault();const i=document.getElementById('${qid}');i.value=${cum};woCapHint('${mode}')" style="color:#185FA5;font-weight:700">${cum.toLocaleString()}</a></td></tr>`; }).join('');
+    out += `<div style="margin-top:4px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:5px 7px">
+      <div style="font-weight:700;color:#334155">🧵 ${esc(m.b.materialName || m.b.materialCode)} — 롤(LOT)별 생산 가능 <span style="font-weight:500;color:#64748b">(1개당 ${n(m.per)} ${esc(m.b.materialUnit || '')} · 오래된 롤부터)</span></div>
+      <table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:2px"><tr style="color:#64748b"><td>LOT</td><td style="text-align:right">재고</td><td style="text-align:right">롤당</td><td style="text-align:right">누적 (클릭=입력)</td></tr>${rows}</table>
+      ${lots.length > 12 ? `<div style="color:#8A95A3">…외 ${lots.length - 12}롤</div>` : ''}</div>`;
+  });
+  return out;
+}
 async function woCapHint(mode){
   const el = document.getElementById(mode === 'edit' ? 'wo-edit-cap-hint' : 'wo-cap-hint'); if (!el) return;
   const wo = mode === 'edit' ? woEditTarget : null, it = mode === 'edit' ? woEditTarget : woSelectedItem;
@@ -17938,6 +17959,7 @@ async function woCapHint(mode){
   const neck = r.neck.map(m => esc(m.b.materialName || m.b.materialCode)).join(', ');
   let h = `<div style="color:#185FA5">🏭 생산 가능 <b title="클릭하면 계획수량에 입력" style="cursor:pointer;text-decoration:underline" onclick="const i=document.getElementById('${mode === 'edit' ? 'wo-edit-plan-qty' : 'wo-plan-qty'}');i.value=${r.can};woCapHint('${mode}')">${n(r.can)}</b>개 <span style="color:#5D6977">(병목: ${neck})</span>${wo ? ' <span style="color:#8A95A3">· 이미 투입분 포함</span>' : ''}</div>`;
   r.mats.filter(m => m.pend > 0).forEach(m => { h += `<div style="color:#7c3aed;margin-top:2px">🔄 생산 중 반제품 포함: ${esc(m.b.materialName || m.b.materialCode)} ${n(m.pend)}개 <span style="color:#8A95A3">(실적 입력 · 출하검사 전 — ${m.pendWos.map(w => esc(w.orderNo) + ' ' + n(w.p)).join(', ')})</span></div>`; });
+  h += woCapRollsHTML(r, mode);
   if (plan > 0 && r.short.length) h += `<div style="color:#b91c1c;font-weight:600;margin-top:2px">⚠️ 자재 부족 / Thiếu NVL: ${r.short.map(m => `${esc(m.b.materialName || m.b.materialCode)} ${n(m.short)} 부족`).join(', ')}</div>`;
   else if (plan > 0 && r.resvShort.length) h += `<div style="color:#b45309;margin-top:2px">ℹ️ 재고는 있지만 다른 미완료 작업지시도 사용할 예정: ${r.resvShort.map(m => `${esc(m.b.materialName || m.b.materialCode)} (예정 ${n(m.resv)})`).join(', ')}</div>`;
   else if (plan > 0) h += `<div style="color:#166534;margin-top:2px">✅ 자재 충분 / Đủ NVL</div>`;
