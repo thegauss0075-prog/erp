@@ -522,6 +522,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
   <button class="tb" onclick="go('inv')">📦 재고 현황<span class="vi">Tồn kho</span></button>
   <button class="tb" onclick="go('io')">🔄 입출고<span class="vi">Nhập xuất kho</span></button>
   <button class="tb" onclick="go('wo')">📋 작업지시<span class="vi">Lệnh sản xuất</span></button>
+  <button class="tb" onclick="go('bom')">🧾 BOM<span class="vi">Định mức NVL</span></button>
   <button class="tb" onclick="go('plan')">📅 생산계획<span class="vi">Kế hoạch SX</span></button>
   <button class="tb" onclick="go('qc')">🔬 품질관리<span class="vi">Quản lý chất lượng</span></button>
   <button class="tb" onclick="go('hist')">📋 이력<span class="vi">Lịch sử</span></button>
@@ -1015,6 +1016,21 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
 <div id="tab-vbuy" class="sec"><div id="vp-body"></div></div>
 <div id="tab-att" class="sec"><div id="att-body"></div></div>
 <div id="tab-sec" class="sec"><div id="sec-body"></div></div>
+
+<!-- BOM (모델별 소요량) — 2026-12-19 -->
+<div id="tab-bom" class="sec">
+  <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+    <div style="flex:0 0 330px;max-width:100%;background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:10px">
+      <div style="font-weight:800;margin-bottom:6px">🧾 모델 / Model</div>
+      <input id="bom-q" placeholder="코드·품명 검색 / Tìm" oninput="renderBomTab()" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;margin-bottom:6px">
+      <label style="font-size:12px;color:#64748b"><input type="checkbox" id="bom-only" onchange="renderBomTab()"> BOM 있는 모델만</label>
+      <div id="bom-prod-list" style="max-height:68vh;overflow:auto;margin-top:6px"></div>
+    </div>
+    <div style="flex:1;min-width:320px;background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:12px" id="bom-detail">
+      <div class="empty">왼쪽에서 모델을 고르세요 / Chọn model bên trái</div>
+    </div>
+  </div>
+</div>
 
 <!-- WORK ORDERS (작업지시) -->
 <div id="tab-wo" class="sec">
@@ -2543,6 +2559,7 @@ function go(id){
   if(id==='inv'){initMS();renderInv();}
   if(id==='io') renderIOTable();
   if(id==='wo') renderWO({soft:true});
+  if(id==='bom') { if (!(BOM && BOM.length)) loadBOM().then(renderBomTab); if (MATCFG === null) { MATCFG = []; loadMatCfg().then(renderBomTab); } renderBomTab(); }
   if(id==='plan') renderPlan();
   if(id==='vbuy') renderVP();
   if(id==='att') renderAtt();
@@ -6460,6 +6477,110 @@ async function submitBOMBrowse() {
   await loadBOM();
   renderBOMList(); // 내부에서 renderBOMBrowse()도 다시 그려서 입력값 초기화 + 방금 추가한 자재 제외됨
 }
+
+// ══════════════════════════════════════════════════════════
+//  🧾 BOM 탭 (2026-12-19) — 모델(완제품 TP / 반제품 BTP)별 1개당 소요량 관리.
+//  같은 BOM 데이터를 작업지시가 그대로 쓴다: 생산 가능 수량, 자재 소요량 자동 입력(전공정 추적),
+//  출하검사 합격 시 자재 자동 차감. 그래서 여기서 바꾸면 작업지시에 바로 반영된다.
+// ══════════════════════════════════════════════════════════
+let BOM_SEL = null;   // {code, cat}
+const bomEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const bomRowsOf = (code, cat) => (BOM || []).filter(b => b.productCode === code && effectiveBOMCat(b) === cat);
+const bomCanEdit = () => !!isAdmin && !['viewer', 'hq'].includes(USER_ROLE);
+function renderBomTab(){
+  const el = document.getElementById('bom-prod-list'); if (!el) return;
+  const q = ((document.getElementById('bom-q') || {}).value || '').toLowerCase().trim(), only = (document.getElementById('bom-only') || {}).checked;
+  const prods = allRows().filter(r => (r.cat === 'TP' || r.cat === 'BTP') && r.active !== false)
+    .filter(r => !q || String(r.code).toLowerCase().includes(q) || String(r.name).toLowerCase().includes(q))
+    .map(r => ({r, k: bomRowsOf(r.code, r.cat).length})).filter(x => !only || x.k)
+    .sort((a, b) => String(a.r.code).replace(/-BTP$/, '').localeCompare(String(b.r.code).replace(/-BTP$/, '')) || (a.r.cat === 'BTP' ? -1 : 1));
+  el.innerHTML = prods.length ? prods.map(({r, k}) => { const on = BOM_SEL && BOM_SEL.code === r.code && BOM_SEL.cat === r.cat;
+    return `<div onclick="bomPick('${bomEsc(r.code)}','${r.cat}')" style="cursor:pointer;padding:6px 8px;border-radius:7px;margin-bottom:3px;${on ? 'background:#EEF2FF;border:1px solid #6366F1' : 'border:1px solid transparent'}">
+      <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:13px">${bomEsc(r.name)}</b><span style="font-size:11px;padding:1px 6px;border-radius:5px;background:${r.cat === 'BTP' ? '#EDE9FE;color:#5B21B6' : '#DCFCE7;color:#166534'}">${r.cat === 'BTP' ? '반제품' : '완제품'}</span></div>
+      <div style="font-size:11px;color:#64748b;font-family:monospace">${bomEsc(r.code)} · ${k ? `자재 ${k}개` : '<span style="color:#b45309">BOM 없음</span>'}</div></div>`; }).join('')
+    : `<div class="empty">${(BOM || []).length ? '모델이 없습니다' : '⏳ 불러오는 중…'}</div>`;
+  if (BOM_SEL) renderBomDetail();
+}
+function bomPick(code, cat){ BOM_SEL = {code, cat}; renderBomTab(); }
+function renderBomDetail(){
+  const box = document.getElementById('bom-detail'); if (!box || !BOM_SEL) return;
+  const p = allRows().find(r => r.code === BOM_SEL.code && r.cat === BOM_SEL.cat) || {code: BOM_SEL.code, name: BOM_SEL.code, cat: BOM_SEL.cat, unit: ''};
+  const rows = bomRowsOf(p.code, p.cat), ed = bomCanEdit(), fmt = v => (+v || 0).toLocaleString(undefined, {maximumFractionDigits: 8});
+  const woN = (WO || []).filter(w => w.code === p.code && String(w.cat || 'TP').toUpperCase() === p.cat && (w.status === '대기' || w.status === '진행중')).length;
+  const unitOf = b => { const it = allRows().find(r => r.code === b.materialCode && r.cat === b.materialCat); return (it && it.unit) || b.materialUnit || ''; };
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
+      <div><div style="font-weight:800;font-size:16px">${bomEsc(p.name)} <span style="font-size:12px;color:#64748b;font-family:monospace">${bomEsc(p.code)}</span></div>
+      <div style="font-size:12px;color:#64748b">${p.cat === 'BTP' ? '반제품(권선) 작업지시' : '완제품 작업지시'}에 자동 적용 · 1${bomEsc(p.unit || '개')}당 소요량${woN ? ` · 진행 중 작업지시 ${woN}건에도 바로 반영` : ''}</div></div>
+      ${ed ? '' : '<div style="font-size:12px;color:#b45309">수정은 관리자 로그인 후 가능 / Cần đăng nhập quản trị</div>'}</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:13px">
+      <thead><tr style="background:#F1F5F9"><th style="text-align:left;padding:6px">자재 / NVL</th><th style="text-align:left;padding:6px">코드</th><th style="text-align:right;padding:6px">1개당 소요량</th><th style="padding:6px">단위</th><th style="padding:6px">출고 방식</th><th></th></tr></thead>
+      <tbody>${rows.length ? rows.map(b => `<tr style="border-bottom:1px solid #E2E8F0">
+        <td style="padding:6px">${bomEsc(b.materialName)}</td><td style="padding:6px;font-family:monospace;font-size:12px;color:#64748b">${bomEsc(b.materialCode)}</td>
+        <td style="padding:6px;text-align:right">${ed ? `<input class="bom-ed" data-id="${b.id}" type="number" step="any" value="${+b.qtyPerUnit || 0}" style="width:110px;text-align:right;padding:4px 6px;border:1px solid #CBD5E1;border-radius:6px">` : fmt(b.qtyPerUnit)}</td>
+        <td style="padding:6px;text-align:center">${bomEsc(unitOf(b))}</td>
+        <td style="padding:6px;text-align:center">${ed ? `<button onclick="bomRollToggle('${bomEsc(b.materialCode)}','${b.materialCat}','${bomEsc(String(b.materialName || '').replace(/'/g, ''))}')" style="padding:2px 8px;border-radius:6px;border:1px solid #CBD5E1;background:${isRollIssue(b.materialCode, b.materialCat) ? '#FEF3C7' : '#fff'};cursor:pointer;font-size:12px">${isRollIssue(b.materialCode, b.materialCat) ? '🧵 롤(LOT) 통째' : '소요량만큼'}</button>` : (isRollIssue(b.materialCode, b.materialCat) ? '🧵 롤 통째' : '소요량만큼')}</td>
+        <td style="padding:6px;text-align:right">${ed ? `<button onclick="bomDel(${b.id})" title="삭제" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:15px">✕</button>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="6" class="empty">아직 BOM이 없습니다 — 아래에서 자재를 추가하세요</td></tr>'}</tbody></table>
+    ${ed && rows.length ? '<div style="text-align:right;margin-top:8px"><button onclick="bomSaveEdits()" id="bom-save-btn" style="padding:7px 16px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">💾 소요량 수정 저장</button></div>' : ''}
+    ${ed ? `<div style="margin-top:14px;border-top:1px dashed #CBD5E1;padding-top:10px">
+      <div style="font-weight:700;margin-bottom:6px">➕ 자재 추가 / Thêm NVL</div>
+      <input id="bom-add-q" placeholder="자재 코드·품명 검색 (예: COIL, NOMEX)" oninput="renderBomAdd()" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px">
+      <div id="bom-add-list" style="max-height:300px;overflow:auto;margin-top:6px"></div>
+      <div style="text-align:right;margin-top:6px"><button onclick="bomAddSubmit()" id="bom-add-btn" style="padding:7px 16px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;cursor:pointer">➕ 입력한 자재 추가</button></div>
+      <div style="font-size:11.5px;color:#64748b;margin-top:4px">테이프(Roll)는 1개당 mm로 넣으면 롤로 바꿔 저장 · 와이어 등 kg 자재는 1개당 kg</div></div>` : ''}
+    <div id="bom-err" style="display:none;color:#b91c1c;margin-top:6px;font-weight:600"></div>`;
+  if (ed) renderBomAdd();
+}
+function renderBomAdd(){
+  const el = document.getElementById('bom-add-list'); if (!el || !BOM_SEL) return;
+  const q = ((document.getElementById('bom-add-q') || {}).value || '').toLowerCase().trim();
+  const have = new Set(bomRowsOf(BOM_SEL.code, BOM_SEL.cat).map(b => b.materialCode + '|' + b.materialCat));
+  let pool = allRows().filter(r => r.cat !== 'TP' && r.code !== BOM_SEL.code && !have.has(r.code + '|' + r.cat) && r.active !== false);
+  if (BOM_SEL.cat === 'BTP' && !q) pool = pool.filter(r => /COIL/i.test(r.name));
+  if (q) pool = pool.filter(r => String(r.code).toLowerCase().includes(q) || String(r.name).toLowerCase().includes(q));
+  el.innerHTML = pool.slice(0, 150).map(r => `<div style="display:flex;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid #F1F5F9;font-size:12.5px">
+    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${bomEsc(r.name)} (${bomEsc(r.code)})">${bomEsc(r.name)} <span style="color:#94A3B8;font-family:monospace;font-size:11px">${bomEsc(r.code)} · ${r.cat}</span></span>
+    <input class="bom-add-qty" data-code="${bomEsc(r.code)}" data-cat="${r.cat}" data-name="${bomEsc(r.name)}" data-unit="${bomEsc(r.unit || '')}" ${bomIsTape(r) ? `data-tape="1" data-roll="${bomRollLen(r)}" placeholder="1개당 mm"` : `placeholder="1개당 ${bomEsc(r.unit || '')}"`} type="number" step="any" style="width:100px;padding:3px 6px;border:1px solid #CBD5E1;border-radius:6px"></div>`).join('')
+    || `<div style="color:#94A3B8;font-size:12px;padding:4px">${BOM_SEL.cat === 'BTP' && !q ? 'COIL 자재가 없습니다 — 위에서 검색하세요' : '검색 결과가 없습니다'}</div>`;
+}
+function bomErr(t){ const e = document.getElementById('bom-err'); if (e) { e.textContent = t || ''; e.style.display = t ? 'block' : 'none'; } }
+async function bomReload(){ await loadBOM(); renderBomTab(); }
+async function bomAddSubmit(){
+  if (!bomCanEdit() || !BOM_SEL) return; bomErr('');
+  const p = allRows().find(r => r.code === BOM_SEL.code && r.cat === BOM_SEL.cat) || {code: BOM_SEL.code, name: BOM_SEL.code, cat: BOM_SEL.cat};
+  const rows = [...document.querySelectorAll('#bom-add-list .bom-add-qty')].map(i => { let q = parseFloat(i.value); if (i.dataset.tape === '1' && q > 0) q = +(q / ((+i.dataset.roll || 33) * 1000)).toFixed(8);
+    return {code: i.dataset.code, cat: i.dataset.cat, name: i.dataset.name, unit: i.dataset.unit, q}; }).filter(r => r.q > 0);
+  if (!rows.length) { bomErr('소요량을 입력한 자재가 없습니다.'); return; }
+  const g = withButtonGuard('#bom-add-btn', '⏳ 저장 중...'); if (g === null) return;
+  try { for (const r of rows) { const res = await retrySafe(() => api('addBOMItem', {productCode: p.code, productName: p.name, productCat: p.cat, materialCode: r.code, materialName: r.name, materialCat: r.cat, materialUnit: r.unit, qtyPerUnit: r.q, token: ADMIN_TOKEN, user: CURRENT_USER || ''}));
+      if (!res || !res.ok) { bomErr(`"${r.name}" 저장 실패: ` + ((res && res.error) || '알 수 없는 오류')); break; } } }
+  finally { g.release(); }
+  await bomReload();
+}
+// 소요량 수정 = 새 값으로 추가한 뒤 옛 줄 삭제 (서버에 수정 기능이 없음 — 추가가 실패하면 옛 줄은 그대로 남는다)
+async function bomSaveEdits(){
+  if (!bomCanEdit() || !BOM_SEL) return; bomErr('');
+  const ch = [...document.querySelectorAll('#bom-detail .bom-ed')].map(i => ({b: (BOM || []).find(x => String(x.id) === String(i.dataset.id)), q: parseFloat(i.value)})).filter(x => x.b && Math.abs((+x.b.qtyPerUnit || 0) - x.q) > 1e-12);
+  if (!ch.length) { bomErr('바뀐 소요량이 없습니다.'); return; }
+  if (ch.some(x => !(x.q > 0))) { bomErr('소요량은 0보다 커야 합니다. 빼려면 ✕로 삭제하세요.'); return; }
+  if (!confirm(`소요량 ${ch.length}건을 바꿉니다.\n\n${ch.map(x => `• ${x.b.materialName}: ${+x.b.qtyPerUnit} → ${x.q}`).join('\n')}\n\n진행 중인 작업지시의 생산 가능 수량·소요량 계산에도 바로 적용됩니다.`)) return;
+  const g = withButtonGuard('#bom-save-btn', '⏳ 저장 중...'); if (g === null) return;
+  try { for (const {b, q} of ch) {
+      const a = await retrySafe(() => api('addBOMItem', {productCode: b.productCode, productName: b.productName, productCat: effectiveBOMCat(b), materialCode: b.materialCode, materialName: b.materialName, materialCat: b.materialCat, materialUnit: b.materialUnit, qtyPerUnit: q, token: ADMIN_TOKEN, user: CURRENT_USER || ''}));
+      if (!a || !a.ok) { bomErr(`"${b.materialName}" 저장 실패: ` + ((a && a.error) || '')); break; }
+      const d = await retrySafe(() => api('deleteBOMItem', {id: b.id, token: ADMIN_TOKEN}));
+      if (!d || !d.ok) { bomErr(`"${b.materialName}" 옛 소요량 삭제 실패 — 같은 자재가 두 줄이면 옛 줄을 ✕로 지우세요.`); break; } } }
+  finally { g.release(); }
+  await bomReload();
+}
+async function bomDel(id){
+  if (!bomCanEdit()) return; const b = (BOM || []).find(x => String(x.id) === String(id)); if (!b) return;
+  if (!confirm(`"${b.materialName}" 소요량(1개당 ${+b.qtyPerUnit})을 이 모델 BOM에서 뺄까요?`)) return;
+  const d = await retrySafe(() => api('deleteBOMItem', {id, token: ADMIN_TOKEN}));
+  if (!d || !d.ok) { alert('삭제 실패: ' + ((d && d.error) || '')); return; }
+  await bomReload();
+}
+async function bomRollToggle(code, cat, name){ await toggleRollIssue(code, cat, name); renderBomTab(); }
 
 async function deleteBOMItemUI(id) {
   if (!isAdmin) { alert('관리자 로그인이 필요합니다.'); return; }
