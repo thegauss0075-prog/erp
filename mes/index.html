@@ -230,9 +230,9 @@ function erpCall(action, data, token){
 }
 // MES 적용 범위 (여기 없는 제품은 ERP 실적 입력을 그대로 씀) — ERP index.html의 isMesWO와 같은 규칙으로 맞출 것
 //   · 200kW PCDU: 전체
-//   · 솔루엠 3.2KW OUT-L: 2026-12-21(월) 이후 ERP에서 만든 작업지시부터 (그 전 작업지시는 ERP에서 마감)
+//   · 솔루엠 3.2KW OUT-L: 반제품(BTP) 2026-12-19, 완제품 2026-12-21(월) 이후 ERP에서 만든 작업지시부터 (그 전 작업지시는 ERP에서 마감)
 const MES_SCOPE = [{t: s => /PCDU/i.test(s)},
-  {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2026-12-21'}];
+  {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2026-12-21', fromBTP: '2026-12-19'}];   // ✅ [2026-12-19] 반제품(권선)은 12/19부터
 const inScope = (code, name) => { if (!name && code && typeof M !== 'undefined') { const c = String(code), w = (M.wo || []).find(x => x.code === c) || (M.erpItems || []).find(x => x.code === c) || (M.wo || []).find(x => x.code === c.replace(/-BTP$/i, '')) || (M.erpItems || []).find(x => x.code === c.replace(/-BTP$/i, '')); if (w) name = w.name; }   // 공정 순서처럼 코드만 있을 때는 작업지시의 품명으로 판단
   const s = String(code || '') + ' ' + String(name || ''); return MES_SCOPE.some(x => x.t(s)); };   // 품목 기준 (공정 순서는 시작일 전에 미리 등록 가능)
 // ✅ [2026-12-10] 모델 구분 — 공정 코드(권선·디핑·특성검사)를 여러 모델이 같이 쓰므로 표준서·패트롤·자격을 모델별로 가른다
@@ -245,7 +245,8 @@ const fitsModel = (txt, w) => { if (!w) return true; const tg = MODEL_TAGS.filte
 const skKey = (pc, w) => { const m = modelKey(w); return !m || m === 'PCDU' ? pc : pc + '@' + m; };
 const skPC = () => skKey(S.proc, woOf(S.wo));
 const woInScope = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || ''), id = +(w.id || w.wo_id) || 0;
-  return MES_SCOPE.some(x => x.t(s) && (!x.from || !id || id >= new Date(x.from + 'T00:00:00+07:00').getTime())); };
+  const isB = String(w.cat || '').toUpperCase() === 'BTP' || /-BTP$/i.test(w.code || '');
+  return MES_SCOPE.some(x => { const f = (isB && x.fromBTP) || x.from; return x.t(s) && (!f || !id || id >= new Date(f + 'T00:00:00+07:00').getTime()); }); };
 async function syncWO(silent){
   const r = await erpCall('getWorkOrders', {});
   if (!r || !r.ok) { if (!silent) alert('ERP 작업지시를 받지 못했습니다: ' + (r && r.error)); return; }
