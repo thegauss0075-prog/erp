@@ -6030,7 +6030,8 @@ function qcRollsInput(){ const a = qcRollsParse(document.getElementById('qc-roll
   if (!a.length) { info.textContent = ''; return; }
   const sum = +a.reduce((x, y) => x + y, 0).toFixed(3), lot = document.getElementById('qc-lot').value.trim() || 'LOT';
   document.getElementById('qc-total-qty').value = sum; info.style.color = '#1d4ed8';
-  info.textContent = `롤 ${a.length}개 · 합계 ${sum} → 입고 ${a.map((x, i) => `${lot}-R${i + 1} (${x})`).join(', ')}`; }
+  { const sm = document.getElementById('qc-sample'); if (sm) { sm.value = a.length; try { suggestQCResult(); } catch (e) {} } }   // 와이어: 샘플수량 = 롤 수 (롤마다 1m 시료)
+  info.textContent = `롤 ${a.length}개 · 합계 ${sum} · 샘플수량 ${a.length}(롤 수) → 입고 ${a.map((x, i) => `${lot}-R${i + 1} (${x})`).join(', ')}`; }
 async function autoInboundRollsFromQC(qcBody, rolls, unit) {
   const dt = vnDt(), base = Date.now(), inv = qcInvNoOf(qcBody);
   const entries = rolls.map((q, i) => ({ id: base + i, type: 'in', code: qcBody.code, name: qcBody.name, cat: qcBody.cat, unit: unit || '', qty: q,
