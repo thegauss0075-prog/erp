@@ -8756,6 +8756,10 @@ async function printWOQR(id) {
 //    구분할 수 있게 접두어를 다르게 뒀다.
 // 시트에서 날짜는 Date 객체/문자열로 올 수 있다 → yyyy-MM-dd
 function qcExpiryStr(v){ if (!v) return ''; const s = String(v); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const d = new Date(v); if (isNaN(d)) return ''; const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
+// ✅ [2026-12-19] QR 글자를 영문(ASCII)으로만 — 한 글자라도 ASCII 밖이면 qrcode.js가 UTF-8 BOM(EF BB BF)을 앞에 넣어
+//    키보드식 스캐너가 "ï»¿MAT: …", "0.8mm Ã 6.0mm"처럼 깨뜨리고 MES가 MAT 라벨로 못 알아본다
+function qrAscii(v){ return String(v || '').replace(/[×✕]/g, 'x').replace(/±/g, '+-').replace(/[μµ]/g, 'u').replace(/[Ωω]/g, 'ohm').replace(/[°º]/g, 'deg').replace(/[–—]/g, '-')
+  .normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim(); }
 async function printQCLotQR(id) {
   const r = (QC || []).find(q => q.id === id);
   if (!r) return;
@@ -8767,7 +8771,7 @@ async function printQCLotQR(id) {
   const exS = qcExpiryStr(r.expiry);
   // 유효기간이 있으면 QR 끝에 ":E20270131"을 붙인다 → MES가 찍는 순간 기한 지난 LOT을 막는다
   // ✅ [2026-11-10] QR에 품명도 넣는다: "MAT: 코드 : LOT [: E유효기간] | 품명" (읽기 좋게 띄어 씀) — MES는 | 앞만 읽으므로 예전 라벨도 그대로 쓸 수 있다
-  const qrName = String(r.name || '').replace(/[|\r\n]/g, ' ').trim().slice(0, 60);
+  const qrName = qrAscii(r.name).slice(0, 60);   // ✅ [2026-12-19] QR은 영문·숫자만 — ×·한글 등이 있으면 QR 앞에 UTF-8 표시(BOM)가 붙어 스캐너에 'ï»¿MAT…', 'Ã—'로 찍힌다
   new QRCode(holder, { text: `MAT: ${r.code||''} : ${r.lot||''}${exS ? ' : E' + exS.replace(/-/g, '') : ''}${qrName ? ' | ' + qrName : ''}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
   await new Promise(res => setTimeout(res, 60));
   const img = holder.querySelector('img') || holder.querySelector('canvas');
@@ -20455,7 +20459,7 @@ async function qmSampleLabel(id){
   try { await mesLoadQrGenLib(); } catch (e) { alert('QR 코드 생성 기능을 불러오지 못했습니다. 인터넷 연결을 확인해주세요.'); return; }
   const holder = document.createElement('div'); holder.style.cssText = 'position:fixed;left:-9999px;top:-9999px'; document.body.appendChild(holder);
   const kind = /NG/.test(r.kind) ? 'NG' : /OK/.test(r.kind) ? 'OK' : 'LIMIT';
-  new QRCode(holder, {text: `MS: ${r.code || r.id} : E${String(exp).replace(/-/g, '')} | ${kind} ${String(r.model || r.name || '').replace(/[|\r\n]/g, ' ').slice(0, 50)}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M});
+  new QRCode(holder, {text: `MS: ${r.code || r.id} : E${String(exp).replace(/-/g, '')} | ${qrAscii(kind + ' ' + (r.model || r.name || '')).slice(0, 50)}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M});
   await new Promise(res => setTimeout(res, 60));
   const img = holder.querySelector('img') || holder.querySelector('canvas'), src = img && (img.tagName === 'CANVAS' ? img.toDataURL('image/png') : img.src);
   document.body.removeChild(holder); if (!src) { alert('QR 코드 생성에 실패했습니다.'); return; }

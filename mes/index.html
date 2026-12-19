@@ -760,7 +760,7 @@ let FD = null;
 // ERP 수입검사 LOT 라벨 QR은 "MAT:자재코드:LOT" 형식 → 자재코드와 LOT으로 나눠 저장
 //   유효기간이 있는 자재는 "MAT:자재코드:LOT:E20270131" (E + 유효기간)
 // ✅ [2026-12-19] 와이어 롤 라벨은 "MAT: 코드 : LOT : R2 [: E유효기간] | 품명" — 롤 번호(R2)는 roll로 따로 저장한다
-function parseLot(v){ v = String(v||'').trim().split('|')[0].trim(); let p = v.split(':').map(x => x.trim());   // | 뒤는 품명(라벨 QR, 2026-11-10)
+function parseLot(v){ v = String(v||'').replace(/^(\uFEFF|ï»¿)+/, '').trim().split('|')[0].trim(); let p = v.split(':').map(x => x.trim());   // | 뒤는 품명(라벨 QR, 2026-11-10)
   if (p[0] !== 'MAT' || p.length < 3) return {lot: v};
   let exp = '', roll = '';
   const e = p.length >= 4 && /^E(\d{4})(\d{2})(\d{2})$/.exec(p[p.length - 1]);
@@ -2417,6 +2417,7 @@ function koToEn(s){ return String(s || '').replace(/[ㄱ-ㆎ가-힣]/g, ch => { 
   return KO_KEY[ch] || ch; }); }
 document.addEventListener('keydown', e => { const t = e.target;
   if (e.key !== 'Enter' || !t || t.tagName !== 'INPUT' || !/^(scan|sd-lot|fd-lot|rp-lot|c4-lot|sd-slot-\d+)$/.test(t.id || '')) return;
+  if (/^(\uFEFF|ï»¿)/.test(t.value)) t.value = t.value.replace(/^(\uFEFF|ï»¿)+/, '');   // 옛 라벨 QR 앞의 UTF-8 BOM이 깨져 들어온 것
   if (/[ㄱ-ㆎ가-힣]/.test(t.value)) { t.value = koToEn(t.value); toast('⌨️ 한글 입력 상태로 스캔되어 영문으로 바꿨습니다. 한/영 키로 영문으로 바꿔 두세요.', 4000); } }, true);
 
 // ✅ [2026-12-11] 화면 숫자 키패드 — 태블릿에 바코드 스캐너(키보드로 인식)가 연결되면 안드로이드가 화면 키보드를 숨겨서
