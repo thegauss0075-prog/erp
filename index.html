@@ -8780,11 +8780,11 @@ async function printQCLotQR(id) {
   if (!src) { alert('QR 코드 생성에 실패했습니다.'); return; }
   // ✅ [2026-12-19] 와이어 롤 라벨: 롤마다 "MAT: 코드 : LOT : R2 [: E유효기간] | 품명" QR — MES가 롤 번호(R2)를 따로 저장해
   //    완제품 LOT → 권선기 → 롤까지 추적한다. 롤 QR은 R1~R30을 미리 만들어 둔다.
-  const rollQ = [];
+  const rollQ = [], rollW = qcRollsOf(r.note);
   for (let k = 1; k <= 30; k++) { const hd = document.createElement('div'); hd.style.cssText = 'position:fixed;left:-9999px;top:-9999px'; document.body.appendChild(hd);
-    new QRCode(hd, { text: `MAT: ${r.code||''} : ${qcLotBase(r.lot)}-R${k}${exS ? ' : E' + exS.replace(/-/g, '') : ''}${qrName ? ' | ' + qrName : ''}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
+    new QRCode(hd, { text: `MAT: ${r.code||''} : ${qcLotBase(r.lot)}-R${k}${exS ? ' : E' + exS.replace(/-/g, '') : ''}${qrName ? ' | ' + qrName : ''}${rollW[k - 1] ? ' | ' + rollW[k - 1] + 'kg' : ''}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });   // 롤 중량도 QR에 (MES는 첫 | 앞만 읽어 영향 없음)
     const cv = hd.querySelector('canvas'); rollQ.push(cv ? cv.toDataURL('image/png') : ''); document.body.removeChild(hd); }
-  const rollW = qcRollsOf(r.note), isWire = rollW.length > 0;   // 롤 단위로 입고된 LOT만 롤 라벨을 기본으로 켠다
+  const isWire = rollW.length > 0;   // 롤 단위로 입고된 LOT만 롤 라벨을 기본으로 켠다
 
   // ✅ 라벨 프린터용: 장수·라벨 크기를 고르고 한 번에 인쇄 (라벨 1장 = 인쇄 1페이지, 박스 번호 n/N)
   const w = window.open('', '_blank', 'width=560,height=720');
