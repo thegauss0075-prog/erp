@@ -659,7 +659,7 @@ async function startJob2(w){
   const mach = sd.mach, lots = sd.lots, wk = sd.worker;
   const dup = M.rec.find(r => r.status === 'running' && r.wo_id === w.wo_id && r.process_code === S.proc && r.worker_code === wk && (r.machine_code || '') === (mach || ''));
   if (dup) { toast(`⏱ ${workName(wk)}이(가) ${hm(dup.start_at)}에 시작한 작업이 있습니다. 위 "진행 중"에서 종료하세요.`, 3500); return; }
-  lotMemSet(w, lots);
+  lotMemSet(w, lots, mach);
   const more = (sd.more || []).filter(c => c && c !== mach);
   const row = {wo_id: w.wo_id, order_no: w.order_no, item_code: w.code, item_name: w.name, process_code: S.proc, machine_code: mach || null, ...(more.length ? {extra_machines: more} : {}), worker_code: wk, start_at: new Date().toISOString(), status: 'running', lots_in: lots.map(parseLot), lot_out: w.lot || null, device: S.device};
   const r = await dbWrite({t: 'insert', table: 'prod_records', row});
@@ -706,7 +706,7 @@ function startDlg(w){
   const busy = c => (M.mach.find(m => m.code === c) || {}).batch ? null : M.rec.find(r => r.status === 'running' && r.machine_code === c);   // 동시 투입 설비(경화로)는 사용 중 경고 안 함
   return new Promise(res => {
     const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'sd'; document.body.appendChild(ov);
-    const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) st.lots.push(v); draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
+    const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) { st.lots = rollReplace(st.lots, v); st.lots.push(v); } draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
     const draw = () => { ov.innerHTML = `<div class="box"><h2>▶ 작업 시작 <span class="vi">Bắt đầu</span></h2><div class="muted" style="margin-bottom:10px">${E(w.order_no)} · ${E(w.name)} · ${E(procName(S.proc))}</div>
       ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code || st.more.includes(m.code) ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
       <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}${(o => o.length ? `<span class="muted" style="font-weight:400;font-size:12px"> · 오늘 근태: ${o.map(x => E(x.name) + ' ' + (ATT_NM[attCode(x.code)] || attCode(x.code))).join(', ')}</span>` : '')(M.work.filter(x => x.active !== false && attOff(x.code)))}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
@@ -733,7 +733,7 @@ function startDlg(w){
       if (b.dataset.c !== undefined && b.dataset.c && st.mach && st.mach !== b.dataset.c && mType(b.dataset.c) !== mType(st.mach)) {   // 다른 종류 설비 → 같이 선택 (다시 누르면 해제)
         const c = b.dataset.c; if (st.more.includes(c)) st.more = st.more.filter(x => x !== c); else { st.more = st.more.filter(x => mType(x) !== mType(c)).concat(c); } draw(); if (st.more.includes(c)) needChk(c); return; }
       if (b.dataset.c !== undefined && b.dataset.c && st.more.includes(b.dataset.c)) { st.more = st.more.filter(x => x !== b.dataset.c); draw(); return; }
-      if (b.dataset.c !== undefined) { if (!b.dataset.c) st.more = []; st.mach = b.dataset.c; if (st.mach && mw(st.mach) && wkList.some(x => x.code === mw(st.mach))) st.worker = mw(st.mach); draw(); needChk(st.mach); return; }
+      if (b.dataset.c !== undefined) { if (!b.dataset.c) st.more = []; st.mach = b.dataset.c; rollSwap(st, w); if (st.mach && mw(st.mach) && wkList.some(x => x.code === mw(st.mach))) st.worker = mw(st.mach); draw(); needChk(st.mach); return; }
       if (b.dataset.go) {
         const pend = $('sd-lot').value.trim(); if (pend) add(pend);
         SL.forEach((x, k) => { const pv = $('sd-slot-' + k) && $('sd-slot-' + k).value.trim(); if (pv) setSlot(k, pv); });
@@ -751,7 +751,7 @@ function startDlg(w){
         if (st.mach) LS.set('mes_mw|' + st.mach, st.worker);
         ov.remove(); res({mach: st.mach, more: st.more.slice(), lots: [...slot.filter(Boolean), ...st.lots], worker: st.worker});
       } };
-    if (ms.length === 1 && !busy(ms[0].code)) st.mach = ms[0].code;   // 설비가 1대뿐이면 자동 선택
+    if (ms.length === 1 && !busy(ms[0].code)) { st.mach = ms[0].code; rollSwap(st, w); }   // 설비가 1대뿐이면 자동 선택
     draw(); if (st.mach && needChk(st.mach)) {} else setTimeout(() => { const nx = slot.findIndex(z => !z), f = $(nx >= 0 ? 'sd-slot-' + nx : 'sd-lot'); f && f.focus(); }, 50);
   });
 }
@@ -759,13 +759,17 @@ let FD = null;
 // 공정·품목별로 마지막에 찍은 자재 LOT을 태블릿이 기억 → 다음 실적에 자동으로 넣는다 (LOT이 바뀔 때만 다시 찍음)
 // ERP 수입검사 LOT 라벨 QR은 "MAT:자재코드:LOT" 형식 → 자재코드와 LOT으로 나눠 저장
 //   유효기간이 있는 자재는 "MAT:자재코드:LOT:E20270131" (E + 유효기간)
-function parseLot(v){ v = String(v||'').trim().split('|')[0].trim(); const p = v.split(':').map(x => x.trim());   // | 뒤는 품명(라벨 QR, 2026-11-10)
+// ✅ [2026-12-19] 와이어 롤 라벨은 "MAT: 코드 : LOT : R2 [: E유효기간] | 품명" — 롤 번호(R2)는 roll로 따로 저장한다
+function parseLot(v){ v = String(v||'').trim().split('|')[0].trim(); let p = v.split(':').map(x => x.trim());   // | 뒤는 품명(라벨 QR, 2026-11-10)
   if (p[0] !== 'MAT' || p.length < 3) return {lot: v};
-  const e = /^E(\d{4})(\d{2})(\d{2})$/.exec(p[p.length - 1]);
-  if (e && p.length >= 4) return {code: p.slice(1, -2).join(':'), lot: p[p.length - 2], exp: `${e[1]}-${e[2]}-${e[3]}`};
-  return {code: p.slice(1, -1).join(':'), lot: p[p.length - 1]}; }
-const lotRaw = l => l.code ? `MAT:${l.code}:${l.lot}${l.exp ? ':E' + l.exp.replace(/-/g, '') : ''}` : l.lot;
-const lotChip = v => { const l = (typeof lotInfo === 'function' ? lotInfo : parseLot)(v), t = ymd(new Date()); return E(l.lot) + (l.code ? ` <span class="muted">${E(l.code)}</span>` : '') + (l.exp ? ` <span style="color:${l.exp < t ? 'var(--bad)' : lotDays(l.exp) <= 7 ? '#B45309' : 'var(--sub)'};font-size:12px">~${E(l.exp)}</span>` : ''); };
+  let exp = '', roll = '';
+  const e = p.length >= 4 && /^E(\d{4})(\d{2})(\d{2})$/.exec(p[p.length - 1]);
+  if (e) { exp = `${e[1]}-${e[2]}-${e[3]}`; p = p.slice(0, -1); }
+  if (p.length >= 4 && /^R\d{1,2}$/i.test(p[p.length - 1])) { roll = p[p.length - 1].toUpperCase(); p = p.slice(0, -1); }
+  const o = {code: p.slice(1, -1).join(':'), lot: p[p.length - 1]};
+  if (roll) o.roll = roll; if (exp) o.exp = exp; return o; }
+const lotRaw = l => l.code ? `MAT:${l.code}:${l.lot}${l.roll ? ':' + l.roll : ''}${l.exp ? ':E' + l.exp.replace(/-/g, '') : ''}` : l.lot;
+const lotChip = v => { const l = (typeof lotInfo === 'function' ? lotInfo : parseLot)(v), t = ymd(new Date()); return E(l.lot) + (l.roll ? ` <b style="background:#111;color:#fff;border-radius:4px;padding:0 5px;font-size:12px">${E(l.roll)}</b>` : '') + (l.code ? ` <span class="muted">${E(l.code)}</span>` : '') + (l.exp ? ` <span style="color:${l.exp < t ? 'var(--bad)' : lotDays(l.exp) <= 7 ? '#B45309' : 'var(--sub)'};font-size:12px">~${E(l.exp)}</span>` : ''); };
 const lotDays = exp => Math.floor((new Date(exp + 'T23:59:59') - Date.now()) / 864e5);
 // 자재 LOT을 넣기 전에 유효기간 확인: 지났으면 막고, 7일 이내면 알림
 // 반제품 작업지시서 QR(작업지시 번호)을 찍으면 그 작업지시의 LOT(반제품 LOT)으로 바꿔 넣는다
@@ -799,7 +803,16 @@ function lotMem(w){ let a = []; try { a = JSON.parse(localStorage.getItem(lotKey
   const gone = a.filter(v => { const l = lotInfo(v); return (l.exp && lotDays(l.exp) < 0) || l.qc === '불합격'; });   // 기억해 둔 LOT도 유효기간이 지나면 빼고 알린다
   if (gone.length) setTimeout(() => toast(`⛔ 유효기간 지난 LOT ${gone.map(v => parseLot(v).lot).join(', ')}은(는) 뺐습니다. 새 자재를 찍으세요.`, 5000), 300);
   return a.filter(v => !gone.includes(v)); }
-function lotMemSet(w, lots){ try { localStorage.setItem(lotKey(w), JSON.stringify(lots)); } catch (e) {} }
+function lotMemSet(w, lots, mach){ const hasR = v => !!parseLot(v).roll;
+  try { localStorage.setItem(lotKey(w), JSON.stringify((lots || []).filter(v => !hasR(v)))); } catch (e) {}   // 롤 라벨(R1…)은 설비마다 따로 기억 — 다른 권선기로 옮겨 가지 않게
+  if (mach) try { localStorage.setItem(lotKey(w) + '|' + mach, JSON.stringify((lots || []).filter(hasR))); } catch (e) {} }
+// 새 롤을 찍으면 같은 자재·같은 LOT의 이전 롤은 뺀다 (롤 교체) — 다른 LOT의 롤과 동시에 쓰는 경우는 그대로 둔다
+function rollReplace(list, v){ const n = parseLot(v); if (!n.roll) return list; const nc = String(n.code || '').toUpperCase();
+  const out = list.filter(x => { const o = parseLot(x); return !(o.roll && String(o.code || '').toUpperCase() === nc && o.lot === n.lot); });
+  if (out.length < list.length) toast(`🧵 롤 교체 → ${n.lot} ${n.roll}`, 3000); return out; }
+// ✅ [2026-12-19] 설비를 고르면 그 설비에 마지막으로 걸었던 롤로 바꿔 넣는다 (WIND-01=R1, WIND-02=R2 …)
+function rollSwap(st, w){ if (!st || !st.mach) return; let m = []; try { m = JSON.parse(localStorage.getItem(lotKey(w) + '|' + st.mach) || '[]'); } catch (e) {}
+  st.lots = st.lots.filter(v => !parseLot(v).roll).concat(m.filter(v => { const l = lotInfo(v); return !(l.exp && lotDays(l.exp) < 0) && l.qc !== '불합격'; })); }
 const lotReq = w => !!(routeOf(w).find(p => p.code === S.proc) || {}).lot_required;
 // 입력 단위: 예) WIRE 재단은 "가닥"으로 세고 2가닥 = 단품 1개 → 저장은 단품(EA) 기준
 const unitOf = w => { const p = routeOf(w).find(x => x.code === S.proc) || {}; return {name: p.unit_per > 1 ? (p.unit_name || '개') : '', per: p.unit_per > 1 ? p.unit_per : 1}; };
@@ -827,7 +840,7 @@ function fdRender(){
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn big" onclick="$('fd').remove()">취소</button><button class="btn ok big" onclick="fdSave()">✔ 저장 / Lưu</button></div></div>`;
 }
 function fdKey(k){ const f = FD, cur = String(f[f.f] || ''); f[f.f] = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : (cur === '0' ? '' : cur) + k; if (k === 'C' || k === '⌫' || +f.ng === 0) {} fdRender(); }
-function fdLot(v){ v = String(v||'').trim(); const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !FD.lots.includes(v) && lotOk(v)) FD.lots.push(v); fdRender(); setTimeout(() => $('fd-lot') && $('fd-lot').focus(), 30); }
+function fdLot(v){ v = String(v||'').trim(); const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !FD.lots.includes(v) && lotOk(v)) { FD.lots = rollReplace(FD.lots, v); FD.lots.push(v); } fdRender(); setTimeout(() => $('fd-lot') && $('fd-lot').focus(), 30); }
 async function fdSave(){
   const f = FD, u = unitOf(f.wo), rawG = +f.good || 0, rawN = +f.ng || 0, good = rawG / u.per, ng = rawN / u.per;
   if (!good && !ng && !(f.id && !f.partial && partOf(f.id).n)) { alert('양품 또는 불량 수량을 넣어주세요.'); return; }
@@ -850,7 +863,7 @@ async function fdSave(){
     r = await dbWrite({t: 'update', table: 'prod_records', match: {id: f.id}, row: {end_at: now, good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, ...(rawNote || prevDay ? {note: [rawNote || (prevDay ? r0.note : ''), prevDay ? `전날 시작 ${String(r0.start_at || r0.created_at).slice(0, 10)}` : ''].filter(Boolean).join(' · ')} : {}), ...(prevDay ? {created_at: now} : {}), status: 'done', updated_at: now}}); }
   else r = await dbWrite({t: 'insert', table: 'prod_records', row: {wo_id: f.wo.wo_id, order_no: f.wo.order_no, item_code: f.wo.code, item_name: f.wo.name, process_code: S.proc, worker_code: S.worker, machine_code: mach || null, start_at: new Date().toISOString(), end_at: new Date().toISOString(), good_qty: good, ng_qty: ng, ng_reason: f.reason || null, lots_in: lots, note: rawNote, lot_out: f.wo.lot || null, status: 'done', device: S.device}});
   if (!r) return;
-  lotMemSet(f.wo, f.lots);
+  lotMemSet(f.wo, f.lots, f.mach);
   if (!f.partial && f.id) { const rr = M.rec.find(x => x.id === f.id) || f.run || {}; for (const c of [rr.machine_code, ...(rr.extra_machines || [])]) await machIdleIfFree(c, f.id); }
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
 }
@@ -1568,7 +1581,7 @@ async function loadReport(){
     RP._c4 = M.c4.filter(c => c.applied_at && all.some(([, x]) => (!c.process_code || c.process_code === x.process_code) && String(x.created_at) >= String(c.applied_at)));
     try { const tr = await sb.from('test_results').select('sn,end_time,result,vals,source_file,wo_no').eq('lot', RP.lot).order('end_time').limit(20000); RP._tr = tr.error ? null : (tr.data || []); } catch (e) { RP._tr = null; }
     cols = ['구분','일시','작업지시','품목','공정','작업자','설비','양품','불량','투입 자재 LOT'];
-    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), workName(x.worker_code), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
+    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), workName(x.worker_code), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.roll ? '-' + l.roll : '') + (l.code ? ` (${l.code})` : '')).join(', ')]);
   }
   RPD = {cols, rows};
   const numC = i => rows.length && typeof rows[0][i] === 'number';
