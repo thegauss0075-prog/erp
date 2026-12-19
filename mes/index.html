@@ -765,11 +765,13 @@ function parseLot(v){ v = String(v||'').trim().split('|')[0].trim(); let p = v.s
   let exp = '', roll = '';
   const e = p.length >= 4 && /^E(\d{4})(\d{2})(\d{2})$/.exec(p[p.length - 1]);
   if (e) { exp = `${e[1]}-${e[2]}-${e[3]}`; p = p.slice(0, -1); }
-  if (p.length >= 4 && /^R\d{1,2}$/i.test(p[p.length - 1])) { roll = p[p.length - 1].toUpperCase(); p = p.slice(0, -1); }
+  if (p.length >= 4 && /^R\d{1,2}$/i.test(p[p.length - 1])) { roll = p[p.length - 1].toUpperCase(); p = p.slice(0, -1); p[p.length - 1] += '-' + roll; }   // 옛 형식 ": R2" → LOT-R2
   const o = {code: p.slice(1, -1).join(':'), lot: p[p.length - 1]};
-  if (roll) o.roll = roll; if (exp) o.exp = exp; return o; }
-const lotRaw = l => l.code ? `MAT:${l.code}:${l.lot}${l.roll ? ':' + l.roll : ''}${l.exp ? ':E' + l.exp.replace(/-/g, '') : ''}` : l.lot;
-const lotChip = v => { const l = (typeof lotInfo === 'function' ? lotInfo : parseLot)(v), t = ymd(new Date()); return E(l.lot) + (l.roll ? ` <b style="background:#111;color:#fff;border-radius:4px;padding:0 5px;font-size:12px">${E(l.roll)}</b>` : '') + (l.code ? ` <span class="muted">${E(l.code)}</span>` : '') + (l.exp ? ` <span style="color:${l.exp < t ? 'var(--bad)' : lotDays(l.exp) <= 7 ? '#B45309' : 'var(--sub)'};font-size:12px">~${E(l.exp)}</span>` : ''); };
+  const rm = /-(R\d{1,2})$/i.exec(o.lot); if (rm) o.roll = rm[1].toUpperCase();   // ERP 재고 LOT과 같은 "공급사LOT-R2" — 수입검사는 공급사 LOT으로 찾는다
+  if (exp) o.exp = exp; return o; }
+const lotBase = lot => String(lot || '').replace(/-R\d{1,2}$/i, '');
+const lotRaw = l => l.code ? `MAT:${l.code}:${l.lot}${l.exp ? ':E' + l.exp.replace(/-/g, '') : ''}` : l.lot;
+const lotChip = v => { const l = (typeof lotInfo === 'function' ? lotInfo : parseLot)(v), t = ymd(new Date()); return (l.roll ? E(lotBase(l.lot)) + ` <b style="background:#111;color:#fff;border-radius:4px;padding:0 5px;font-size:12px">${E(l.roll)}</b>` : E(l.lot)) + (l.code ? ` <span class="muted">${E(l.code)}</span>` : '') + (l.exp ? ` <span style="color:${l.exp < t ? 'var(--bad)' : lotDays(l.exp) <= 7 ? '#B45309' : 'var(--sub)'};font-size:12px">~${E(l.exp)}</span>` : ''); };
 const lotDays = exp => Math.floor((new Date(exp + 'T23:59:59') - Date.now()) / 864e5);
 // 자재 LOT을 넣기 전에 유효기간 확인: 지났으면 막고, 7일 이내면 알림
 // 반제품 작업지시서 QR(작업지시 번호)을 찍으면 그 작업지시의 LOT(반제품 LOT)으로 바꿔 넣는다
@@ -782,14 +784,14 @@ async function qcxLoad(force){
   if (!force && Date.now() - _qcxAt < 5 * 60e3) return; _qcxAt = Date.now();
   const r = await erpCall('getQCLog', {}); if (!r || !r.ok) { _qcxAt = 0; return; }
   const m = {}; (r.data || []).filter(x => x.inspType === '수입검사' && x.site !== 'HQ').forEach(x => { m[qcxKey(x.code, x.lot)] = {exp: qcxDate(x.expiry), result: x.result || ''}; }); QCX = m; }
-function lotInfo(v){ const l = parseLot(v); const q = l.code ? QCX[qcxKey(l.code, l.lot)] : null;
+function lotInfo(v){ const l = parseLot(v); const q = l.code ? (QCX[qcxKey(l.code, l.lot)] || QCX[qcxKey(l.code, lotBase(l.lot))]) : null;
   if (q && q.exp && (!l.exp || q.exp < l.exp)) l.exp = q.exp;   // ERP에 기록된 유효기간이 우선(더 이른 날짜)
   if (q) l.qc = q.result; return l; }
 function lotOk(v){ const l = lotInfo(v);
   // ✅ [2026-11-16] 스캐너가 글자를 빠뜨려 LOT가 잘못 읽히는 경우를 잡는다 (예: "20261111-07 | COER…" → "20261111-0C66…")
   //    새 라벨은 "MAT: 코드 : LOT | 품명"이라 | 가 없으면 끝까지 못 읽은 것 / ERP 수입검사 기록에도 없으면 다시 찍게 한다
   { const raw = String(v || '').trim();
-    if (/^MAT/i.test(raw) && l.code && !/(\s(BTP|TP)|-BTP)$/i.test(l.code) && Object.keys(QCX).length && !QCX[qcxKey(l.code, l.lot)]) {
+    if (/^MAT/i.test(raw) && l.code && !/(\s(BTP|TP)|-BTP)$/i.test(l.code) && Object.keys(QCX).length && !QCX[qcxKey(l.code, l.lot)] && !QCX[qcxKey(l.code, lotBase(l.lot))]) {
       const msg = raw.includes('|')
         ? `⚠️ ERP 수입검사 기록에 없는 LOT입니다.\nLOT không có trong kiểm tra đầu vào ERP.\n\n${l.code} · LOT ${l.lot}\n\n라벨을 다시 확인하세요. 그래도 이 LOT로 쓰려면 [확인]`
         : `⚠️ 라벨이 끝까지 읽히지 않은 것 같습니다 (LOT: ${l.lot}).\nMã chưa đọc hết — hãy quét lại.\n\n[취소]를 누르고 라벨을 다시 찍으세요.\n(이 LOT가 맞으면 [확인])`;
@@ -808,8 +810,8 @@ function lotMemSet(w, lots, mach){ const hasR = v => !!parseLot(v).roll;
   if (mach) try { localStorage.setItem(lotKey(w) + '|' + mach, JSON.stringify((lots || []).filter(hasR))); } catch (e) {} }
 // 새 롤을 찍으면 같은 자재·같은 LOT의 이전 롤은 뺀다 (롤 교체) — 다른 LOT의 롤과 동시에 쓰는 경우는 그대로 둔다
 function rollReplace(list, v){ const n = parseLot(v); if (!n.roll) return list; const nc = String(n.code || '').toUpperCase();
-  const out = list.filter(x => { const o = parseLot(x); return !(o.roll && String(o.code || '').toUpperCase() === nc && o.lot === n.lot); });
-  if (out.length < list.length) toast(`🧵 롤 교체 → ${n.lot} ${n.roll}`, 3000); return out; }
+  const out = list.filter(x => { const o = parseLot(x); return !(o.roll && String(o.code || '').toUpperCase() === nc && lotBase(o.lot) === lotBase(n.lot)); });
+  if (out.length < list.length) toast(`🧵 롤 교체 → ${n.lot}`, 3000); return out; }
 // ✅ [2026-12-19] 설비를 고르면 그 설비에 마지막으로 걸었던 롤로 바꿔 넣는다 (WIND-01=R1, WIND-02=R2 …)
 function rollSwap(st, w){ if (!st || !st.mach) return; let m = []; try { m = JSON.parse(localStorage.getItem(lotKey(w) + '|' + st.mach) || '[]'); } catch (e) {}
   st.lots = st.lots.filter(v => !parseLot(v).roll).concat(m.filter(v => { const l = lotInfo(v); return !(l.exp && lotDays(l.exp) < 0) && l.qc !== '불합격'; })); }
@@ -1581,7 +1583,7 @@ async function loadReport(){
     RP._c4 = M.c4.filter(c => c.applied_at && all.some(([, x]) => (!c.process_code || c.process_code === x.process_code) && String(x.created_at) >= String(c.applied_at)));
     try { const tr = await sb.from('test_results').select('sn,end_time,result,vals,source_file,wo_no').eq('lot', RP.lot).order('end_time').limit(20000); RP._tr = tr.error ? null : (tr.data || []); } catch (e) { RP._tr = null; }
     cols = ['구분','일시','작업지시','품목','공정','작업자','설비','양품','불량','투입 자재 LOT'];
-    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), workName(x.worker_code), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.roll ? '-' + l.roll : '') + (l.code ? ` (${l.code})` : '')).join(', ')]);
+    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), workName(x.worker_code), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
   }
   RPD = {cols, rows};
   const numC = i => rows.length && typeof rows[0][i] === 'number';

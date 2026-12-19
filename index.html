@@ -1230,6 +1230,11 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <div class="ov-fr" id="qc-total-wrap" style="display:none;background:#eff6ff;border-radius:8px;padding:8px 10px;border-left:3px solid #1d4ed8">
       <label id="qc-total-label">총 입고수량 * (합격 시 이 수량만큼 자동으로 입고 처리되어 재고가 늘어납니다)</label>
       <input id="qc-total-qty" type="number" placeholder="0">
+      <div id="qc-rolls-wrap" style="display:none;margin-top:8px">
+        <label>🧵 롤별 중량 (와이어 · 롤 단위 입고) — 쉼표로 구분, 예: 101.2, 100.8, 102.0 <span style="color:#64748b">/ Khối lượng từng cuộn</span></label>
+        <input id="qc-rolls" placeholder="비워 두면 LOT 전체로 1건 입고" oninput="qcRollsInput()">
+        <div id="qc-rolls-info" style="font-size:12px;color:#1d4ed8;margin-top:3px"></div>
+      </div>
     </div>
     <div class="ov-fr" id="qc-expiry-wrap" style="display:none"><label>⏳ 유효기간 (에폭시·솔더·접착제 등 기한 있는 자재만 · 라벨에 인쇄되고 MES에서 기한 지난 LOT은 투입이 막힙니다)</label><input id="qc-expiry" type="date"></div>
     <div class="ov-fr"><label>샘플수량 * (검사용 — 재고에는 반영되지 않습니다)</label><input id="qc-sample" type="number" placeholder="0"></div>
@@ -5362,6 +5367,7 @@ async function openAddQC(presetType, site) {
   document.getElementById('qc-core-maker').value = '';
   document.getElementById('qc-wo').innerHTML = '<option value="">연결 안 함</option>';
   document.getElementById('qc-total-qty').value = '';
+  { const e = document.getElementById('qc-rolls'); if (e) { e.value = ''; e.disabled = false; } const i = document.getElementById('qc-rolls-info'); if (i) i.textContent = ''; }
   document.getElementById('qc-sample').value = '';
   document.getElementById('qc-defect').value = '';
   document.getElementById('qc-result').value = '합격';
@@ -5389,6 +5395,7 @@ function onQCTypeChange() {
   const needsTotal = (type === '수입검사' || type === '출하검사');
   document.getElementById('qc-total-wrap').style.display = needsTotal ? 'block' : 'none';
   document.getElementById('qc-expiry-wrap').style.display = type === '수입검사' ? 'block' : 'none';
+  { const rw = document.getElementById('qc-rolls-wrap'); if (rw) rw.style.display = type === '수입검사' ? 'block' : 'none'; }
   const label = document.getElementById('qc-total-label');
   if (type === '출하검사') {
     label.textContent = '총 입고수량 * (출하검사 합격 시 이 수량만큼 자동으로 완제품 입고 처리되어 재고가 늘어납니다)';
@@ -5567,6 +5574,7 @@ async function openEditQC(id) {
   fillQCWoOptions(r.code);
   document.getElementById('qc-wo').value = r.workOrderId || '';
   document.getElementById('qc-total-qty').value = r.totalQty || '';
+  { const e = document.getElementById('qc-rolls'), rl = qcRollsOf(r.note); if (e) { e.value = rl.join(', '); e.disabled = true; e.title = '롤별 입고는 신규 등록 때만 — 이미 입고된 롤 중량은 입출고 이력에서 조정합니다'; } const i = document.getElementById('qc-rolls-info'); if (i) i.textContent = rl.length ? `롤 ${rl.length}개로 입고됨 (${qcLotBase(r.lot)}-R1 ~ R${rl.length})` : ''; }
   document.getElementById('qc-sample').value = r.sampleQty || '';
   document.getElementById('qc-defect').value = r.defectQty || '';
   document.getElementById('qc-result').value = r.result || '합격';
@@ -5645,6 +5653,14 @@ async function submitQC() {
     totalQty = parseFloat(document.getElementById('qc-total-qty').value);
     if (!totalQty || totalQty <= 0) { errEl.textContent = '총 입고수량을 입력해주세요.'; errEl.style.display='block'; return; }
   }
+  // ✅ [2026-12-19] 와이어 롤 단위 입고: 롤별 중량을 넣으면 합계가 총 입고수량과 같아야 한다 (수입검사는 LOT 1건, 입고는 롤마다 LOT-R1, R2…)
+  const qcRolls = inspType === '수입검사' ? qcRollsParse((document.getElementById('qc-rolls') || {}).value) : [];
+  if (qcRolls === null) { errEl.textContent = '⚠️ 롤별 중량은 0보다 큰 숫자를 쉼표로 구분해 입력하세요 (예: 101.2, 100.8).'; errEl.style.display='block'; return; }
+  if (qcRolls.length) {
+    const sum = +qcRolls.reduce((a, b) => a + b, 0).toFixed(3);
+    if (Math.abs(sum - totalQty) > 0.001) { errEl.textContent = `⚠️ 롤별 중량 합계 ${sum} 이(가) 총 입고수량 ${totalQty} 과(와) 다릅니다.`; errEl.style.display='block'; return; }
+    if (!document.getElementById('qc-lot').value.trim()) { errEl.textContent = '⚠️ 롤 단위 입고는 LOT을 입력해야 합니다 (공급사 LOT).'; errEl.style.display='block'; return; }
+  }
 
   // ✅ [사용자 요청으로 변경] 예전엔 수입검사(원자재KR)/출하검사(완제품)일 때 첨부파일이
   //    없으면 저장 자체를 막았는데, 이제는 어떤 검사유형·품목이든 첨부파일 없이도
@@ -5714,7 +5730,8 @@ async function submitQC() {
   const result = document.getElementById('qc-result').value;
   const makerNames = {C:'CHANGSUNG', P:'POCO', E:'ELECTRO M', A:'ACHROMAT'};
   // ✅ [2026-12-07] 수정 저장 때 자동 태그([A등급]·[인보이스]·[CORE 제조사]·[비중/두께 실측] 등)가 두 번 붙던 문제 — 기존 태그를 모두 지우고 다시 붙인다
-  let noteVal = document.getElementById('qc-note').value.replace(/\[(?:[ABC]등급|등급 미지정|공급사: [^\]]*|인보이스: [^\]]*|CORE 제조사: [^\]]*|비중 실측 [^\]]*|두께 실측 [^\]]*)\]\s*/g, '').trim();
+  let noteVal = document.getElementById('qc-note').value.replace(/\[(?:[ABC]등급|등급 미지정|공급사: [^\]]*|인보이스: [^\]]*|CORE 제조사: [^\]]*|비중 실측 [^\]]*|두께 실측 [^\]]*|롤 \d+개: [^\]]*)\]\s*/g, '').trim();
+  if (qcRolls.length) noteVal = `${noteVal} ${qcRollsTag(qcRolls)}`.trim();
   if (isCoreMat && coreMaker) {
     noteVal = `[CORE 제조사: ${makerNames[coreMaker]||coreMaker}] ${noteVal}`.trim();
   }
@@ -6001,7 +6018,35 @@ function applyInboundTxLocally(txEntry) {
 // ✅ 수입검사/출하검사 합격 시, 실제 입고(재고 증가) 거래를 자동으로 생성한다.
 //    카테고리에 따라 완제품/반제품은 'tp-in', 원자재 등은 'in' 타입으로 정확히 구분해서
 //    기록해야 이후 LOT 잔여 계산·이력 추적이 다른 화면과 일관되게 맞는다.
+// ✅ [2026-12-19] 와이어 롤 단위 입고 — 수입검사는 공급사 LOT 1건(LOT별 n 샘플), 재고 입고는 롤마다 따로(LOT-R1, LOT-R2…)
+//    롤별 중량은 검사 기록 비고에 [롤 3개: 101.2/100.8/102] 로 남기고, 그걸 읽어 입고·라벨에 쓴다.
+const QC_ROLL_RE = /-R(\d{1,2})$/i;
+const qcLotBase = lot => String(lot || '').replace(QC_ROLL_RE, '');
+function qcRollsParse(v){ v = String(v || '').trim(); if (!v) return []; const a = v.split(/[,，/\s]+/).filter(Boolean).map(Number); return a.length && a.every(x => isFinite(x) && x > 0) ? a : null; }
+const qcRollsTag = a => `[롤 ${a.length}개: ${a.map(x => +x.toFixed(3)).join('/')}]`;
+function qcRollsOf(note){ const m = /\[롤 \d+개: ([^\]]*)\]/.exec(String(note || '')); return m ? (qcRollsParse(m[1].replace(/\//g, ',')) || []) : []; }
+function qcRollsInput(){ const a = qcRollsParse(document.getElementById('qc-rolls').value), info = document.getElementById('qc-rolls-info'); if (!info) return;
+  if (a === null) { info.style.color = '#b91c1c'; info.textContent = '숫자만 쉼표로 구분해 입력하세요'; return; }
+  if (!a.length) { info.textContent = ''; return; }
+  const sum = +a.reduce((x, y) => x + y, 0).toFixed(3), lot = document.getElementById('qc-lot').value.trim() || 'LOT';
+  document.getElementById('qc-total-qty').value = sum; info.style.color = '#1d4ed8';
+  info.textContent = `롤 ${a.length}개 · 합계 ${sum} → 입고 ${a.map((x, i) => `${lot}-R${i + 1} (${x})`).join(', ')}`; }
+async function autoInboundRollsFromQC(qcBody, rolls, unit) {
+  const dt = vnDt(), base = Date.now(), inv = qcInvNoOf(qcBody);
+  const entries = rolls.map((q, i) => ({ id: base + i, type: 'in', code: qcBody.code, name: qcBody.name, cat: qcBody.cat, unit: unit || '', qty: q,
+    note: `[수입검사 합격] QC 자동입고 · 롤 ${i + 1}/${rolls.length}` + (inv ? ` [INV ${inv}]` : ''), lot: `${qcLotBase(qcBody.lot)}-R${i + 1}`, dt, dest: '' }));
+  let fail = 0;
+  for (const e of entries) {
+    let res = await retrySafe(() => api('addTx', { ...e, token: ADMIN_TOKEN, user: CURRENT_USER || '' }));
+    if ((!res || !res.ok) && await txVerifySaved(e.id)) res = { ok: true };
+    if (res && res.ok) applyInboundTxLocally(e); else fail++;
+  }
+  if (fail) { alert(`⚠️ 품질검사는 저장되었지만 롤 ${rolls.length}개 중 ${fail}개의 자동 입고가 실패했습니다.\n입출고 이력에서 빠진 롤(LOT-R번호)을 확인해 수동으로 입고해 주세요.`); return false; }
+  return true;
+}
 async function autoInboundFromQC(qcBody, totalQty, unit) {
+  const rolls = qcBody.inspType === '수입검사' && qcBody.lot ? qcRollsOf(qcBody.note) : [];
+  if (rolls.length) return autoInboundRollsFromQC(qcBody, rolls, unit);
   const dt = vnDt();
   const txType = ['TP','BTP'].includes(qcBody.cat) ? 'tp-in' : 'in';
   const txEntry = {
@@ -6040,12 +6085,13 @@ async function retryQCInbound(id) {
     const unit = (allRows().find(x => x.code === r.code) || {}).unit || '';
     const txType = ['TP','BTP'].includes(r.cat) ? 'tp-in' : 'in';
     const totalQty = +r.totalQty || 0;
-    const already = await findMatchingTxSince({ type: txType, code: r.code, lot: r.lot || '', qty: totalQty }, +r.id || 0);
+    const rr = r.inspType === '수입검사' && r.lot ? qcRollsOf(r.note) : [];
+    const already = await findMatchingTxSince(rr.length ? { type: 'in', code: r.code, lot: qcLotBase(r.lot) + '-R1', qty: rr[0] } : { type: txType, code: r.code, lot: r.lot || '', qty: totalQty }, +r.id || 0);
     let inboundOk, consumeResult = null;
     if (already) {
       inboundOk = true;
     } else {
-      inboundOk = await autoInboundFromQC({ inspType: r.inspType, code: r.code, name: r.name, cat: r.cat, lot: r.lot }, totalQty, unit);
+      inboundOk = await autoInboundFromQC({ inspType: r.inspType, code: r.code, name: r.name, cat: r.cat, lot: r.lot, note: r.note, invoiceNo: r.invoiceNo }, totalQty, unit);
       if (inboundOk && r.inspType === '출하검사' && r.cat === 'BTP' && r.workOrderId) {
         consumeResult = await autoConsumeBOMMaterials({ code: r.code, cat: r.cat }, totalQty, r.workOrderId, r.workOrderNo);
       }
@@ -6655,7 +6701,7 @@ function renderWOTraceLists() {
     //    첨부파일(성적서 등)이 있으면 LOT 앞에 초록색 클립 아이콘으로 바로 열어볼
     //    수 있게 링크한다. 첨부가 없으면 회색으로 표시해서 색만 보고도 "첨부 없음"
     //    상태를 한눈에 알 수 있게 한다 (QC 목록 화면과 동일한 방식).
-    const qcMatch = r.lot ? QC.find(q => q.inspType === '수입검사' && q.code === r.code && q.lot === r.lot && q.attachmentUrl) : null;
+    const qcMatch = r.lot ? QC.find(q => q.inspType === '수입검사' && q.code === r.code && (q.lot === r.lot || q.lot === qcLotBase(r.lot)) && q.attachmentUrl) : null;
     const qcLink = qcMatch
       ? `<a href="${qcMatch.attachmentUrl}" target="_blank" title="수입검사 첨부파일: ${qcMatch.attachmentName||'파일'} (검사일 ${fmtDt(qcMatch.inspDate)})" style="text-decoration:none;color:#16a34a;margin-right:4px">${CLIP_SVG}</a>`
       : `<span title="연결된 수입검사 첨부파일 없음" style="color:#cbd5e1;margin-right:4px;cursor:default">${CLIP_SVG}</span>`;
@@ -6693,7 +6739,7 @@ function renderWOTraceDocs(materials) {
   // 수입검사: 투입자재 LOT과 매칭
   (materials || []).forEach(m => {
     if (!m.lot) return;
-    const q = QC.find(x => x.inspType === '수입검사' && x.code === m.code && x.lot === m.lot && x.attachmentUrl);
+    const q = QC.find(x => x.inspType === '수입검사' && x.code === m.code && (x.lot === m.lot || x.lot === qcLotBase(m.lot)) && x.attachmentUrl);
     if (q && !docs.some(d => d.id === q.id)) {
       docs.push({ ...q, typeLabel: '수입검사', typeColor: '#0d9488', extra: `${m.name} (${m.code})` });
     }
@@ -8588,15 +8634,15 @@ async function printQCLotQR(id) {
   //    완제품 LOT → 권선기 → 롤까지 추적한다. 롤 QR은 R1~R30을 미리 만들어 둔다.
   const rollQ = [];
   for (let k = 1; k <= 30; k++) { const hd = document.createElement('div'); hd.style.cssText = 'position:fixed;left:-9999px;top:-9999px'; document.body.appendChild(hd);
-    new QRCode(hd, { text: `MAT: ${r.code||''} : ${r.lot||''} : R${k}${exS ? ' : E' + exS.replace(/-/g, '') : ''}${qrName ? ' | ' + qrName : ''}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
+    new QRCode(hd, { text: `MAT: ${r.code||''} : ${qcLotBase(r.lot)}-R${k}${exS ? ' : E' + exS.replace(/-/g, '') : ''}${qrName ? ' | ' + qrName : ''}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
     const cv = hd.querySelector('canvas'); rollQ.push(cv ? cv.toDataURL('image/png') : ''); document.body.removeChild(hd); }
-  const isWire = /COIL|WIRE|와이어|코일/i.test(String(r.name || '')) || /^kg$/i.test(String(r.unit || ''));
+  const rollW = qcRollsOf(r.note), isWire = rollW.length > 0;   // 롤 단위로 입고된 LOT만 롤 라벨을 기본으로 켠다
 
   // ✅ 라벨 프린터용: 장수·라벨 크기를 고르고 한 번에 인쇄 (라벨 1장 = 인쇄 1페이지, 박스 번호 n/N)
   const w = window.open('', '_blank', 'width=560,height=720');
   if (!w) { alert('팝업이 차단되었습니다. 브라우저의 팝업 차단을 해제해주세요.'); return; }
   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const info = {src, rollQ, isWire, name: esc(r.name), code: esc(r.code), lot: esc(r.lot), qty: r.totalQty ? Number(r.totalQty).toLocaleString() : '', date: esc(String(r.inspDate || '').slice(0, 10)), exp: esc(exS)};
+  const info = {src, rollQ, isWire, rollW, rollN: rollW.length, name: esc(r.name), code: esc(r.code), lot: esc(r.lot), qty: r.totalQty ? Number(r.totalQty).toLocaleString() : '', date: esc(String(r.inspDate || '').slice(0, 10)), exp: esc(exS)};
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>LOT 라벨 - ${info.lot}</title>
     <style id="pg"></style>
     <style>body{margin:0;font-family:-apple-system,"Malgun Gothic",sans-serif}
@@ -8631,14 +8677,15 @@ async function printQCLotQR(id) {
         let h = '';
         for (let i = 1; i <= n; i++) h += '<div class="lb" style="width:' + W + 'mm;height:' + H + 'mm;font-size:' + (f * 0.8).toFixed(1) + 'pt"><img src="' + (rl ? I.rollQ[i - 1] : I.src) + '" style="width:' + q + 'mm;height:' + q + 'mm"><div class="tx">'
           + '<div class="nm" style="font-size:' + f.toFixed(1) + 'pt">' + I.name + '</div><div class="cd">' + I.code + '</div>'
-          + '<div class="lt" style="font-size:' + (f * (H > 30 ? 1.15 : 0.95)).toFixed(1) + 'pt">LOT ' + I.lot + (rl ? ' <span style="background:#000;color:#fff;padding:0 1.5mm">R' + i + '</span>' : '') + '</div>'
+          + '<div class="lt" style="font-size:' + (f * (H > 30 ? 1.15 : 0.95)).toFixed(1) + 'pt">LOT ' + I.lot + (rl ? '-<span style="background:#000;color:#fff;padding:0 1.5mm">R' + i + '</span>' : '') + '</div>'
+          + (rl && I.rollW[i - 1] ? '<div class="cd" style="font-weight:800">' + I.rollW[i - 1] + ' kg</div>' : '')
           + (I.exp ? '<div style="font-weight:900;font-size:' + (f * 1.05).toFixed(1) + 'pt;margin-top:1mm;border:1.5px solid #000;display:inline-block;padding:0 1.5mm">유효 ~' + I.exp + '</div>' : '')
           + ((I.qty || I.date) && H > 30 ? '<div class="cd">' + (I.date ? '입고 ' + I.date : '') + (I.qty ? ' · 총 ' + I.qty : '') + '</div>' : '')
           + (bx && n > 1 ? '<div class="bx" style="font-size:' + f.toFixed(1) + 'pt">' + (rl ? 'ROLL ' : 'BOX ') + i + ' / ' + n + '</div>' : '') + '</div></div>';
         document.getElementById('labels').innerHTML = h;
       }
       try { const v = localStorage.getItem('lotlbl_sz'); if (v) document.getElementById('sz').value = v; } catch (e) {}
-      document.getElementById('rl').checked = !!I.isWire;
+      document.getElementById('rl').checked = !!I.isWire; if (I.rollN) document.getElementById('n').value = I.rollN;
       ['n','sz','bx','rl'].forEach(id => document.getElementById(id).addEventListener('input', draw));
       draw(); setTimeout(() => { const e = document.getElementById('n'); e.focus(); e.select(); }, 50);
     <\/script>
@@ -20894,7 +20941,7 @@ async function qcLotDocs(id){
         ownQC(bw || {code: m.code, lot: m.lot}).forEach(q => out.push(row(q, '반제품 검사')));
         out.push(...matRows(bw, depth + 1)); return; }
       if (!m.lot || m.lot === '__nolot__') { out.push(miss(m, 'LOT 미지정 투입 — 수입검사 연결 불가')); return; }
-      const q = (QC || []).filter(x => x.inspType === '수입검사' && x.code === m.code && x.lot === m.lot);
+      const q = (QC || []).filter(x => x.inspType === '수입검사' && x.code === m.code && (x.lot === m.lot || x.lot === qcLotBase(m.lot)));
       if (!q.length) out.push(miss(m, '수입검사 기록 없음'));
       else q.forEach(x => out.push(row(x, x.attachmentUrl ? '' : '<span style="color:#b91c1c">성적서 첨부 없음</span>')));
     });
