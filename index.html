@@ -6845,7 +6845,7 @@ function renderWOTraceLists() {
     //    첨부파일(성적서 등)이 있으면 LOT 앞에 초록색 클립 아이콘으로 바로 열어볼
     //    수 있게 링크한다. 첨부가 없으면 회색으로 표시해서 색만 보고도 "첨부 없음"
     //    상태를 한눈에 알 수 있게 한다 (QC 목록 화면과 동일한 방식).
-    const qcMatch = r.lot ? QC.find(q => q.inspType === '수입검사' && q.code === r.code && (q.lot === r.lot || q.lot === qcLotBase(r.lot)) && q.attachmentUrl) : null;
+    const qcMatch = r.lot ? QC.find(q => q.inspType === '수입검사' && q.code === r.code && (String(q.lot) === String(r.lot) || String(q.lot) === qcLotBase(r.lot)) && q.attachmentUrl) : null;
     const qcLink = qcMatch
       ? `<a href="${qcMatch.attachmentUrl}" target="_blank" title="수입검사 첨부파일: ${qcMatch.attachmentName||'파일'} (검사일 ${fmtDt(qcMatch.inspDate)})" style="text-decoration:none;color:#16a34a;margin-right:4px">${CLIP_SVG}</a>`
       : `<span title="연결된 수입검사 첨부파일 없음" style="color:#cbd5e1;margin-right:4px;cursor:default">${CLIP_SVG}</span>`;
@@ -6883,7 +6883,7 @@ function renderWOTraceDocs(materials) {
   // 수입검사: 투입자재 LOT과 매칭
   (materials || []).forEach(m => {
     if (!m.lot) return;
-    const q = QC.find(x => x.inspType === '수입검사' && x.code === m.code && (x.lot === m.lot || x.lot === qcLotBase(m.lot)) && x.attachmentUrl);
+    const q = QC.find(x => x.inspType === '수입검사' && x.code === m.code && (String(x.lot) === String(m.lot) || String(x.lot) === qcLotBase(m.lot)) && x.attachmentUrl);
     if (q && !docs.some(d => d.id === q.id)) {
       docs.push({ ...q, typeLabel: '수입검사', typeColor: '#0d9488', extra: `${m.name} (${m.code})` });
     }
@@ -21111,7 +21111,7 @@ async function qcLotDocs(id){
         ownQC(bw || {code: m.code, lot: m.lot}).forEach(q => out.push(row(q, '반제품 검사')));
         out.push(...matRows(bw, depth + 1)); return; }
       if (!m.lot || m.lot === '__nolot__') { out.push(miss(m, 'LOT 미지정 투입 — 수입검사 연결 불가')); return; }
-      const q = (QC || []).filter(x => x.inspType === '수입검사' && x.code === m.code && (x.lot === m.lot || x.lot === qcLotBase(m.lot)));
+      const q = (QC || []).filter(x => x.inspType === '수입검사' && x.code === m.code && (String(x.lot) === String(m.lot) || String(x.lot) === qcLotBase(m.lot)));
       if (!q.length) out.push(miss(m, '수입검사 기록 없음'));
       else q.forEach(x => out.push(row(x, x.attachmentUrl ? '' : '<span style="color:#b91c1c">성적서 첨부 없음</span>')));
     });
