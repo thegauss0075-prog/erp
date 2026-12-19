@@ -8825,7 +8825,7 @@ async function printQCLotQR(id) {
         let h = '';
         for (let i = 1; i <= n; i++) h += '<div class="lb" style="width:' + W + 'mm;height:' + H + 'mm;font-size:' + (f * 0.8).toFixed(1) + 'pt"><img src="' + (rl ? I.rollQ[i - 1] : I.src) + '" style="width:' + q + 'mm;height:' + q + 'mm"><div class="tx">'
           + '<div class="nm" style="font-size:' + f.toFixed(1) + 'pt">' + I.name + '</div><div class="cd">' + I.code + '</div>'
-          + '<div class="lt" style="font-size:' + (f * (H > 30 ? 1.15 : 0.95)).toFixed(1) + 'pt">LOT ' + I.lot + (rl ? '-<span style="background:#000;color:#fff;padding:0 1.5mm">R' + i + '</span>' : '') + '</div>'
+          + '<div class="lt" style="font-size:' + (f * (H > 30 ? 1.15 : 0.95)).toFixed(1) + 'pt">LOT ' + I.lot + (rl ? '-<span style="border:2px solid #000;color:#000;font-weight:900;padding:0 1mm;margin-left:0.5mm">R' + i + '</span>' : '') + '</div>'
           + (rl && I.rollW[i - 1] ? '<div class="cd" style="font-weight:800">' + I.rollW[i - 1] + ' kg</div>' : '')
           + (I.exp ? '<div style="font-weight:900;font-size:' + (f * 1.05).toFixed(1) + 'pt;margin-top:1mm;border:1.5px solid #000;display:inline-block;padding:0 1.5mm">유효 ~' + I.exp + '</div>' : '')
           + ((I.qty || I.date) && H > 30 ? '<div class="cd">' + (I.date ? '입고 ' + I.date : '') + (I.qty ? ' · 총 ' + I.qty : '') + '</div>' : '')
