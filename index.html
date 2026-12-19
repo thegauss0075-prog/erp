@@ -7676,7 +7676,7 @@ function computeActiveLots(code, inType, outType, cat) {
   const activeLots = Object.entries(lotMap)
     .map(([lot, d]) => ({lot, remain: Math.round((d.inQty - d.outQty)*1000)/1000, inQty: d.inQty, outQty: d.outQty, dt: d.dt}))
     .filter(d => d.remain > 0.0005)
-    .sort((a,b) => a.dt.localeCompare(b.dt));
+    .sort((a,b) => String(a.dt).localeCompare(String(b.dt)) || String(a.lot).localeCompare(String(b.lot), undefined, {numeric: true}));   // 같은 날 입고(롤 R1·R2·R3)는 번호 순
 
   // LOT 없이 입고된 잔여 수량
   const noLotIn     = allTx.filter(t=>t.type===inType  && !t.lot).reduce((s,t)=>s+(+t.qty||0),0);
