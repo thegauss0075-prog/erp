@@ -5172,7 +5172,7 @@ function _renderQCBody() {
   const txOldest = Math.min(...(txLog || []).map(t => new Date(t.dt).getTime()).filter(x => x > 0));
   const qcNoInbound = r => r.result === '합격' && ['출하검사', '수입검사'].includes(r.inspType) && r.site !== 'HQ' && r.lot && !/재고 미반영/.test(String(r.note || ''))
     && new Date(r.inspDate || r.createdAt).getTime() >= txOldest + 864e5
-    && !(txLog || []).some(t => (t.type === 'tp-in' || t.type === 'in') && t.code === r.code && lotNorm(t.lot) === lotNorm(r.lot));
+    && !(txLog || []).some(t => (t.type === 'tp-in' || t.type === 'in') && t.code === r.code && (lotNorm(t.lot) === lotNorm(r.lot) || lotNorm(qcLotBase(t.lot)) === lotNorm(r.lot)));   // 롤 단위 입고(LOT-R1…)도 입고 기록으로 본다
   body.innerHTML = sorted.map(r => {
     if (!r.inboundFailed && qcNoInbound(r)) r = {...r, inboundFailed: 'nolog'};
     const attachIcon = r.attachmentUrl
