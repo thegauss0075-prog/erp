@@ -12227,10 +12227,13 @@ function openTrace(code, catHint) {
   //    카테고리까지 맞춰서 거르고, 그렇지 않은 평범한 코드는 예전처럼 코드만으로
   //    전체 이력을 보여준다(오래된 카테고리 오기록도 놓치지 않도록).
   const codeSharedAcrossCats = pool.filter(r => r.code === code).length > 1;
-  const txs = codeSharedAcrossCats
-    ? txLog.filter(t => t.code === code && t.cat === item.cat).sort((a,b) => b.id - a.id)
-    : txLog.filter(t => t.code === code).sort((a,b) => b.id - a.id);
-  const ngTxs = ngLog.filter(t => t.code === code).sort((a,b) => b.id - a.id);
+  // ✅ [2026-12-19] 불량(NG) 재고조정(실사 등)은 txLog에 cat 'NG'로 남는다 — 원자재·완제품 화면의 LOT 집계·재고진단에서는
+  //    빼고 아래 불량(NG) 이력 섹션에 보여준다 (NPL03/L-01: 불량 실사 +9kg 이 원자재 '미출고 9kg'으로 보이던 문제)
+  const isNgTx = t => item.cat !== 'NG' && String(t.cat || '').toUpperCase() === 'NG';
+  const txs = (codeSharedAcrossCats
+    ? txLog.filter(t => t.code === code && t.cat === item.cat)
+    : txLog.filter(t => t.code === code && !isNgTx(t))).sort((a,b) => b.id - a.id);
+  const ngTxs = [...ngLog.filter(t => t.code === code), ...txLog.filter(t => t.code === code && isNgTx(t))].sort((a,b) => b.id - a.id);
   const inTxs  = txs.filter(t => ['in','tp-in'].includes(t.type));
   const outTxs = txs.filter(t => ['omt','otp'].includes(t.type));
   const inQty  = inTxs.reduce((s,t)  => s+(+t.qty||0), 0);
@@ -12440,11 +12443,11 @@ function openTrace(code, catHint) {
       <table style="width:100%;border-collapse:collapse;font-size:11px">
         <tbody>
           ${ngTxs.slice(0,10).map(t => {
-            const isIn = t.type==='ng-in';
+            const isIn = t.type==='ng-in' || (/adjust|sync-fix/.test(t.type) && +t.qty >= 0);
             return `<tr style="border-bottom:1px solid #fee2e2">
               <td style="padding:4px 6px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td>
               <td style="padding:4px 6px;color:#991b1b">${typeLabel[t.type]||t.type}</td>
-              <td style="padding:4px 6px;text-align:right;font-weight:700;color:${isIn?'#166534':'#b91c1c'}">${isIn?'+':'-'}${n(t.qty)} ${t.unit||''}</td>
+              <td style="padding:4px 6px;text-align:right;font-weight:700;color:${isIn?'#166534':'#b91c1c'}">${isIn?'+':'-'}${n(Math.abs(+t.qty||0))} ${t.unit||''}</td>
               <td style="padding:4px 6px;color:#888">${noteView(t.note)||'-'}</td>
             </tr>`;
           }).join('')}
