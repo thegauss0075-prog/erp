@@ -403,9 +403,15 @@ function loginView(){
     <p class="muted" style="margin-top:12px">비밀번호를 잊었으면 관리자(법인장)에게 초기화를 요청하세요.<br><span class="vi">Quên mật khẩu? Hãy nhờ quản trị viên đặt lại.</span></p>
     <p class="muted" style="margin-top:14px"><a href="#" onclick="event.preventDefault();LS.del('mes_sb_url');LS.del('mes_sb_key');location.reload()">서버 연결 다시 설정</a></p></div>`;
 }
+// ✅ [2026-12-19] 현장 현황판(TV 브라우저)에서 로그인이 아무 반응 없이 멈추던 문제 — 오류를 화면에 보이고, 서버·브라우저 정보를 같이 띄워 원인을 알 수 있게 한다
 async function doLogin(){
-  const r = await sb.auth.signInWithPassword({email: $('l-em').value.trim(), password: $('l-pw').value});
-  if (r.error) { $('l-err').textContent = '로그인 실패: ' + r.error.message; return; }
+  const er = $('l-err'), info = () => `\n[서버 ${(() => { try { return new URL(SB_URL).host; } catch (e) { return '?'; } })()} · ${(navigator.userAgent.match(/(Chrome|Firefox|Safari|Web0S|webOS|Tizen)[\/ ]?[\d.]*/g) || ['?']).join(' ')}]`;
+  er.style.whiteSpace = 'pre-line'; er.textContent = '⏳ 로그인 중… / Đang đăng nhập…';
+  let r;
+  try { r = await Promise.race([sb.auth.signInWithPassword({email: $('l-em').value.trim(), password: $('l-pw').value}), new Promise((_, rej) => setTimeout(() => rej(new Error('서버 응답 없음 (20초) — 인터넷·서버 주소 확인')), 20000))]); }
+  catch (e) { er.textContent = '로그인 실패: ' + (e && e.message || e) + info(); return; }
+  if (r.error) { er.textContent = '로그인 실패: ' + r.error.message + info(); return; }
+  er.textContent = '';
   $('l-pw').value = ''; boot();
 }
 // ── 🔑 비밀번호 변경 (본인) · 관리자 초기화 후에는 첫 로그인 때 반드시 변경
