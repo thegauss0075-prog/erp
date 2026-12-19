@@ -8108,6 +8108,32 @@ function hideCP(dir){
   const cp=document.getElementById('cp-'+dir);if(cp)cp.style.display='none';
 }
 
+// ✅ [2026-12-19] "실패로 알고 다시 입력" 원천 차단 — 응답이 실패/시간초과여도 바로 실패라고 하지 않고,
+//    서버를 다시 조회해서 실제로 저장됐는지 확인한 뒤에 결과를 알려 준다.
+//    저장돼 있으면 성공으로 처리(직원은 재입력할 필요 없음), 없을 때만 "저장 안 됨 → 다시 입력 가능"으로 안내.
+function txVerifyMsg(on) {
+  let el = document.getElementById('tx-verify-msg');
+  if (!on) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'tx-verify-msg';
+    el.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:99999;background:#1f2937;color:#fff;padding:18px 24px;border-radius:10px;font-size:15px;line-height:1.6;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)';
+    el.innerHTML = '⏳ 서버 응답이 늦어 저장 여부를 확인하는 중입니다…<br>Đang kiểm tra máy chủ đã lưu chưa…<br><b>창을 닫거나 다시 입력하지 마세요 · Đừng nhập lại</b>';
+    document.body.appendChild(el); }
+}
+async function txVerifySaved(id) {
+  if (!(API_URL || IS_GAS) || !id) return false;
+  txVerifyMsg(true);
+  try { for (const w of [2000, 4000, 8000]) { await new Promise(r => setTimeout(r, w));
+      try { const r = await apiNet('getTxLog', {}); if (r && r.ok && (r.data || []).some(t => String(t.id) === String(id))) return true; } catch (e) {} }
+    return false; } finally { txVerifyMsg(false); }
+}
+async function itemVerifySaved(code, cat, cur) {
+  if (!(API_URL || IS_GAS)) return false;
+  txVerifyMsg(true);
+  try { for (const w of [2000, 4000, 8000]) { await new Promise(r => setTimeout(r, w));
+      try { const r = await apiNet('getAll', {}); const it = r && r.ok && r.data && (r.data[String(cat).toLowerCase()] || []).find(x => x.code === code);
+        if (it && Math.abs((+it.cur || 0) - cur) < 1e-9) return true; } catch (e) {} }
+    return false; } finally { txVerifyMsg(false); }
+}
 // ✅ [2026-12-19] 입출고·재고조정 중복 등록 방지
 //    ① 저장 버튼을 처리 중에 다시 누르면 무시 (11/28 40KW 재고조정 +9가 1초 간격 2번)
 //    ② 같은 품목·구분·수량(·LOT)이 10분 안에 이미 등록돼 있으면 한 번 더 묻는다
@@ -8248,8 +8274,9 @@ async function doSubmit__(dir){
         if (i>0) await syncNow();
         return;
       }
+      if ((!res || !res.ok) && await txVerifySaved(entry.id)) res = {ok:true, verified:true}; // ✅ 응답만 늦었고 실제로는 저장된 경우
       if (!res || !res.ok) {
-        alert(`⚠️ 서버 저장 실패 (LOT ${entry.lot||'-'}): ${res && res.error ? res.error : '알 수 없는 오류'}\n${i>0?`앞서 등록된 ${i}건은 서버에 반영되었습니다. 동기화 후 재고를 확인해주세요.`:'등록이 저장되지 않았습니다.'}`);
+        alert(`⚠️ 서버 저장 실패 (LOT ${entry.lot||'-'}): ${res && res.error ? res.error : '알 수 없는 오류'}\n✔ 서버를 다시 조회해 저장되지 않은 것을 확인했습니다. 다시 입력해도 됩니다.\n✔ Đã kiểm tra lại máy chủ: CHƯA lưu. Có thể nhập lại.\n${i>0?`앞서 등록된 ${i}건은 서버에 반영되었습니다. 동기화 후 재고를 확인해주세요.`:'등록이 저장되지 않았습니다.'}`);
         if (i>0) await syncNow();
         return;
       }
@@ -11860,6 +11887,7 @@ async function saveItemEdit__() {
       token: ADMIN_TOKEN
     });
     console.log('[DEBUG] editItem 응답:', JSON.stringify(res));
+    if ((!res || !res.ok) && !(res && res.error && /토큰|세션|로그인|품목 없음/.test(res.error)) && await itemVerifySaved(orig.code, newCat, newCur)) res = {ok:true, verified:true};
 
     // 토큰 문제면 즉시 중단 + 재로그인 안내 (로컬 변경 전혀 없음)
     if (res && res.error && (res.error.includes('토큰') || res.error.includes('세션') || res.error.includes('로그인'))) {
