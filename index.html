@@ -8108,7 +8108,37 @@ function hideCP(dir){
   const cp=document.getElementById('cp-'+dir);if(cp)cp.style.display='none';
 }
 
-async function doSubmit(dir){
+// ✅ [2026-12-19] 입출고·재고조정 중복 등록 방지
+//    ① 저장 버튼을 처리 중에 다시 누르면 무시 (11/28 40KW 재고조정 +9가 1초 간격 2번)
+//    ② 같은 품목·구분·수량(·LOT)이 10분 안에 이미 등록돼 있으면 한 번 더 묻는다
+//       (6/30 라벨 5,000 사용 3번, 8/7 코어 240 사용 2번 같은 재입력 사고)
+const TX_DUP_MIN = 10;
+const TX_DUP_LBL = {in:'입고', omt:'자재 출고(사용)', otp:'완제품 출고', 'tp-in':'완제품 입고', adjust:'재고조정'};
+function txDupOK(type, code, qty, lot) {
+  const now = Date.now(), q = +qty || 0, L = String(lot || '');
+  const hit = (txLog || []).filter(t => t.type === type && t.code === code && Math.abs((+t.qty || 0) - q) < 1e-9
+    && (!L || L === '__nolot__' || String(t.lot || '') === L) && now - (+t.id || 0) >= 0 && now - (+t.id || 0) < TX_DUP_MIN * 60000)
+    .sort((a, b) => +b.id - +a.id)[0];
+  if (!hit) return true;
+  const min = Math.max(0, Math.round((now - +hit.id) / 60000));
+  return confirm(`⚠️ 같은 내용이 ${min ? min + '분' : '방금'} 전에 이미 등록되었습니다.\nĐã có giao dịch giống hệt ${min ? min + ' phút' : 'vừa'} trước.\n\n` +
+    `${TX_DUP_LBL[type] || type} · ${code}${hit.lot ? ' · LOT ' + hit.lot : ''} · ${q.toLocaleString()} · ${hit.user || ''}\n\n` +
+    `한 번 더 등록할까요? (중복이면 [취소])\nĐăng ký thêm lần nữa? (Nếu trùng, bấm [Hủy])`);
+}
+let TX_BUSY = {};
+async function txOnce(key, fn) {
+  if (TX_BUSY[key]) return;
+  TX_BUSY[key] = true;
+  try { return await fn(); } finally { setTimeout(() => { delete TX_BUSY[key]; }, 800); }
+}
+async function doSubmit(dir) { return txOnce('io-' + dir, () => doSubmit__(dir)); }
+async function saveItemEdit() {
+  const b = document.querySelector('button[onclick="saveItemEdit()"]'), t = b && b.textContent;
+  return txOnce('itemEdit', async () => { if (b) { b.disabled = true; b.textContent = '⏳ 저장 중...'; }
+    try { return await saveItemEdit__(); } finally { if (b) { b.disabled = false; b.textContent = t; } } });
+}
+
+async function doSubmit__(dir){
   hideCP(dir);
   const code=document.getElementById(dir+'-code').value.trim();
   const name=document.getElementById(dir+'-name').value.trim();
@@ -8164,6 +8194,7 @@ async function doSubmit(dir){
     }
   }
 
+  if (!txDupOK(dir, code, qty, lot)) return;
   const cat=catKey(catTxt);
   const isIn=!!IS_IN_TYPE[dir];
   const dt=vnDt();
@@ -11721,7 +11752,7 @@ function openItemEdit(code, catHint) {
 }
 
 // ── 품목 수정 저장
-async function saveItemEdit() {
+async function saveItemEdit__() {
   if (!itemEditTarget) return;
   const errEl = document.getElementById('ie-err');
 
@@ -11783,6 +11814,7 @@ async function saveItemEdit() {
 
   // 재고 변경 시 사유 필수 (전월재고는 변경 대상에서 제외)
   const stockChanged = (newCur !== +orig.cur) || (newWip !== +orig.wip);
+  if (curDelta && !txDupOK('adjust', orig.code, curDelta, '')) return;
   console.log('[DEBUG] stockChanged:', stockChanged);
 
   // ✅ 조정 결과가 음수면 명백한 실수일 가능성이 높으므로 차단
