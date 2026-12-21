@@ -1141,7 +1141,11 @@ function valNum(v){ const m = String(v || '').replace(/,/g, '.').match(/-?\d+(?:
 // ✅ [2026-11-19] 공정 패트롤 (초·중·종물, 하루 3회) — 권선 재단 와이어 핀홀 등 (영화테크·현대차 요청)
 //   항목: patrol_items(공정별) · 기록: patrol_checks (일자·초/중/종·작업지시·와이어 LOT·항목별 결과)
 const PAT_SLOTS = ['초','중','종'];
-const patItems = (pc, w) => (M.patItem || []).filter(i => i.active !== false && i.process_code === pc && (!i.model || !(w === undefined ? woOf(S.wo) : w) || i.model === modelKey(w === undefined ? woOf(S.wo) : w))).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+// 모델 전용 항목(예: PCDU 와이어 핀홀)은 그 모델 작업지시에서만 — 작업지시를 안 고른 공정 화면에서는 그 공정에 진행 중인 모델 것만 (솔루엠 3.2KW 권선에 PCDU 핀홀이 뜨지 않게)
+//   w: undefined = 화면에서 고른 작업지시, null = 전체(리포트용)
+const patItems = (pc, w) => { const cur = w === undefined ? woOf(S.wo) : w;
+  const models = cur ? null : w === null ? null : new Set(activeWO().filter(x => routeOf(x).some(p => p.code === pc)).map(modelKey));
+  return (M.patItem || []).filter(i => i.active !== false && i.process_code === pc && (!i.model || (cur ? i.model === modelKey(cur) : (!models || models.has(i.model))))).sort((a, b) => (a.seq || 0) - (b.seq || 0)); };
 const patVal = (c, key) => { const x = (c.results || []).find(r => String(r.item).includes(key)); return x ? (x.value ?? '') : ''; };
 // ✅ [2026-11-19] 이 공정의 작업표준서·검사기준서 (ERP 문서관리 승인본만) — 작업자는 항상 최신판을 연다
 // ✅ [2026-11-20] 태블릿에 Google 계정이 없으면 Drive 링크가 Drive 앱으로 넘어가 "Google 계정을 찾을 수 없습니다"로 꺼진다
@@ -1264,6 +1268,7 @@ function patrolDlg(pc){
   // ✅ [2026-12-21] 패트롤은 작업자가 아니라 품질(QC) 담당자가 한다 — 검사자는 품질팀 인원 중에서 고르고 본인 PIN 확인
   const qcs = M.work.filter(w => w.active !== false && /품질|QC|QA/i.test(w.team || ''));
   if (!qcs.length) { alert('품질팀 검사자가 없습니다. 🛠 기준정보 → 작업자에서 품질 담당자의 조/팀을 "품질"로 등록하세요.'); return; }
+  if (!woOf(S.wo) && (M.patItem || []).some(i => i.active !== false && i.process_code === pc && i.model)) { alert('먼저 패트롤할 작업지시를 고르거나 QR을 스캔하세요.\nChọn lệnh sản xuất trước.'); return; }
   const items = patItems(pc); if (!items.length) { alert('패트롤 항목이 없습니다.'); return; }
   const done = new Set((M.pat || []).filter(c => c.process_code === pc).map(c => c.slot));
   const sel = woOf(S.wo);
