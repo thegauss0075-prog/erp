@@ -116,13 +116,14 @@ function tvFit(){ const de = document.documentElement; if (!document.body.classL
 function mesZoomApply(){ const tv = document.body.classList.contains('tv'); if (tv) { tvFit(); const c = document.getElementById('zoomc'); if (c) c.style.display = 'none'; return; } const z = mesZoomGet(); document.documentElement.style.zoom = z; const v = document.getElementById('zoomv'); if (v) v.textContent = Math.round(z * 100) + '%'; const c = document.getElementById('zoomc'); if (c) c.style.display = tv ? 'none' : ''; }
 function mesZoomStep(d){ const z = Math.round(Math.min(2, Math.max(0.8, mesZoomGet() + d * 0.1)) * 10) / 10; try { localStorage.setItem('mes_zoom', z); } catch (e) {} mesZoomApply(); }
 // ⌨️ [2026-11-13] 스캔 입력칸은 자동 포커스돼도 화면 자판이 뜨지 않게 한다(QR 리더기는 그대로 입력됨).
-//    작업자가 그 칸을 직접 손가락으로 누를 때만 자판이 나온다(라벨이 망가져 손으로 칠 때).
+// ✅ [2026-12-21] 칸을 한 번 누르는 것만으로는 자판을 띄우지 않는다 (작업자가 스캔 전에 칸을 눌러 자판이 화면을 가리던 문제)
+//    → 이미 선택된 칸을 한 번 더 누르면(두 번 누름) 그때 자판이 나온다 (라벨이 망가져 손으로 칠 때)
 (function(){ if (!matchMedia('(pointer:coarse)').matches) return;
-  const isScan = t => t && t.tagName === 'INPUT' && /^(scan|sd-lot|fd-lot|sd-slot-\d+)$/.test(t.id || '');
-  document.addEventListener('pointerdown', e => { const t = e.target; if (!isScan(t)) return; t._tap = true;
-    if (document.activeElement === t && t.getAttribute('inputmode') === 'none') { t.blur(); t._tap = true; t.setAttribute('inputmode', 'text'); setTimeout(() => t.focus(), 0); } }, true);
-  document.addEventListener('focusin', e => { const t = e.target; if (isScan(t)) t.setAttribute('inputmode', t._tap ? 'text' : 'none'); }, true);
-  document.addEventListener('focusout', e => { const t = e.target; if (isScan(t)) t._tap = false; }, true);
+  const isScan = t => t && t.tagName === 'INPUT' && (t.dataset.scan === '1' || /^(scan|sd-lot|fd-lot|sd-slot-\d+)$/.test(t.id || ''));
+  document.addEventListener('pointerdown', e => { const t = e.target; if (!isScan(t)) return;
+    if (document.activeElement === t && t.getAttribute('inputmode') === 'none') { t._kb = true; t.blur(); t.setAttribute('inputmode', 'text'); setTimeout(() => t.focus(), 0); } }, true);
+  document.addEventListener('focusin', e => { const t = e.target; if (isScan(t)) t.setAttribute('inputmode', t._kb ? 'text' : 'none'); }, true);
+  document.addEventListener('focusout', e => { const t = e.target; if (isScan(t)) { t._kb = false; t.setAttribute('inputmode', 'none'); } }, true);
 })();
 mesZoomApply(); addEventListener('resize', mesZoomApply); addEventListener('hashchange', () => setTimeout(mesZoomApply, 0));
 </script>
@@ -528,7 +529,7 @@ function floorView(){
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
       <button class="btn" onclick="S.worker='';LS.del('mes_worker');render()">👷 ${E(workName(S.worker))} <span class="muted">바꾸기</span></button>
       <button class="btn" onclick="S.proc='';LS.del('mes_proc');render()">🔧 ${E(procName(S.proc))}${ctqTag(S.proc)} <span class="muted">바꾸기</span></button>
-      <input id="scan" inputmode="none" data-scan="1" placeholder="📷 작업지시·LOT 바코드 스캔 / Quét mã" onkeydown="if(event.key==='Enter'){scanWO(this.value);this.value=''}" style="flex:1;min-width:220px;padding:12px 14px;border:2px solid var(--brand);border-radius:10px;font-size:16px">
+      <input id="scan" inputmode="none" data-scan="1" placeholder="📷 작업지시·LOT 바코드 스캔 / Quét mã (자판: 두 번 누름)" onkeydown="if(event.key==='Enter'){scanWO(this.value);this.value=''}" style="flex:1;min-width:220px;padding:12px 14px;border:2px solid var(--brand);border-radius:10px;font-size:16px">
       ${'BarcodeDetector' in window ? '<button class="btn" onclick="camScan()">📷 카메라</button>' : ''}
       <button class="btn" onclick="this.disabled=true;syncWO(false).then(render)" title="ERP에서 새로 발행한 작업지시 받기 (2분마다 자동으로도 받음)">🔄 작업지시 받기<span class="vi">Tải lệnh SX</span></button>
     </div>
