@@ -382,6 +382,9 @@ const machName = c => (M.mach.find(p => p.code === c) || {}).name || c || '-';
 const woOf = id => M.wo.find(w => w.wo_id === String(id)) || null;
 // 작업지시 전체 완료 실적 (M.woRec 없으면 오늘 실적으로 대신) — 오늘 새로 저장한 건이 아직 woRec에 없으면 합친다
 const woDone = id => { const m = new Map(); (M.woRec || []).filter(r => r.wo_id === id).forEach(r => m.set(r.id, r)); M.rec.filter(r => r.wo_id === id && r.status === 'done').forEach(r => m.set(r.id, r)); return [...m.values()]; };
+// 이 공정이 계획 수량을 다 채웠는지 (공정 단위 환산: 예) 와이어 재단 2가닥 = 1개)
+const procDoneQty = (w, pc) => { const rt = routeOf(w).find(p => p.code === pc), per = rt && rt.unit_per > 1 ? rt.unit_per : 1; return woDone(w.wo_id).filter(r => r.process_code === pc).reduce((a, r) => a + (+r.good_qty || 0), 0) / per; };
+const procFull = (w, pc) => !!w && +w.plan_qty > 0 && procDoneQty(w, pc) >= +w.plan_qty - 1e-9;
 // 품목별 공정 순서(라우팅). 등록 안 된 품목은 전체 공정을 쓴다
 function routeOf(w){ if (!w) return []; const r = M.route.filter(x => x.item_code === w.code && String(x.cat||'TP').toUpperCase() === String(w.cat||'TP').toUpperCase()).sort((a,b) => a.seq - b.seq);
   return r.length ? r.map(x => ({...(M.proc.find(p => p.code === x.process_code) || {code: x.process_code, name: x.process_code}), seq: x.seq, is_final: x.is_final, note: x.note, lot_required: !!x.lot_required, scan_wo: !!x.scan_wo, unit_name: x.unit_name || '', unit_per: +x.unit_per > 1 ? +x.unit_per : 1, machines: x.machines || [], _r: true})) : M.proc.filter(p => p.active !== false && p.in_default !== false); }   // 공정 순서가 없는 품목은 '기본 공정'만
@@ -536,7 +539,9 @@ function floorView(){
   const t0 = today0().toISOString();
   const mine = M.rec.filter(r => r.process_code === S.proc && r.created_at >= t0);
   const running = M.rec.filter(r => r.status === 'running' && r.process_code === S.proc);
-  const wos = activeWO().filter(w => routeOf(w).some(p => p.code === S.proc));
+  const wosAll = activeWO().filter(w => routeOf(w).some(p => p.code === S.proc));
+  // ✅ [2026-12-21] 이 공정을 계획 수량만큼 끝낸 작업지시는 목록에서 숨긴다 (작업자가 또 눌러 중복 생산하지 않게)
+  const wos = wosAll.filter(w => !procFull(w, S.proc) || w.wo_id === S.wo || running.some(r => r.wo_id === w.wo_id)), hidFull = wosAll.length - wos.length;
   const sel = woOf(S.wo);
   const curNote = sel ? (routeOf(sel).find(p => p.code === S.proc) || {}).note : '';
   const procSum = id => { const o = {}; woDone(id).forEach(r => { o[r.process_code] = (o[r.process_code]||0) + (+r.good_qty||0); }); return o; };
@@ -555,7 +560,7 @@ function floorView(){
       <div class="card"><h2>작업지시 <span class="vi">Lệnh sản xuất</span></h2>
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${wos.map(w => { const ps = procSum(w.wo_id), done = ps[S.proc] || 0, pct = w.plan_qty ? Math.min(100, done / w.plan_qty * 100) : 0;
           return `<button class="wo ${S.wo === w.wo_id ? 'on' : ''}" onclick="S.wo='${E(w.wo_id)}';render()"><div class="no">${E(w.order_no)} · ${E(w.lot||'')}</div><div class="nm">${E(w.name)}</div>
-            <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + woOther(wos.length > 0)}</div></div>
+            <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + (hidFull ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">✔ 이 공정을 끝낸 작업지시 ${hidFull}건은 숨겼습니다 / Đã ẩn ${hidFull} lệnh đã hoàn thành công đoạn này.</p>` : '') + woOther(wos.length > 0)}</div></div>
       <div class="card">${sel ? `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px"><div style="flex:1;min-width:0"><h2>${E(sel.name)}</h2><div class="muted">${E(sel.order_no)} · LOT ${E(sel.lot||'-')} · 계획 ${N(sel.plan_qty)} ${E(sel.unit||'')}</div></div>
           <div style="text-align:center;flex:none">${woQrImg(sel.order_no, 92)}<button class="btn" style="display:block;margin-top:4px;padding:3px 8px;font-size:12px;width:100%" onclick="woQrPrint('${E(sel.wo_id)}')" title="작업지시 QR 라벨 인쇄">🔖 QR 인쇄</button></div></div>
         ${curNote ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>📋 ${E(procName(S.proc))} 관리기준 / Tiêu chuẩn quản lý</b>${ctqTag(S.proc)}<br>${E(curNote)}</div>` : ''}
@@ -593,7 +598,8 @@ function scanWO(v){
   v = String(v || '').trim(); if (!v) return;
   const L = M.wo.filter(x => x.status !== '삭제됨'), w = L.find(x => x.order_no === v || x.lot === v || x.wo_id === v) || L.find(x => v.includes(x.order_no) || (x.lot && v.includes(x.lot)));
   if (!w) { toast(`❓ ${v} — 작업지시를 찾지 못했습니다`); return; }
-  S.wo = w.wo_id; S.woScan = w.wo_id; render(); toast(`✅ ${w.order_no} ${w.name}`);
+  S.wo = w.wo_id; S.woScan = w.wo_id; render();
+  if (S.proc && procFull(w, S.proc)) toast(`⛔ ${w.order_no} — 이 공정은 계획 수량(${N(w.plan_qty)})을 다 채웠습니다 / Đã đủ số lượng kế hoạch`, 5000); else toast(`✅ ${w.order_no} ${w.name}`);
 }
 // 📷 카메라 스캔 — 전면/후면 전환 가능, 마지막에 쓴 카메라를 이 기기에 기억한다 (2026-11-13)
 async function camScan(){
@@ -684,6 +690,10 @@ async function startJob2(w){
   if ((routeOf(w).find(p => p.code === S.proc) || {}).scan_wo && S.woScan !== w.wo_id) {
     alert(`📷 이 공정은 반제품 작업지시서 QR을 스캔해야 시작할 수 있습니다.\nCông đoạn này phải quét QR lệnh sản xuất bán thành phẩm.\n\n${w.order_no} 라벨의 QR을 스캔하세요.`);
     setTimeout(() => { const e = $('scan'); if (e) e.focus(); }, 50); return; }
+  if (procFull(w, S.proc)) {
+    const msg = `⛔ 이 작업지시는 ${procName(S.proc)} 공정을 계획 수량만큼 끝냈습니다.\nLệnh này đã hoàn thành đủ số lượng kế hoạch ở công đoạn này.\n\n${w.order_no}  ${N(procDoneQty(w, S.proc))} / ${N(w.plan_qty)}\n\n추가 생산이 필요하면 관리자가 ERP에서 계획 수량을 늘리거나 새 작업지시를 발행하세요.`;
+    if (ME.role !== 'admin') { alert(msg); return; }
+    if (!confirm(msg + '\n\n(관리자) 그래도 시작할까요?')) return; }
   if (!(await checkPrev(w, null))) return;
   await qcxLoad();
   const sd = await startDlg(w); if (!sd) return;
@@ -887,6 +897,7 @@ async function fdSave(){
   if (!f.lots.length && lotReq(f.wo)) { alert('이 공정은 투입 자재 LOT이 필수입니다.\nCông đoạn này bắt buộc quét LOT NVL.'); setTimeout(() => $('fd-lot') && $('fd-lot').focus(), 30); return; }
   const w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
   const done = woDone(f.wo.wo_id).filter(r => r.process_code === S.proc).reduce((a,r) => a + (+r.good_qty||0), 0);
+  if (w && !f.id && procFull(w, S.proc) && ME.role !== 'admin') { alert(`⛔ 이 작업지시는 이 공정을 계획 수량(${N(plan)})만큼 끝냈습니다. 더 입력할 수 없습니다.\nĐã đủ số lượng kế hoạch.\n\n추가 생산이 필요하면 관리자에게 알리세요.`); return; }
   if (w && !(await checkPrev(w, good, f.lots))) return;
   if (!(await btpLotGate(f.lots, w))) return;
   if (plan && done + good > plan * 1.1 && !confirm(`이 공정 양품 누계가 계획(${N(plan)})보다 많아집니다 (${N(done + good)}). 그래도 저장할까요?`)) return;
