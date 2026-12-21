@@ -378,7 +378,7 @@ const machName = c => (M.mach.find(p => p.code === c) || {}).name || c || '-';
 const woOf = id => M.wo.find(w => w.wo_id === String(id)) || null;
 // 품목별 공정 순서(라우팅). 등록 안 된 품목은 전체 공정을 쓴다
 function routeOf(w){ if (!w) return []; const r = M.route.filter(x => x.item_code === w.code && String(x.cat||'TP').toUpperCase() === String(w.cat||'TP').toUpperCase()).sort((a,b) => a.seq - b.seq);
-  return r.length ? r.map(x => ({...(M.proc.find(p => p.code === x.process_code) || {code: x.process_code, name: x.process_code}), seq: x.seq, is_final: x.is_final, note: x.note, lot_required: !!x.lot_required, unit_name: x.unit_name || '', unit_per: +x.unit_per > 1 ? +x.unit_per : 1, machines: x.machines || [], _r: true})) : M.proc.filter(p => p.active !== false && p.in_default !== false); }   // 공정 순서가 없는 품목은 '기본 공정'만
+  return r.length ? r.map(x => ({...(M.proc.find(p => p.code === x.process_code) || {code: x.process_code, name: x.process_code}), seq: x.seq, is_final: x.is_final, note: x.note, lot_required: !!x.lot_required, scan_wo: !!x.scan_wo, unit_name: x.unit_name || '', unit_per: +x.unit_per > 1 ? +x.unit_per : 1, machines: x.machines || [], _r: true})) : M.proc.filter(p => p.active !== false && p.in_default !== false); }   // 공정 순서가 없는 품목은 '기본 공정'만
 // 고른 공정에 해당하는 작업지시가 없을 때: 다른 작업지시를 보여 주고, 누르면 그 품목의 첫 공정으로 바꾼다
 // ✅ [2026-11-11] 지금 공정의 작업지시가 있어도 다른 품목(예: 반제품 공정 선택 중일 때 완제품 지시서)을 아래에 함께 보여 준다
 function woOther(hasMine){
@@ -587,7 +587,7 @@ function scanWO(v){
   v = String(v || '').trim(); if (!v) return;
   const L = M.wo.filter(x => x.status !== '삭제됨'), w = L.find(x => x.order_no === v || x.lot === v || x.wo_id === v) || L.find(x => v.includes(x.order_no) || (x.lot && v.includes(x.lot)));
   if (!w) { toast(`❓ ${v} — 작업지시를 찾지 못했습니다`); return; }
-  S.wo = w.wo_id; render(); toast(`✅ ${w.order_no} ${w.name}`);
+  S.wo = w.wo_id; S.woScan = w.wo_id; render(); toast(`✅ ${w.order_no} ${w.name}`);
 }
 // 📷 카메라 스캔 — 전면/후면 전환 가능, 마지막에 쓴 카메라를 이 기기에 기억한다 (2026-11-13)
 async function camScan(){
@@ -674,6 +674,10 @@ async function btpLotGate(lots, cur){
   return true;
 }
 async function startJob2(w){
+  // ✅ [2026-12-21] 작업지시서 QR 스캔 필수 공정 (예: 3.2KW 반제품 레이저 탈피/절곡) — 목록에서 눌러 고른 것으로는 시작하지 않는다
+  if ((routeOf(w).find(p => p.code === S.proc) || {}).scan_wo && S.woScan !== w.wo_id) {
+    alert(`📷 이 공정은 반제품 작업지시서 QR을 스캔해야 시작할 수 있습니다.\nCông đoạn này phải quét QR lệnh sản xuất bán thành phẩm.\n\n${w.order_no} 라벨의 QR을 스캔하세요.`);
+    setTimeout(() => { const e = $('scan'); if (e) e.focus(); }, 50); return; }
   if (!(await checkPrev(w, null))) return;
   await qcxLoad();
   const sd = await startDlg(w); if (!sd) return;
