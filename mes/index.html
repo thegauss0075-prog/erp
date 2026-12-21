@@ -2204,7 +2204,7 @@ function ncrBody(){
     if (x.status === 'open' && ME.role !== 'viewer') b.push(`<button class="btn pri" style="padding:6px 10px" onclick="ncrDecide(${x.id})">처리 결정</button>`);
     if (x.status === 'decided') { if (ME.role === 'admin') b.push(`<button class="btn ok" style="padding:6px 10px" onclick="ncrApprove(${x.id})">승인</button> <button class="btn" style="padding:6px 10px" onclick="ncrReject(${x.id})">반려</button>`); if (ME.role !== 'viewer') b.push(`<button class="btn" style="padding:6px 10px" onclick="ncrDecide(${x.id})">수정</button>`); }
     if (x.status === 'approved' && x.disp === 'rework' && x.rework_ok == null && ME.role !== 'viewer') b.push(`<button class="btn pri" style="padding:6px 10px" onclick="ncrRework(${x.id})">재작업 결과</button>`);
-    if (x.status === 'approved' && +x.scrap_qty > 0 && !x.erp_sent_at && ME.role === 'admin') b.push(`<button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="ncrScrap(${x.id})">ERP 불량 등록</button>`);
+    if (x.status === 'approved' && +x.scrap_qty > 0 && !x.erp_sent_at && ME.role === 'admin') b.push(`<button class="btn" style="padding:6px 10px;color:var(--bad)" onclick="ncrScrap(${x.id})">${ncrIsBTP(x) ? 'ERP 와이어 손실 등록' : 'ERP 불량 등록'}</button>`);
     return b.join(' ');
   };
   const dispTxt = x => !x.disp ? '-' : `<b>${E(NCD[x.disp])}</b>${x.disp === 'accept' && x.accept_ref ? '<div class="muted">고객 승인 ' + E(x.accept_ref) + '</div>' : ''}${x.rework_ok != null ? `<div class="muted">양품 ${N(x.rework_ok)} · 불량 ${N(x.rework_ng)}</div>` : ''}${+x.scrap_qty > 0 ? `<div class="muted">폐기 ${N(x.scrap_qty)}${x.erp_sent_at ? ' · ERP 입고 ' + E(ymd(x.erp_sent_at)) : ' · ERP 미입고'}</div>` : ''}`;
@@ -2230,10 +2230,11 @@ function ncrPareto(rows){
 function ncrDecide(id){
   const x = NC.rows.find(r => r.id === id); if (!x) return;
   const ov = document.createElement('div'); ov.className = 'ov'; document.body.appendChild(ov);
-  let disp = x.disp || '';
+  const btp = ncrIsBTP(x), dOpts = Object.entries(NCD).filter(([k]) => !btp || k === 'scrap');
+  let disp = btp ? 'scrap' : (x.disp || '');
   const draw = () => { ov.innerHTML = `<div class="box" style="max-width:640px"><h2>${ncNo(x)} 처리 결정</h2>
     <div class="muted" style="margin-bottom:10px">${E(x.order_no || '')} · ${E(procName(x.process_code))} · LOT ${E(x.lot || '-')} · <b style="color:var(--bad)">불량 ${N(x.qty)}</b> · ${E(x.reason || '')}</div>
-    <div style="font-weight:700;margin-bottom:6px">처리 방법</div><div class="pick" style="margin-bottom:10px">${Object.entries(NCD).map(([k, v]) => `<button class="${disp === k ? 'on' : ''}" data-d="${k}">${v}<span class="vi">${k === 'rework' ? 'Làm lại' : k === 'scrap' ? 'Hủy bỏ' : 'Chấp nhận đặc biệt'}</span></button>`).join('')}</div>
+    <div style="font-weight:700;margin-bottom:6px">처리 방법</div>${btp ? '<div class="muted" style="margin:-4px 0 6px">반제품은 재작업이 안 되므로 <b>폐기(와이어 손실)</b>만 선택할 수 있습니다.</div>' : ''}<div class="pick" style="margin-bottom:10px">${dOpts.map(([k, v]) => `<button class="${disp === k ? 'on' : ''}" data-d="${k}">${v}<span class="vi">${k === 'rework' ? 'Làm lại' : k === 'scrap' ? 'Hủy bỏ' : 'Chấp nhận đặc biệt'}</span></button>`).join('')}</div>
     <div class="grid" style="grid-template-columns:1fr">
       <label class="field"><span>발생 원인</span><input id="nc-cause" value="${E(x.cause || '')}" placeholder="예) 권선 장력 설정값 이탈"></label>
       <label class="field"><span>재발 방지 대책</span><input id="nc-act" value="${E(x.action || '')}" placeholder="예) 장력 시업 점검 항목 추가, 작업자 재교육"></label>
@@ -2303,19 +2304,57 @@ function ncrRework(id){
     ov.remove(); await loadLive(); await ncrLoad(); toast(ng ? `재작업 양품 ${N(ok)} 저장 — 남은 ${N(ng)}개는 ERP 불량 등록로 마무리하세요` : '재작업 완료 — 양품 실적으로 잡았습니다');
   };
 }
+// 반제품(BTP) 불량은 재작업이 안 되므로 와이어 손실(폐기)로 ERP 불량 재고에 입고한다.
+//   와이어 kg = 불량 수량(EA, 공정 단위 환산) × ERP BOM 1개당 와이어 소요량, LOT은 그 실적(없으면 같은 작업지시 권선 실적)의 투입 LOT
+const ncrIsBTP = x => String(x.cat || (woOf(x.wo_id) || {}).cat || '').toUpperCase() === 'BTP' || /-BTP$/i.test(String(x.item_code || ''));
+const WIRE_RE = /COIL|WIRE|와이어|AIW|PEW|UEW|동선|각선/i;
+async function ncrWirePlan(x, token){
+  const b = await erpCall('getBOM', {}, token);
+  if (!b || !b.ok) return {err: 'ERP BOM을 불러오지 못했습니다: ' + (b && b.error || '응답 없음')};
+  const bomCat = r => (r.productCat === 'TP' || r.productCat === 'BTP') ? r.productCat : (String(r.materialName || '').toUpperCase().includes('COIL') ? 'BTP' : 'TP');
+  const rows = (b.data || []).filter(r => r.productCode === x.item_code && bomCat(r) === 'BTP');
+  // 이 작업지시에서 실제로 스캔한 자재 LOT (최근 실적부터)
+  const q = await sb.from('prod_records').select('id,lots_in,created_at').eq('wo_id', x.wo_id).neq('status', 'void').order('created_at', {ascending: false}).limit(500);
+  const recs = q.data || [], own = recs.find(r => r.id === x.rec_id);
+  const scanned = [own, ...recs].filter(Boolean).flatMap(r => (r.lots_in || []).filter(l => l && l.code && l.lot && !/^TEST/i.test(l.lot)));
+  const wires = rows.filter(r => WIRE_RE.test((r.materialName || '') + ' ' + (r.materialCode || '')) && !/CORE|코어/i.test(r.materialName || ''));   // 와이어만 (코어 등은 제외)
+  if (!wires.length) return {err: `ERP BOM에 ${x.item_code}(반제품)의 와이어 소요량이 없습니다.\nERP → BOM 탭에서 와이어 1개당 소요량(kg)을 먼저 등록하세요.`};
+  const rt = routeOf(woOf(x.wo_id) || {code: x.item_code, cat: 'BTP'}).find(p => p.code === x.process_code);
+  const per = rt && rt.unit_per > 1 ? rt.unit_per : 1, ea = (+x.scrap_qty || 0) / per;
+  return {ea, per, unitName: rt && rt.unit_name || '', lines: wires.map(r => { const l = scanned.find(v => v.code === r.materialCode);
+    return {code: r.materialCode, name: r.materialName, cat: r.materialCat, unit: r.materialUnit || 'kg', per1: +r.qtyPerUnit || 0, qty: Math.round(ea * (+r.qtyPerUnit || 0) * 10000) / 10000, lot: l ? l.lot : ''}; })};
+}
 async function ncrScrap(id){
   const x = NC.rows.find(r => r.id === id); if (!x) return;
   const token = erpToken();
   if (!token) { alert('ERP 로그인 정보가 없습니다.\n이 브라우저에서 ERP(…/erp/) 화면에 먼저 로그인한 뒤 다시 누르세요.'); return; }
   if (String(x.wo_id || '').startsWith('SIM-') || /^TEST-/.test(String(x.order_no || ''))) { alert('테스트 작업지시의 부적합은 ERP로 보내지 않습니다.'); return; }
-  if (!confirm(`ERP 불량 재고로 입고합니다.\n\n${x.item_name || x.item_code}  ${N(x.scrap_qty)}개\n${ncNo(x)} · ${x.order_no || ''} · LOT ${x.lot || '-'}\n\n보낼까요?`)) return;
+  const btp = ncrIsBTP(x);
+  let plan = null, txs;
+  if (btp) {
+    plan = await ncrWirePlan(x, token);
+    if (plan.err) { alert(plan.err); return; }
+    if (plan.lines.some(l => !(l.qty > 0))) { alert('와이어 손실량이 0으로 계산됐습니다. ERP BOM의 와이어 소요량을 확인하세요.\n' + plan.lines.map(l => `${l.name}: 1개당 ${l.per1}`).join('\n')); return; }
+    txs = plan.lines.map((l, i) => ({id: Date.now() + i, type: 'ng-in', code: l.code, name: l.name, cat: l.cat, unit: l.unit, qty: l.qty, reason: '와이어 손실 · ' + (x.reason || '공정 불량'),
+      note: `MES ${ncNo(x)} · ${x.order_no || ''} · 반제품 불량 ${N(plan.ea)}개${plan.per > 1 ? ` (${N(x.scrap_qty)}${plan.unitName})` : ''} → 와이어 손실(폐기) · 와이어 LOT ${l.lot || '-'} · ${procName(x.process_code)} · 제품 LOT ${x.lot || '-'}`, user: ME.name || ''}));
+    if (!confirm(`반제품은 재작업이 안 되므로 와이어 손실(폐기)로 ERP 불량 재고에 입고합니다.\n\n${x.item_name || x.item_code}  불량 ${N(plan.ea)}개\n${plan.lines.map(l => `→ ${l.name}  ${l.qty} ${l.unit}  (1개당 ${l.per1} · LOT ${l.lot || '-'})`).join('\n')}\n\n${ncNo(x)} · ${x.order_no || ''}\n\n보낼까요?`)) return;
+  } else {
+    const cat = String(x.cat || (woOf(x.wo_id) || {}).cat || 'TP').toUpperCase(), nm = String(x.item_name || x.item_code || '');
+    txs = [{id: Date.now(), type: 'ng-in', code: x.item_code, name: x.item_name, cat, unit: (woOf(x.wo_id) || {}).unit || 'EA', qty: +x.scrap_qty, reason: x.reason || '공정 불량',
+      note: `MES ${ncNo(x)} · ${x.order_no || ''} · LOT ${x.lot || '-'} · ${procName(x.process_code)}`, user: ME.name || '', ...(/PCDU/i.test(nm) ? {model: 'PCDU'} : {})}];
+    if (!confirm(`ERP 불량 재고로 입고합니다.\n\n${x.item_name || x.item_code}  ${N(x.scrap_qty)}개\n${ncNo(x)} · ${x.order_no || ''} · LOT ${x.lot || '-'}\n\n보낼까요?`)) return;
+  }
   const ts = new Date().toISOString();
   const c = await sb.from('ncr').update({erp_sent_at: ts}).match({id, status: 'approved'}).is('erp_sent_at', null).select();
   if (c.error || !(c.data || []).length) { alert(c.error ? c.error.message : '이미 보냈습니다.'); await ncrLoad(); return; }
-  const res = await erpCall('addNG', {id: Date.now(), type: 'ng-in', code: x.item_code, name: x.item_name, cat: 'TP', unit: 'EA', qty: +x.scrap_qty, reason: x.reason || '공정 불량', note: `MES ${ncNo(x)} · ${x.order_no || ''} · LOT ${x.lot || '-'} · ${procName(x.process_code)}`, user: ME.name || '', model: 'PCDU'}, token);
-  if (res && res.ok) { await sb.from('ncr').update({status: 'closed', closed_at: new Date().toISOString()}).match({id}); await ncrLoad(); toast('ERP 불량 재고에 입고하고 완료 처리했습니다'); }
-  else if (res && (res.error === 'timeout' || res.error === 'network')) { await ncrLoad(); alert('응답이 없어 결과를 확인하지 못했습니다. ERP 불량(NG) 탭에서 입고됐는지 확인하세요.\n(중복 입고를 막기 위해 "보냄"으로 표시해 두었습니다)'); }
-  else { await sb.from('ncr').update({erp_sent_at: null}).match({id}); alert('ERP 입고 실패: ' + (res && res.error || '알 수 없는 오류')); }
+  const done = [], bad = [];
+  for (const t of txs) { const res = await erpCall('addNG', t, token); (res && res.ok ? done : bad).push({t, res}); }
+  if (!bad.length) {
+    await sb.from('ncr').update({status: 'closed', closed_at: new Date().toISOString(), note: btp ? [x.note, 'ERP 와이어 손실 ' + txs.map(t => `${t.code} ${t.qty}${t.unit}`).join(', ')].filter(Boolean).join(' · ') : x.note}).match({id});
+    await ncrLoad(); toast(btp ? 'ERP 불량 재고에 와이어 손실로 입고하고 완료 처리했습니다' : 'ERP 불량 재고에 입고하고 완료 처리했습니다');
+  } else if (done.length || bad.some(b => b.res && (b.res.error === 'timeout' || b.res.error === 'network'))) {
+    await ncrLoad(); alert('일부 응답이 없거나 실패했습니다. ERP 불량(NG) 탭에서 입고됐는지 확인하세요.\n(중복 입고를 막기 위해 "보냄"으로 표시해 두었습니다)\n\n' + bad.map(b => `${b.t.name} ${b.t.qty}${b.t.unit}: ${b.res && b.res.error || '응답 없음'}`).join('\n'));
+  } else { await sb.from('ncr').update({erp_sent_at: null}).match({id}); alert('ERP 입고 실패: ' + (bad[0].res && bad[0].res.error || '알 수 없는 오류')); }
 }
 function ncrPrint(){
   const rows = NC.rows.filter(ncrInPeriod).filter(x => x.status !== 'void').slice().reverse();
