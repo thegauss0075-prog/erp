@@ -1244,16 +1244,19 @@ function patrolBar(pc){
     <button class="btn pri" onclick="patrolDlg('${E(pc)}')">🔍 패트롤 기록 / Ghi tuần tra</button></div>`;
 }
 function patrolDlg(pc){
-  if (!S.worker) { alert('먼저 작업자(검사자)를 고르세요.\nChọn người kiểm tra trước.'); return; }
+  // ✅ [2026-12-21] 패트롤은 작업자가 아니라 품질(QC) 담당자가 한다 — 검사자는 품질팀 인원 중에서 고르고 본인 PIN 확인
+  const qcs = M.work.filter(w => w.active !== false && /품질|QC|QA/i.test(w.team || ''));
+  if (!qcs.length) { alert('품질팀 검사자가 없습니다. 🛠 기준정보 → 작업자에서 품질 담당자의 조/팀을 "품질"로 등록하세요.'); return; }
   const items = patItems(pc); if (!items.length) { alert('패트롤 항목이 없습니다.'); return; }
   const done = new Set((M.pat || []).filter(c => c.process_code === pc).map(c => c.slot));
   const sel = woOf(S.wo);
-  const st = {slot: PAT_SLOTS.find(x => !done.has(x)) || '종', wo: sel ? sel.order_no : '', lot: '', r: items.map(() => ({ok: null, value: ''}))};
+  const st = {insp: qcs.length === 1 ? qcs[0].code : (LS.get('mes_pat_insp') && qcs.some(q => q.code === LS.get('mes_pat_insp')) ? LS.get('mes_pat_insp') : ''), slot: PAT_SLOTS.find(x => !done.has(x)) || '종', wo: sel ? sel.order_no : '', lot: '', r: items.map(() => ({ok: null, value: ''}))};
   const needVal = it => /기록/.test(it.method || '') || /핀홀/.test(it.item);
   const ov = document.createElement('div'); ov.className = 'ov'; document.body.appendChild(ov);
   const draw = () => { ov.innerHTML = `<div class="box" style="max-width:760px"><h2>🔍 공정 패트롤 — ${E(procName(pc))}${ctqTag(pc)} <span class="vi">Tuần tra công đoạn</span></h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${PAT_SLOTS.map(sl => `<button class="btn ${st.slot === sl ? 'pri' : ''}" data-slot="${sl}">${sl}물${done.has(sl) ? ' ✔' : ''}<span class="vi">${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]}</span></button>`).join('')}
-      <span class="muted">검사자 ${E(workName(S.worker))}</span></div>
+      <span style="flex:1"></span><label style="display:flex;align-items:center;gap:6px"><b>검사자(품질)</b><span class="vi">Người kiểm tra QC</span><select id="pt-insp" style="padding:8px;border:2px solid var(--brand);border-radius:9px"><option value="">-- 선택 --</option>${qcs.map(q => `<option value="${E(q.code)}" ${st.insp === q.code ? 'selected' : ''}>${E(q.name)}</option>`).join('')}</select></label></div>
+    ${S.worker ? `<div class="muted" style="margin:-4px 0 8px">작업자: ${E(workName(S.worker))}</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><label>작업지시<input id="pt-wo" value="${E(st.wo)}" placeholder="작업지시 번호" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px"></label>
       <label>와이어 LOT (라벨 스캔)<input id="pt-lot" inputmode="none" data-scan="1" value="${E(st.lot)}" placeholder="📷 와이어 LOT 스캔 / Quét LOT dây" style="width:100%;padding:10px;border:2px solid var(--brand);border-radius:9px"></label></div>
     <table><thead><tr><th>항목</th><th>기준 / 방법 / 시료</th><th style="width:170px">결과</th><th style="width:110px">측정값</th></tr></thead><tbody>${items.map((it, i) => `<tr>
@@ -1262,7 +1265,7 @@ function patrolDlg(pc){
       <td>${needVal(it) ? `<input data-val="${i}" value="${E(st.r[i].value)}" inputmode="decimal" placeholder="${/핀홀/.test(it.item) ? '핀홀 수' : '값'}" style="width:100px;padding:8px;border:2px solid #F59E0B">` : '<span class="muted">-</span>'}</td></tr>`).join('')}</tbody></table>
     <input id="pt-note" placeholder="특이사항·조치 / Ghi chú" style="width:100%;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:9px">
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn big" data-x="1">취소</button><button class="btn ok big" data-go="1">✔ 저장 / Lưu</button></div></div>`; };
-  const keep = () => { st.wo = $('pt-wo').value.trim(); st.lot = $('pt-lot').value.trim(); ov.querySelectorAll('[data-val]').forEach(x => st.r[+x.dataset.val].value = x.value.trim()); return $('pt-note').value; };
+  const keep = () => { st.insp = $('pt-insp').value; st.wo = $('pt-wo').value.trim(); st.lot = $('pt-lot').value.trim(); ov.querySelectorAll('[data-val]').forEach(x => st.r[+x.dataset.val].value = x.value.trim()); return $('pt-note').value; };
   const redraw = () => { const n = keep(); draw(); $('pt-note').value = n; };
   ov.addEventListener('keydown', e => { if (e.target.id === 'pt-lot' && e.key === 'Enter') { e.preventDefault(); e.target.value = koToEn(e.target.value).trim(); } });
   ov.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
@@ -1272,14 +1275,17 @@ function patrolDlg(pc){
     if (b.dataset.go) {
       const note = keep().trim();
       // 핀홀 판정 기준은 고객(영화테크) 협의 후 확정 — 지금은 핀홀 수만 기록하고 OK/NG는 검사자가 고른다 (자동 판정 없음)
+      if (!st.insp) { redraw(); alert('검사자(품질 담당자)를 고르세요.\nChọn người kiểm tra QC.'); return; }
+      if (st.insp === S.worker) { redraw(); alert('작업자 본인은 패트롤 검사자가 될 수 없습니다. 품질 담당자가 검사하세요.\nCông nhân không được tự kiểm tra.'); return; }
       if (!st.lot) { alert('와이어 LOT을 스캔하세요.\nQuét LOT dây.'); return; }
       const nv = items.findIndex((it, i) => needVal(it) && st.r[i].value === ''); if (nv >= 0) { redraw(); alert(`"${items[nv].item}" 값을 입력하세요.`); return; }
       const miss = st.r.findIndex(x => x.ok === null); if (miss >= 0) { redraw(); alert(`"${items[miss].item}" 결과(OK/NG)를 고르세요.`); return; }
       const ok = st.r.every(x => x.ok);
       if (!ok && !note) { redraw(); alert('NG 항목이 있으면 특이사항(조치 내용)을 적어주세요.'); return; }
       if (done.has(st.slot) && !confirm(`오늘 ${st.slot}물 패트롤 기록이 이미 있습니다. 하나 더 남길까요?`)) return;
-      const row = {check_date: ymd(new Date()), slot: st.slot, process_code: pc, wo_no: st.wo || null, lot: st.lot, worker_code: S.worker, results: items.map((it, i) => ({item: it.item, standard: it.standard || '', ok: st.r[i].ok, value: st.r[i].value || ''})), all_ok: ok, note: note || null, device: S.device};
+      const row = {check_date: ymd(new Date()), slot: st.slot, process_code: pc, wo_no: st.wo || null, lot: st.lot, worker_code: st.insp, results: items.map((it, i) => ({item: it.item, standard: it.standard || '', ok: st.r[i].ok, value: st.r[i].value || ''})), all_ok: ok, note: note || null, device: S.device};
       if (!(await workerPin(row.worker_code))) return;
+      LS.set('mes_pat_insp', st.insp);
       const r = await sb.from('patrol_checks').insert(row); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
       ov.remove(); await loadLive(); render();
       toast(ok ? `🔍 ${st.slot}물 패트롤 — 이상 없음` : `⛔ ${st.slot}물 패트롤 NG — 해당 LOT 사용 중지, 관리자에게 알리세요`);
