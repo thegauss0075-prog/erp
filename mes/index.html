@@ -517,9 +517,10 @@ function render(){
   let v = (location.hash || '').slice(1) || (ME.role === 'viewer' ? 'tv' : 'floor');
   if (/[=&]/.test(v)) { v = ME.role === 'viewer' ? 'tv' : 'floor'; history.replaceState(null, '', location.pathname + location.search); }   // 초대 링크 토큰(#access_token=…)은 화면 이름이 아님
   // ✅ [2026-11-13] 현장 공용 계정(floor)은 태블릿용 — 실적 입력 + 설비(정지 사유·점검)만 보여준다
-  if (ME.role === 'floor' && !['floor','machine'].includes(v)) { v = 'floor'; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  const FLV = /^floor/i.test(ME.email || '') ? ['floor','machine'] : ['floor','machine','tv','ncr','report'];   // 개인 현장 계정(품질)은 부적합·보고서도
+  if (ME.role === 'floor' && !FLV.includes(v)) { v = 'floor'; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
   S.view = v; document.body.classList.toggle('tv', v === 'tv'); try { mesZoomApply(); } catch (e) {}
-  const navH = VIEWS.filter(([k]) => ME.role === 'floor' ? ['floor','machine'].includes(k) : ME.role === 'viewer' ? true : k !== 'admin' || ME.role === 'admin').map(([k,l]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${l}</a>`).join('');
+  const navH = VIEWS.filter(([k]) => ME.role === 'floor' ? FLV.includes(k) : ME.role === 'viewer' ? true : k !== 'admin' || ME.role === 'admin').map(([k,l]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${l}</a>`).join('');
   if ($('nav').innerHTML !== navH && $('nav')._h !== navH) { $('nav').innerHTML = navH; $('nav')._h = navH; }
   const app = $('app');
   if (v === 'floor') app.innerHTML = floorView(); else if (v === 'machine') app.innerHTML = machineView(); else if (v === 'tv') { const sy = window.scrollY, html = tvView(); if (html !== _tvLast || !app.firstChild) { if (app.dataset.v === 'tv' && app.firstChild) morph(app, html); else app.innerHTML = html; _tvLast = html; tvFit(); window.scrollTo(0, sy); } }
@@ -2488,7 +2489,7 @@ async function boot(){
   if (!ME.role && r.error) { $('app').innerHTML = '<div class="card" style="max-width:420px;margin:40px auto">서버에 연결할 수 없습니다. 30초 뒤 자동으로 다시 시도합니다.</div>'; setTimeout(() => location.reload(), 30000); return; }
   if (!ME.role) { $('app').innerHTML = `<div class="card" style="max-width:520px;margin:30px auto"><h2>권한 없음</h2><p>${E(u.email)} 계정이 MES 사용자(app_users)에 등록되지 않았습니다. 관리자에게 요청하세요.</p><button class="btn" onclick="logout()">로그아웃</button></div>`; return; }
   $('who').textContent = ME.role === 'admin' ? '👤 admin' : ME.role === 'viewer' ? `👁 ${r.data.name || u.email} · 조회 전용` : `👤 ${r.data.name || u.email} · ${ME.role}`;   // 관리자는 직함 없이 admin만 표시 (2026-11-16)
-  $('pwc').style.display = (ME.role === 'floor' || isShared()) ? 'none' : '';   // 현장 공용 계정은 태블릿에서 비밀번호 변경 불가 (관리자만 초기화)
+  $('pwc').style.display = ((ME.role === 'floor' && /^floor/i.test(ME.email || '')) || isShared()) ? 'none' : '';   // 현장 공용 계정은 태블릿에서 비밀번호 변경 불가 (관리자만 초기화)
   ME.mustPw = !!r.data.must_change_pw;
   if (r.data.must_change_pw) { $('app').innerHTML = '<div class="card" style="max-width:420px;margin:40px auto">새 비밀번호로 바꾼 뒤 사용할 수 있습니다.</div>'; if (!$('pw')) pwChange(true); return; }
   await loadMaster(); await loadLive(); setNet(true); realtime(); flushQ();
