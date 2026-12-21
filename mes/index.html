@@ -1276,7 +1276,8 @@ function patrolDlg(pc){
       const note = keep().trim();
       // 핀홀 판정 기준은 고객(영화테크) 협의 후 확정 — 지금은 핀홀 수만 기록하고 OK/NG는 검사자가 고른다 (자동 판정 없음)
       if (!st.insp) { redraw(); alert('검사자(품질 담당자)를 고르세요.\nChọn người kiểm tra QC.'); return; }
-      if (st.insp === S.worker) { redraw(); alert('작업자 본인은 패트롤 검사자가 될 수 없습니다. 품질 담당자가 검사하세요.\nCông nhân không được tự kiểm tra.'); return; }
+      // 오늘 이 공정에서 직접 작업(실적)한 사람은 그 공정의 패트롤 검사자가 될 수 없다 — PC에서 품질 담당자 본인을 작업자로 골라 기록하는 것은 허용
+      if ((M.rec || []).some(r => r.process_code === pc && r.worker_code === st.insp && r.status !== 'void' && r.created_at >= today0().toISOString())) { redraw(); alert('오늘 이 공정에서 직접 작업한 사람은 패트롤 검사자가 될 수 없습니다.\nNgười trực tiếp làm công đoạn này hôm nay không được tự kiểm tra.'); return; }
       if (!st.lot) { alert('와이어 LOT을 스캔하세요.\nQuét LOT dây.'); return; }
       const nv = items.findIndex((it, i) => needVal(it) && st.r[i].value === ''); if (nv >= 0) { redraw(); alert(`"${items[nv].item}" 값을 입력하세요.`); return; }
       const miss = st.r.findIndex(x => x.ok === null); if (miss >= 0) { redraw(); alert(`"${items[miss].item}" 결과(OK/NG)를 고르세요.`); return; }
