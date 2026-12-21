@@ -8753,7 +8753,7 @@ async function printWOQR(id) {
     .ctl input,.ctl select{padding:6px 8px;font-size:14px;border:1px solid #C9D3DC;border-radius:6px}
     .ctl button{padding:8px 16px;font-size:15px;font-weight:700;border:none;border-radius:8px;background:#185FA5;color:#fff;cursor:pointer}
     #labels{padding:14px;display:flex;flex-wrap:wrap;gap:10px}
-    .lb{box-sizing:border-box;border:1px dashed #AAB;display:flex;gap:2.5mm;align-items:center;padding:2mm 2.5mm;overflow:hidden;background:#fff}
+    .lb{box-sizing:border-box;border:1px dashed #AAB;display:flex;gap:3mm;align-items:center;padding:3mm 3.5mm;overflow:hidden;background:#fff}
     .lb img{flex:none}.tx{min-width:0;line-height:1.2}
     .no{font-weight:900;font-family:monospace;word-break:break-all}.nm{font-weight:700}.cd{color:#333}.lt{font-weight:900;font-family:monospace;margin-top:1mm;word-break:break-all}
     @media print{.ctl{display:none}#labels{padding:0;display:block;gap:0}.lb{border:none;page-break-after:always;break-after:page}.lb:last-child{page-break-after:auto;break-after:auto}}</style></head><body>
@@ -8771,7 +8771,7 @@ async function printWOQR(id) {
         const n = Math.max(1, Math.min(200, +document.getElementById('n').value || 1)), [W, H] = document.getElementById('sz').value.split('x').map(Number), bx = document.getElementById('bx').checked;
         try { localStorage.setItem('wolbl_sz', document.getElementById('sz').value); } catch (e) {}
         document.getElementById('pg').textContent = '@page{size:' + W + 'mm ' + H + 'mm;margin:0}';
-        const q = Math.min(H * 0.8, W * 0.42), f = Math.max(7, Math.min(14, H / 3.8));
+        const q = Math.min(H * 0.6, W * 0.32), f = Math.max(7, Math.min(14, H / 3.8));   // ✅ [2026-12-21] QR이 라벨 아래로 넘치던 것 — 높이의 60%로 (위아래 여유)
         let h = '';
         for (let i = 1; i <= n; i++) h += '<div class="lb" style="width:' + W + 'mm;height:' + H + 'mm;font-size:' + (f * 0.8).toFixed(1) + 'pt"><img src="' + I.src + '" style="width:' + q + 'mm;height:' + q + 'mm"><div class="tx">'
           + '<div class="no" style="font-size:' + (f * 1.05).toFixed(1) + 'pt">' + I.no + '</div>'
