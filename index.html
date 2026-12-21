@@ -5788,10 +5788,13 @@ async function submitQC() {
   if (isNew && inspType === '출하검사' && result === '합격' && qcSelectedWorkOrder) {
     const w = qcSelectedWorkOrder, since = +w.id || 0, cat = String(qcSelectedItem.cat||'').toUpperCase();
     const same = t => t.code === w.code && String(t.cat||'').toUpperCase() === cat;
-    const adj = (txLog||[]).filter(t => same(t) && t.type === 'adjust' && new Date(t.dt).getTime() > since && /실사|재고조정/.test(String(t.note||'')) );
-    const lotIn = w.lot ? (txLog||[]).filter(t => same(t) && t.type === 'tp-in' && lotNorm(t.lot) === lotNorm(w.lot)) : [];
+    // ✅ [2026-12-21] 오경보 수정: 반납(+)·정정(−)처럼 서로 상쇄된 같은 LOT 기록은 빼고 순입고만 보고, 실사는 '실사' 기록만 본다
+    //    (20261107-01: 11/20 반납 +240 → 11/23 정정 −240 인데 "이미 입고 240 · 실사 조정 있음"으로 떠서 [취소]를 눌러 재고 0이 됨)
+    const adj = (txLog||[]).filter(t => same(t) && t.type === 'adjust' && new Date(t.dt).getTime() > since && /실사/.test(String(t.note||'')) && (!t.lot || !w.lot || lotNorm(t.lot) === lotNorm(w.lot)));
+    const lotTx = w.lot ? (txLog||[]).filter(t => same(t) && lotNorm(t.lot) === lotNorm(w.lot) && ['tp-in','adjust','sync-fix'].includes(t.type)) : [];
+    const lotNet = lotTx.reduce((a,t) => a + (+t.qty||0), 0), lotIn = lotNet > 0 ? lotTx : [];
     if (adj.length || lotIn.length) {
-      const why = [lotIn.length ? `• 같은 LOT(${w.lot})으로 이미 입고 ${lotIn.reduce((a,t)=>a+(+t.qty||0),0).toLocaleString()}개가 있습니다` : '',
+      const why = [lotIn.length ? `• 같은 LOT(${w.lot})으로 이미 입고 ${lotNet.toLocaleString()}개가 남아 있습니다` : '',
                    adj.length ? `• 이 작업지시 생산 이후 재고 실사 조정이 있었습니다 (${fmtDt(adj[0].dt)}) — 실사 수량에 이미 포함되었을 수 있습니다` : ''].filter(Boolean).join('\n');
       qcSkipInbound = !confirm(`⚠️ 재고가 이중으로 잡힐 수 있습니다\n\n${why}\n\n[확인] 검사 기록 + 재고 ${totalQty.toLocaleString()}개 입고\n[취소] 검사 기록만 남기고 재고는 그대로 (권장)`);
       if (qcSkipInbound) body.note = ((body.note || '') + ' [재고 미반영 — 이미 재고에 포함]').trim();
