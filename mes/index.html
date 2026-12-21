@@ -113,7 +113,7 @@ function tvFit(){ const de = document.documentElement; if (!document.body.classL
   if (fits(1)) best = 1; else { let lo = 0.55, hi = 1; if (!fits(lo)) best = lo; else { for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; } best = lo; } }
   best = Math.floor(best * 50) / 50;   // 2% 단위로만 바꿔 미세한 흔들림 방지
   window._tvZ = best; de.style.zoom = best; }
-function mesZoomApply(){ const tv = document.body.classList.contains('tv'); if (tv) { tvFit(); const c = document.getElementById('zoomc'); if (c) c.style.display = 'none'; return; } const z = mesZoomGet(); document.documentElement.style.zoom = z; const v = document.getElementById('zoomv'); if (v) v.textContent = Math.round(z * 100) + '%'; const c = document.getElementById('zoomc'); if (c) c.style.display = tv ? 'none' : ''; }
+function mesZoomApply(){ const tv = document.body.classList.contains('tv'); if (tv) { tvFit(); const c = document.getElementById('zoomc'); if (c) c.style.display = 'none'; return; } const z = mesZoomGet(); if (String(document.documentElement.style.zoom) !== String(z)) document.documentElement.style.zoom = z; const v = document.getElementById('zoomv'); if (v) v.textContent = Math.round(z * 100) + '%'; const c = document.getElementById('zoomc'); if (c) c.style.display = tv ? 'none' : ''; }
 function mesZoomStep(d){ const z = Math.round(Math.min(2, Math.max(0.8, mesZoomGet() + d * 0.1)) * 10) / 10; try { localStorage.setItem('mes_zoom', z); } catch (e) {} mesZoomApply(); }
 // ⌨️ [2026-11-13] 스캔 입력칸은 자동 포커스돼도 화면 자판이 뜨지 않게 한다(QR 리더기는 그대로 입력됨).
 // ✅ [2026-12-21] 칸을 한 번 누르는 것만으로는 자판을 띄우지 않는다 (작업자가 스캔 전에 칸을 눌러 자판이 화면을 가리던 문제)
@@ -2522,12 +2522,17 @@ document.addEventListener('keydown', e => { const t = e.target;
 // ✅ [2026-12-11] 화면 숫자 키패드 — 태블릿에 바코드 스캐너(키보드로 인식)가 연결되면 안드로이드가 화면 키보드를 숨겨서
 //    측정값·수량 칸을 눌러도 입력할 수가 없다 → 숫자 칸을 손가락으로 누르면 MES 자체 키패드를 띄운다
 (function(){
-  const isNum = el => el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled && (/^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number');
+  const isNum = el => el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled && (/^(decimal|numeric)$/.test((el._imPrev !== undefined ? el._imPrev : el.getAttribute('inputmode')) || '') || el.type === 'number');
   let tgt = null, pad = null;
   const set = v => { if (!tgt) return; tgt.value = v; tgt.dispatchEvent(new Event('input', {bubbles: true})); show(); };
-  const close = () => { if (pad) pad.remove(); pad = null; if (tgt) { tgt.dispatchEvent(new Event('change', {bubbles: true})); tgt.style.outline = ''; } tgt = null; };
+  // ✅ [2026-12-21] MES 키패드를 띄울 때는 안드로이드 화면 키보드를 막는다 — 키보드가 2개 뜨고, 키보드가 올라왔다 내려갔다 하며
+  //    화면 크기가 바뀌어(resize → 배율 다시 계산) 숫자를 누를 때마다 화면이 흔들리던 문제
+  const kbOff = el => { if (el._imPrev === undefined) el._imPrev = el.getAttribute('inputmode'); el.setAttribute('inputmode', 'none'); };
+  const kbBack = el => { if (el && el._imPrev !== undefined) { if (el._imPrev === null) el.removeAttribute('inputmode'); else el.setAttribute('inputmode', el._imPrev); delete el._imPrev; } };
+  const close = () => { if (pad) pad.remove(); pad = null; if (tgt) { tgt.dispatchEvent(new Event('change', {bubbles: true})); tgt.style.outline = ''; kbBack(tgt); } tgt = null; };
   const show = () => { const d = pad && pad.querySelector('[data-kd]'); if (d) d.textContent = tgt ? (tgt.value || ' ') : ''; };
-  const open = el => { if (pad) { if (tgt) tgt.style.outline = ''; pad.remove(); } tgt = el; el.style.outline = '3px solid #2563EB';
+  const open = el => { if (pad) { if (tgt) { tgt.style.outline = ''; if (tgt !== el) kbBack(tgt); } pad.remove(); } tgt = el; el.style.outline = '3px solid #2563EB';
+    if (el.getAttribute('inputmode') !== 'none') { kbOff(el); if (document.activeElement === el) { el.blur(); setTimeout(() => el.focus({preventScroll: true}), 0); } }
     pad = document.createElement('div'); pad.id = 'mes-kp';
     pad.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:100000;background:#0F172A;border-radius:14px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.45);width:272px;user-select:none;touch-action:manipulation';
     const K = ['7','8','9','4','5','6','1','2','3','.','0','⌫'];
@@ -2547,6 +2552,7 @@ document.addEventListener('keydown', e => { const t = e.target;
   document.addEventListener('pointerdown', e => { const el = e.target; if (!el || !el.dataset || el.dataset.scan !== '1' || (e.pointerType !== 'touch' && e.pointerType !== 'pen')) return;
     if (el.getAttribute('inputmode') === 'none') { el.setAttribute('inputmode', 'text'); if (document.activeElement === el) { el.blur(); setTimeout(() => el.focus(), 0); } } }, true);
   document.addEventListener('focusout', e => { const el = e.target; if (el && el.dataset && el.dataset.scan === '1') el.setAttribute('inputmode', 'none'); }, true);
+  document.addEventListener('pointerdown', e => { if ((e.pointerType === 'touch' || e.pointerType === 'pen') && isNum(e.target)) kbOff(e.target); }, true);   // 포커스 전에 막아야 키보드가 아예 안 뜬다
   document.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return; const el = e.target; if (isNum(el)) open(el); else if (pad && !pad.contains(el)) close(); }, true);
   document.addEventListener('keydown', e => { if (pad && e.key === 'Escape') close(); }, true);
   const mo = new MutationObserver(() => { if (tgt && !document.body.contains(tgt)) { if (pad) pad.remove(); pad = null; tgt = null; } }); mo.observe(document.body, {childList: true, subtree: true});
