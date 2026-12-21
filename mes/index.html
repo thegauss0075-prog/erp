@@ -133,6 +133,11 @@ function mesZoomStep(d){ const z = Math.round(Math.min(2, Math.max(0.8, mesZoomG
     if (e.key === 'Backspace') { t.value = t.value.slice(0, -1); e.preventDefault(); return; }
     if (e.key && e.key.length === 1) { t.value += e.key; e.preventDefault(); t.dispatchEvent(new Event('input', {bubbles: true})); } }, true);
 })();
+// 📺 [2026-12-21] 현황판 전체화면 — 브라우저는 사람이 화면을 한 번 눌러야 전체화면을 허락한다.
+//    현황판 화면에서 아무 곳이나 한 번 클릭(터치)하면 전체화면으로 바꾸고, 전체화면이 풀리면 다음 클릭 때 다시 들어간다.
+document.addEventListener('pointerdown', () => { if (!document.body.classList.contains('tv') || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen({navigationUI: 'hide'}).catch(() => {}); }, true);
+addEventListener('keydown', e => { if (e.key === 'F11' && document.body.classList.contains('tv') && document.documentElement.requestFullscreen) { e.preventDefault(); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } });
 mesZoomApply(); addEventListener('resize', mesZoomApply); addEventListener('hashchange', () => setTimeout(mesZoomApply, 0));
 </script>
 <main id="app"><div class="card">⏳ 불러오는 중… / Đang tải…</div></main>
