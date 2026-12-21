@@ -241,7 +241,7 @@ function erpCall(action, data, token){
 //   · 200kW PCDU: 전체
 //   · 솔루엠 3.2KW OUT-L: 반제품(BTP) 2026-12-19, 완제품 2026-12-21(월) 이후 ERP에서 만든 작업지시부터 (그 전 작업지시는 ERP에서 마감)
 const MES_SCOPE = [{t: s => /PCDU/i.test(s)},
-  {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2026-12-21', fromBTP: '2026-12-19'}];   // ✅ [2026-12-19] 반제품(권선)은 12/19부터
+  {t: s => /(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s), from: '2099-01-01', fromBTP: '2026-12-19'}];   // ✅ [2026-12-21] 완제품은 MES 적용 보류 (ERP index.html MES_TP_FROM_32와 같이 바꿀 것)   // ✅ [2026-12-19] 반제품(권선)은 12/19부터
 const inScope = (code, name) => { if (!name && code && typeof M !== 'undefined') { const c = String(code), w = (M.wo || []).find(x => x.code === c) || (M.erpItems || []).find(x => x.code === c) || (M.wo || []).find(x => x.code === c.replace(/-BTP$/i, '')) || (M.erpItems || []).find(x => x.code === c.replace(/-BTP$/i, '')); if (w) name = w.name; }   // 공정 순서처럼 코드만 있을 때는 작업지시의 품명으로 판단
   const s = String(code || '') + ' ' + String(name || ''); return MES_SCOPE.some(x => x.t(s)); };   // 품목 기준 (공정 순서는 시작일 전에 미리 등록 가능)
 // ✅ [2026-12-10] 모델 구분 — 공정 코드(권선·디핑·특성검사)를 여러 모델이 같이 쓰므로 표준서·패트롤·자격을 모델별로 가른다
