@@ -7783,8 +7783,14 @@ function computeActiveLots(code, inType, outType, cat) {
   const allTx = [...txLog, ...ngLog].filter(t => t.code === code && (!catFilter || t.cat === catFilter));
   const lotMap = {};
 
-  // 입고 집계
-  allTx.filter(t => t.type === inType && t.lot).forEach(t => {
+  // 입고 집계 — ✅ [2026-12-21] 완제품·반제품은 'in'으로 잘못 들어간 입고도 인정하고, LOT을 지정한 재고조정(+/−)도 반영
+  //    (20261107-01: 반납 +240 → 정정 −240 이 −를 빼먹어 240으로 보이고, 수동 입고 1,200은 'in'이라 안 보이던 문제)
+  const inTypes = inType === 'tp-in' ? ['tp-in', 'in'] : [inType];
+  allTx.filter(t => (t.type === 'adjust' || t.type === 'sync-fix') && t.lot && t.lot !== '__nolot__' && +t.qty).forEach(t => {
+    const lot = t.lot; if (!lotMap[lot]) lotMap[lot] = {inQty:0, outQty:0, dt:t.dt||''};
+    if (+t.qty > 0) lotMap[lot].inQty += +t.qty; else lotMap[lot].outQty += -t.qty;
+  });
+  allTx.filter(t => inTypes.includes(t.type) && t.lot).forEach(t => {
     const lot = t.lot;
     if (!lotMap[lot]) lotMap[lot] = {inQty:0, outQty:0, dt:t.dt||''};
     lotMap[lot].inQty += +t.qty||0;
