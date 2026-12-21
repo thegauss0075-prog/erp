@@ -828,6 +828,8 @@ function lotOk(v){ const l = lotInfo(v);
   if (d <= 7) toast(`⏳ 유효기간 ${d}일 남음 · ${l.lot} (~${l.exp})`, 4000); return true; }
 const lotKey = w => 'mes_lot|' + S.proc + '|' + (w && w.code || '');
 function lotMem(w){ let a = []; try { a = JSON.parse(localStorage.getItem(lotKey(w)) || '[]'); } catch (e) {}
+  const tst = a.filter(v => /^TEST/i.test(String(parseLot(v).lot || '')));   // 테스트 LOT은 기억에서 지운다 (실적에 섞이지 않게)
+  if (tst.length) { a = a.filter(v => !tst.includes(v)); try { localStorage.setItem(lotKey(w), JSON.stringify(a)); } catch (e) {} }
   const gone = a.filter(v => { const l = lotInfo(v); return (l.exp && lotDays(l.exp) < 0) || l.qc === '불합격'; });   // 기억해 둔 LOT도 유효기간이 지나면 빼고 알린다
   if (gone.length) setTimeout(() => toast(`⛔ 유효기간 지난 LOT ${gone.map(v => parseLot(v).lot).join(', ')}은(는) 뺐습니다. 새 자재를 찍으세요.`, 5000), 300);
   return a.filter(v => !gone.includes(v)); }
