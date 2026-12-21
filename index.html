@@ -14318,8 +14318,11 @@ else location.reload();
 
 <!-- ── 자재 이력 추적 모달 ── -->
 <div class="ov-bg" id="trace-ov">
-  <div class="ov-box" style="max-width:700px;max-height:80vh;overflow-y:auto">
-    <h3 id="trace-title">🔍 자재 이력 추적</h3>
+  <div class="ov-box" style="max-width:700px;max-height:80vh;overflow-y:auto;padding-top:0">
+    <div style="position:sticky;top:0;z-index:5;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 0 10px;border-bottom:1px solid #E5E7EB">
+      <h3 id="trace-title" style="margin:0;flex:1">🔍 자재 이력 추적</h3>
+      <button onclick="closeOv('trace-ov')" style="flex:none;padding:7px 16px;border-radius:8px;border:none;background:#555;color:#fff;font-weight:700;cursor:pointer">✕ 닫기</button>
+    </div>
     <div id="trace-summary" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0"></div>
     <div id="trace-body" style="margin-top:8px"></div>
     <div class="ov-actions" style="margin-top:12px">
