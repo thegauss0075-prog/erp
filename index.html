@@ -4298,6 +4298,9 @@ function woQCState(w, find){
   }
   const q = find(w);
   if (!q) return {k: 'wait', q: null};
+  // ✅ [2026-12-22] 나눠서 검사한 작업지시: 검사 수량 합계가 생산 실적보다 적으면 아직 "출하검사 대기"
+  const qSum = (QC || []).filter(x => x.inspType === '출하검사' && String(x.workOrderId) === String(w.id)).reduce((a, x) => a + (+x.totalQty || 0), 0);
+  if (qSum && qSum < (+w.producedQty || 0)) return {k: 'wait', q};
   return {k: q.result === '합격' ? 'pass' : q.result === '불합격' ? 'fail' : 'cond', q};
 }
 async function woStartShipQC(id){
