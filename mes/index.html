@@ -552,8 +552,8 @@ function floorView(){
   const curNote = sel ? (routeOf(sel).find(p => p.code === S.proc) || {}).note : '';
   const procSum = id => { const o = {}; woDone(id).forEach(r => { o[r.process_code] = (o[r.process_code]||0) + (+r.good_qty||0); }); return o; };
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
-      <button class="btn" onclick="S.worker='';LS.del('mes_worker');render()">👷 ${E(workName(S.worker))} <span class="muted">바꾸기</span></button>
-      <button class="btn" onclick="S.proc='';LS.del('mes_proc');render()">🔧 ${E(procName(S.proc))}${ctqTag(S.proc)} <span class="muted">바꾸기</span></button>
+      <button class="btn" style="font-size:20px;font-weight:800;padding:12px 18px;background:#E0F2FE;border:2px solid #0284C7;color:#075985;border-radius:12px" onclick="S.worker='';LS.del('mes_worker');render()">👷 ${E(workName(S.worker))} <span style="font-size:13px;font-weight:600;color:#0369A1">바꾸기</span></button>
+      <button class="btn" style="font-size:20px;font-weight:800;padding:12px 18px;background:#FEF3C7;border:2px solid #D97706;color:#92400E;border-radius:12px" onclick="S.proc='';LS.del('mes_proc');render()">🔧 ${E(procName(S.proc))}${ctqTag(S.proc)} <span style="font-size:13px;font-weight:600;color:#B45309">바꾸기</span></button>
       <input id="scan" inputmode="none" data-scan="1" placeholder="📷 작업지시·LOT 바코드 스캔 / Quét mã (자판: 두 번 누름)" onkeydown="if(event.key==='Enter'){scanWO(this.value);this.value=''}" style="flex:1;min-width:220px;padding:12px 14px;border:2px solid var(--brand);border-radius:10px;font-size:16px">
       ${'BarcodeDetector' in window ? '<button class="btn" onclick="camScan()">📷 카메라</button>' : ''}
       <button class="btn" onclick="this.disabled=true;syncWO(false).then(render)" title="ERP에서 새로 발행한 작업지시 받기 (2분마다 자동으로도 받음)">🔄 작업지시 받기<span class="vi">Tải lệnh SX</span></button>
