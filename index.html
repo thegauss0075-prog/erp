@@ -21782,6 +21782,7 @@ const ATT_CODES = [
   ['V1', '야간 출근 (8h)', 'Ca đêm', '#E0E7FF', '#3730A3'],
   ['F', '연차 1일', 'Nghỉ phép 1 ngày', '#DBEAFE', '#1E40AF'],
   ['F/2', '연차 반차', 'Nghỉ phép nửa ngày', '#EFF6FF', '#1E40AF'],
+  ['F/4', '연차 반반차 (2시간)', 'Nghỉ phép 1/4 ngày (2 giờ)', '#F5F9FF', '#1E40AF'],   // [2026-12-22] 6시간 근무 + 연차 0.25
   ['Ro', '무급 (서류 있음)', 'Nghỉ có giấy (không lương)', '#FEF3C7', '#92400E'],
   ['Ro/2', '무급 반일', 'Nghỉ nửa ngày ko lương', '#FFFBEB', '#92400E'],
   ['O', '무단결근 (무급)', 'Nghỉ vô lý do', '#FEE2E2', '#B91C1C'],
@@ -21843,7 +21844,7 @@ const attCur = id => ATT.chg[id] || attGet(id);
 function attRowCur(ym, code){ const id = 'a|' + ym + '|' + code; return ATT.chg[id] || attRow(ym, code); }
 function attTouch(rec){ ATT.chg[rec.id] = JSON.parse(JSON.stringify(rec)); return ATT.chg[rec.id]; }
 // ── 계산 (엑셀 Attendance 시트 수식과 같은 뜻)
-function attDayH(c){ if (c === 'X') return 8; if (ATT_HALF.has(c)) return 4; const n = parseFloat(c); return isFinite(n) && String(+n) === String(c).trim() ? n : 0; }
+function attDayH(c){ if (c === 'X') return 8; if (c === 'F/4') return 6; if (ATT_HALF.has(c)) return 4; const n = parseFloat(c); return isFinite(n) && String(+n) === String(c).trim() ? n : 0; }
 function attCalc(ym, r, emp){
   const o = {work: 0, nDay: 0, nNight: 0, otDay: 0, otNight: 0, cnDay: 0, cnNight: 0, leDay: 0, leNight: 0, F: 0, N: 0, H: 0, CD: 0, Ro: 0, O: 0, BH: 0, TS: 0, CL: 0, prob: 0};
   const n = attDays(ym);
@@ -21852,7 +21853,7 @@ function attCalc(ym, r, emp){
     if (t === 'n') { o.nDay += dh; o.nNight += nh; o.otDay += od; o.otNight += on; }
     else if (t === 'cn') { o.cnDay += dh + od; o.cnNight += nh + on; }
     else { o.leDay += dh + od; o.leNight += nh + on; }
-    if (c === 'F') o.F += 1; if (c === 'F/2') o.F += .5;
+    if (c === 'F') o.F += 1; if (c === 'F/2') o.F += .5; if (c === 'F/4') o.F += .25;
     if (c === 'N') o.N += 1; if (c === 'N/2') o.N += .5;
     if (c === 'H') o.H += 1; if (c === 'M' || c === 'ĐB') o.CD += 1;
     if (c === 'Ro') o.Ro += 1; if (c === 'Ro/2') o.Ro += .5;
@@ -21980,7 +21981,7 @@ function attGridHtml(){
   const mon = all.reduce((o, e) => { const c = attCalc(ym, attRowCur(ym, e.code), e); o.F += c.F; o.un += c.Ro + c.O; o.ot += c.otDay + c.otNight + c.cnDay + c.cnNight + c.leDay + c.leNight; return o; }, {F: 0, un: 0, ot: 0});
   const kpis = `<div class="att-kpis">${attKpi(act.length, '재직', 'Nhân sự')}
     ${attKpi(cnt(c => c === 'X' || c === 'V1' || attDayH(c) >= 8), (isCur ? '오늘' : ref + '일') + ' 출근', 'Đi làm', '#059669')}
-    ${attKpi(cnt(c => ['F', 'F/2', 'M', 'ĐB'].includes(c)), '연차', 'Nghỉ phép', '#2563EB')}
+    ${attKpi(cnt(c => ['F', 'F/2', 'F/4', 'M', 'ĐB'].includes(c)), '연차', 'Nghỉ phép', '#2563EB')}
     ${attKpi(cnt(c => ['Ro', 'Ro/2', 'O', 'BH', 'TS', 'CL', 'N', 'N/2'].includes(c)), '무급·결근', 'Vắng', '#DC2626')}
     ${attKpi(cnt(c => !c), '미입력', 'Chưa nhập', '#94A3B8')}
     <span style="width:12px"></span>${attKpi(attNum(mon.F) || 0, '이달 연차(일)', 'Phép tháng')}${attKpi(attNum(mon.ot) || 0, '이달 잔업(h)', 'Tăng ca tháng')}</div>`;
@@ -22004,7 +22005,7 @@ function attGridHtml(){
   const pal = ed ? `<div class="att-pal">
       <button class="${ATT.paint === '' ? 'on' : ''}" style="background:#F0FDFA;color:#0F766E" onclick="ATT.paint='';renderAtt({local:true})">🖱 칸 눌러 선택<span class="att-vi" style="color:#0F766E">Bấm ô để chọn</span></button>
       <span class="sep"></span><span style="font-size:11px;color:#64748B">연속 입력<span class="att-vi">Nhập nhanh</span></span>
-      ${P('X', 'X 출근<span class="att-vi">Đi làm</span>')}${P('F/2', 'F/2 반차<span class="att-vi">Nửa ngày</span>')}${P('F', 'F 연차<span class="att-vi">Nghỉ phép</span>')}${P('V1', 'V1 야간<span class="att-vi">Ca đêm</span>')}${P('Ro', 'Ro 무급<span class="att-vi">Ko lương</span>')}${P('O', 'O 결근<span class="att-vi">Vô lý do</span>')}
+      ${P('X', 'X 출근<span class="att-vi">Đi làm</span>')}${P('F/2', 'F/2 반차<span class="att-vi">Nửa ngày</span>')}${P('F/4', 'F/4 반반차<span class="att-vi">1/4 ngày</span>')}${P('F', 'F 연차<span class="att-vi">Nghỉ phép</span>')}${P('V1', 'V1 야간<span class="att-vi">Ca đêm</span>')}${P('Ro', 'Ro 무급<span class="att-vi">Ko lương</span>')}${P('O', 'O 결근<span class="att-vi">Vô lý do</span>')}
       <button class="${ATT.paint === '#od' ? 'on' : ''}" style="background:#FFFBEB;color:#B45309" onclick="ATT.paint='#od';renderAtt({local:true})">＋잔업<span class="att-vi">Tăng ca</span></button>
       ${ATT.paint === '#od' ? `<input type="number" step="0.5" min="0" max="12" value="${ATT.otH}" class="att-in" onchange="ATT.otH=+this.value||0"><span style="font-size:11.5px">h</span>` : ''}
       <button class="${ATT.paint === '#del' ? 'on' : ''}" style="background:#fff;border-color:#E2E8F0;color:#64748B" onclick="ATT.paint='#del';renderAtt({local:true})">지우기 / Xóa</button>
@@ -22107,10 +22108,11 @@ function attCellPop(code, d, el){
   attPopOpen(el, `<div style="font-weight:700;margin-bottom:8px">${attE(e.name)} · ${d}일 <span style="color:#64748B;font-weight:400">${attDowTxt(attDow(ym, d))}</span></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 6px">
       ${b('X', '출근 (8시간)', 'Đi làm cả ngày')}${b('F/2', '반차 — 반일 근무 + 연차 0.5', 'Làm nửa ngày + phép 0.5')}
-      ${b('F', '연차 1일', 'Nghỉ phép cả ngày')}${b('V1', '야간 출근', 'Ca đêm')}
+      ${b('F/4', '반반차 — 6시간 근무 + 연차 0.25', 'Làm 6 giờ + phép 0.25')}${b('F', '연차 1일', 'Nghỉ phép cả ngày')}
+      ${b('V1', '야간 출근', 'Ca đêm')}
       ${b('Ro/2', '반일 무급', 'Nửa ngày không lương')}${b('Ro', '무급 (서류)', 'Không lương')}
       ${b('O', '무단결근', 'Nghỉ vô lý do')}${b('N', '회사 휴무 70%', 'Nghỉ 70%')}</div>
-    <select style="width:100%;padding:6px;border:1px solid #E2E8F0;border-radius:8px;margin:2px 0 8px" onchange="if(this.value)attSetCode('${attE(code)}',${d},this.value)"><option value="">기타 코드 / Mã khác…</option>${ATT_CODES.filter(k => !['X', 'F/2', 'F', 'V1', 'Ro/2', 'Ro', 'O', 'N'].includes(k[0])).map(k => `<option value="${k[0]}" ${v === k[0] ? 'selected' : ''}>${k[0]} — ${k[1]} / ${k[2]}</option>`).join('')}</select>
+    <select style="width:100%;padding:6px;border:1px solid #E2E8F0;border-radius:8px;margin:2px 0 8px" onchange="if(this.value)attSetCode('${attE(code)}',${d},this.value)"><option value="">기타 코드 / Mã khác…</option>${ATT_CODES.filter(k => !['X', 'F/2', 'F/4', 'F', 'V1', 'Ro/2', 'Ro', 'O', 'N'].includes(k[0])).map(k => `<option value="${k[0]}" ${v === k[0] ? 'selected' : ''}>${k[0]} — ${k[1]} / ${k[2]}</option>`).join('')}</select>
     <div style="display:flex;gap:6px;align-items:center;border-top:1px solid #F1F5F9;padding-top:8px">
       <span style="flex:1">잔업 <span style="color:#64748B;font-size:11px">Tăng ca</span></span><input id="att-pop-od" type="number" step="0.5" min="0" max="12" value="${od || ''}" placeholder="0" style="width:56px;padding:5px;border:1px solid #E2E8F0;border-radius:6px;text-align:center">h
       <span style="flex:1;margin-left:6px">야간잔업 <span style="color:#64748B;font-size:11px">TC đêm</span></span><input id="att-pop-on" type="number" step="0.5" min="0" max="12" value="${on || ''}" placeholder="0" style="width:56px;padding:5px;border:1px solid #E2E8F0;border-radius:6px;text-align:center">h</div>
@@ -22270,7 +22272,7 @@ async function attExport(){
   dayHdr(t, 3, 7); [5, 12, 24, 8, 12, 14].forEach((w, i) => t.getColumn(i + 1).width = w);
   emps.forEach((e, i) => { const r = attRowCur(ym, e.code), row = 5 + i; [i + 1, e.code, e.name, e.dept, e.pos, e.title].forEach((v, k) => t.getCell(row, k + 1).value = v || '');
     for (let d = 1; d <= n; d++) { const c = t.getCell(row, 6 + d); c.value = (r.d || {})[d] || ''; const f = fillOf(attDayType(ym, d)); if (f) c.fill = f; } });
-  const sr = 5 + emps.length + 1, sums = [['Day time (X)', c => c === 'X'], ['Night time / Ca đêm (야간) V1', c => c === 'V1'], ['Holiday (H)', c => c === 'H'], ['Annual Leave / 년차 F + ĐB', c => ['F', 'F/2', 'ĐB', 'M'].includes(c)], ['Company leave (70%) N', c => c === 'N' || c === 'N/2'], ['CL', c => c === 'CL'], ['Unpaid / Không lương / 무급 Ro · O · TS · BH', c => ['Ro', 'Ro/2', 'O', 'TS', 'BH'].includes(c)], ['Joined / Vào làm / 충원', c => c === 'Joined'], ['Quit / Nghỉ việc / 퇴사', c => c === 'Quit']];
+  const sr = 5 + emps.length + 1, sums = [['Day time (X)', c => c === 'X'], ['Night time / Ca đêm (야간) V1', c => c === 'V1'], ['Holiday (H)', c => c === 'H'], ['Annual Leave / 년차 F + ĐB', c => ['F', 'F/2', 'F/4', 'ĐB', 'M'].includes(c)], ['Company leave (70%) N', c => c === 'N' || c === 'N/2'], ['CL', c => c === 'CL'], ['Unpaid / Không lương / 무급 Ro · O · TS · BH', c => ['Ro', 'Ro/2', 'O', 'TS', 'BH'].includes(c)], ['Joined / Vào làm / 충원', c => c === 'Joined'], ['Quit / Nghỉ việc / 퇴사', c => c === 'Quit']];
   sums.forEach(([l, f], k) => { const row = sr + k; t.getCell(row, 1).value = l; t.mergeCells(row, 1, row, 6); for (let d = 1; d <= n; d++) t.getCell(row, 6 + d).value = emps.filter(e => f(String((attRowCur(ym, e.code).d || {})[d] || ''))).length || ''; });
   style(t, 3, sr + sums.length - 1, 1, 6 + n); t.views = [{state: 'frozen', xSplit: 3, ySplit: 4}];
   // ② Attendance (4줄: Ca ngày · TC ngày · Ca đêm · TC đêm + 합계 칸)
