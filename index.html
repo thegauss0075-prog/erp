@@ -4848,7 +4848,7 @@ async function submitEditWO() {
 // ── 실적 입력 ──────────────────────────────
 // ✅ MES 적용 제품은 MES(/erp/mes/)에서만 실적·공정일지를 입력한다 (ERP 중복 입력 방지) — mes/index.html의 MES_SCOPE와 같은 규칙
 //   200kW PCDU 전체 · 솔루엠 3.2KW OUT-L은 반제품(BTP) 2026-12-19 이후 만든 작업지시부터 (완제품은 보류)
-const MES_TP_FROM_32 = '2099-01-01';   // ✅ [2026-12-21] 3.2KW 완제품 MES 적용 보류 — 적용할 때 이 날짜만 바꾸면 됨 (mes/index.html MES_SCOPE의 from도 같이)
+const MES_TP_FROM_32 = '2026-12-23';   // ✅ [2026-12-22] 3.2KW 완제품 12/23 발행 지시서부터 MES (이전: 2099 보류) — 적용할 때 이 날짜만 바꾸면 됨 (mes/index.html MES_SCOPE의 from도 같이)
 const isMesWO = w => { if (!w) return false; const s = String(w.code || '') + ' ' + String(w.name || '');
   if (/PCDU/i.test(s)) return true;
   if (/(^|[^\d.])3[.,]2\s*KW/i.test(s) && /OUT[-\s_]?L/i.test(s)) return (+w.id || 0) >= new Date((String(w.cat || '').toUpperCase() === 'BTP' || /-BTP$/i.test(w.code || '') ? '2026-12-19' : MES_TP_FROM_32) + 'T00:00:00+07:00').getTime();   // ✅ [2026-12-21] 반제품(권선)은 12/19부터, 완제품은 아직 MES 미적용 (ERP 입력)
