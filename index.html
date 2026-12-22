@@ -5339,7 +5339,12 @@ function acPickQCWO(i) {
     document.getElementById('qc-lot').readOnly = false;
     document.getElementById('qc-lot').placeholder = '⚠️ 이 작업지시엔 LOT이 없습니다 (직접 입력하거나 작업지시 목록에서 재생성)';
   }
-  document.getElementById('qc-total-qty').value = wo.producedQty || '';
+  // ✅ [2026-12-22] 나눠서 출하검사할 때: 같은 작업지시로 이미 검사한 수량은 빼고 "이번에 검사할 수량"만 넣는다 (중복 입고 방지)
+  const prevQC = (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(wo.id));
+  const prevQty = prevQC.reduce((a, q) => a + (+q.totalQty || 0), 0);
+  const todo = Math.max(0, (+wo.producedQty || 0) - prevQty);
+  document.getElementById('qc-total-qty').value = todo || (prevQty ? 0 : (wo.producedQty || ''));
+  if (prevQty) setTimeout(() => alert(`이 작업지시는 이미 출하검사 ${prevQC.length}건 · ${prevQty.toLocaleString()}개를 했습니다.\n\n생산 실적 ${(+wo.producedQty || 0).toLocaleString()} − 검사 완료 ${prevQty.toLocaleString()} = 이번 검사 수량 ${todo.toLocaleString()}개로 넣었습니다.${todo ? '' : '\n\n⚠️ 새로 검사할 수량이 없습니다. MES에서 ERP 반영(실적 보내기)을 먼저 하세요.'}`), 50);
   updateQCAttachmentLabel();
   qcGradeBox();
   document.getElementById('qc-sample').focus();
