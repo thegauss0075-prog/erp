@@ -5934,8 +5934,20 @@ async function autoConsumeBOMMaterials(qcBody, totalQty, woId, woNo) {
   // ✅ 세트 포장 자재는 같은 LOT끼리 함께 차감되도록 미리 배분 계획을 세운다
   const setLines = bomItems.map(b => ({ code: b.materialCode, cat: b.materialCat, name: b.materialName, qty: (+b.qtyPerUnit || 0) * totalQty }));
   const setPlan = allocateSetAware(setLines);
+  // ✅ [2026-12-22] 작업지시로 이미 출고(투입)한 자재는 다시 차감하지 않는다 — 와이어를 롤째 지시서로 출고한 뒤
+  //    반제품 출하검사 합격 때 BOM만큼 또 빠지던 이중 차감 방지. 나눠서 검사하면 앞선 검사분이 쓴 양을 빼고 남은 투입량부터 쓴다.
+  let issuedBy = {}, prevInsp = 0;
+  if (woId) {
+    try { await loadWOMaterials(); } catch (e) {}
+    (WO_MAT || []).filter(m => String(m.workOrderId) === String(woId)).forEach(m => { issuedBy[m.code] = (issuedBy[m.code] || 0) + (+m.qty || 0); });
+    let skipped = false; const now = Date.now();
+    (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(woId)).sort((x, y) => (+y.id || 0) - (+x.id || 0)).forEach(q => {
+      if (!skipped && +q.totalQty === +totalQty && now - (+q.id || 0) < 10 * 60 * 1000) { skipped = true; return; }   // 방금 저장한 이번 검사
+      prevInsp += +q.totalQty || 0; });
+  }
   for (const bomItem of bomItems) {
-    let needed = (+bomItem.qtyPerUnit || 0) * totalQty;
+    const per1 = +bomItem.qtyPerUnit || 0, carry = Math.max(0, (issuedBy[bomItem.materialCode] || 0) - per1 * prevInsp);
+    let needed = Math.round(Math.max(0, per1 * totalQty - carry) * 10000) / 10000;
     if (needed <= 0) continue;
 
     const { outType } = woMatLotTypes(bomItem.materialCat);
@@ -7143,7 +7155,7 @@ function getSameModelBTPWorkOrders(wo) {
     if (remain <= 0 && !live) return; // 이미 다 소진된 완료 LOT은 제외
     // ✅ [2026-11-23] 생산중인 반제품 지시서는 재고가 조금 있어도 "연결"(재고 차감 없이 지시번호·LOT 기록)로 보여준다.
     //    (반납 등으로 LOT에 재고가 몇 개 생기면 출고 모드로 바뀌어, 필요 수량 960 > 재고 240으로 연결이 막히던 문제)
-    results.push({ woId: w.id, orderNo: w.orderNo, code: w.code, name: w.name, unit: w.unit, lot: w.lot, producedQty: +w.producedQty||0, remain, status: w.status || '대기', linkOnly: remain <= 0 || live });
+    results.push({ woId: w.id, orderNo: w.orderNo, code: w.code, name: w.name, unit: w.unit, lot: w.lot, producedQty: +w.producedQty||0, remain, status: w.status || '대기', linkOnly: remain <= 0 });   // ✅ [2026-12-22] 진행 중이라도 출하검사로 입고된 재고가 있으면 재고에서 출고 (나눠서 검사 · 연결만 하면 반제품 재고가 안 줄어듦)
   });
   return results;
 }
