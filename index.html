@@ -21829,7 +21829,7 @@ const attDow = (ym, d) => { const [y, m] = ym.split('-').map(Number); return new
 const attDowTxt = w => w === 0 ? 'CN' : 'T' + (w + 1);
 const attYmd = (ym, d) => ym + '-' + String(d).padStart(2, '0');
 function attStep(ym, k){ const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + k, 1); return attYM(d); }
-const attMon = ym => attGet('m|' + ym) || {id: 'm|' + ym, kind: 'mon', ym, hol: [], meal: {}};
+const attMon = ym => (typeof ATT !== 'undefined' && ATT.chg && ATT.chg['m|' + ym]) || attGet('m|' + ym) || {id: 'm|' + ym, kind: 'mon', ym, hol: [], meal: {}};   // ✅ [2026-12-22] 저장 전 변경(공휴일 지정)도 바로 화면에 보이게
 const attHol = (ym, d) => (attMon(ym).hol || []).map(Number).includes(+d);
 const attDayType = (ym, d) => attHol(ym, d) ? 'le' : attDow(ym, d) === 0 ? 'cn' : 'n';
 // ── 직원
@@ -22153,7 +22153,14 @@ function attDayAll(d, v){
 function attDropSame(id){ const a = ATT.chg[id], b = attGet(id); const clean = o => JSON.stringify([o && o.d || {}, o && o.od || {}, o && o.on || {}, o && o.hol || [], o && o.meal || {}]); if (a && b && clean(a) === clean(b) && a.kind !== 'emp') delete ATT.chg[id]; if (a && !b && a.kind === 'att' && !Object.keys(a.d || {}).length && !Object.keys(a.od || {}).length && !Object.keys(a.on || {}).length) delete ATT.chg[id]; }
 function attHolToggle(d){
   if (!attCanEdit()) return; const ym = ATT.ym, m = attTouch(ATT.chg['m|' + ym] || attMon(ym)); m.hol = (m.hol || []).map(Number);
-  m.hol = m.hol.includes(d) ? m.hol.filter(x => x !== d) : m.hol.concat(d).sort((a, b) => a - b); attDropSame(m.id); renderAtt({local: true});
+  const on = !m.hol.includes(d);
+  m.hol = on ? m.hol.concat(d).sort((a, b) => a - b) : m.hol.filter(x => x !== d); attDropSame(m.id);
+  // ✅ [2026-12-22] 공휴일(유급)로 지정하면 그날 빈칸에 H를 넣는다 (H 칸이 있어야 급여 Holiday 일수에 들어감) · 해제하면 H만 지운다
+  const day = attYmd(ym, d); let k = 0;
+  attEmpsIn(ym).filter(e => (!e.join || e.join <= day) && !(e.quit && e.quit <= day)).forEach(e => { const cur = attRowCur(ym, e.code), c = String((cur.d || {})[d] || '');
+    if (on && !c) { const r = attTouch(cur); r.d = r.d || {}; r.d[d] = 'H'; k++; }
+    else if (!on && c === 'H') { const r = attTouch(cur); delete r.d[d]; attDropSame(r.id); k++; } });
+  renderAtt({local: true}); try { hqToast(`${on ? '🎌 ' + d + '일 공휴일 지정 — 빈칸 ' + k + '명 H' : d + '일 공휴일 해제'} · 💾 저장을 눌러 주세요 · Nhớ bấm Lưu`); } catch (e) {}
 }
 function attFillX(){
   const ym = ATT.ym, n = attDays(ym), today = new Date().toISOString().slice(0, 10); let k = 0;
