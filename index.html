@@ -19593,7 +19593,7 @@ async function renderShpPlan(opts){
   const box = document.getElementById('shp-panel'); if (!box) return;
   if (!SHP.mon) SHP.mon = plYmd(new Date()).slice(0, 7);
   if (!(opts && opts.noLoad)) { if (!PL.loaded) box.innerHTML = '<div class="empty">⏳ 출고 계획 불러오는 중…</div>'; await Promise.all([PL.loaded ? null : plLoad().catch(() => {}), loadVNCPO().catch(() => {})]); }
-  const _sc = box.querySelector('.shp-scroll'), keepX = (_sc && box.dataset.mon === SHP.mon) ? _sc.scrollLeft : null;
+  const _sc = box.querySelector('.shp-scroll'), keepX = (_sc && box.dataset.mon === SHP.mon && opts && opts.noLoad) ? _sc.scrollLeft : null;   // 저장 후 다시 그릴 때만 위치 유지
   const can = plCan(), mon = SHP.mon, days = shpMonDays(mon), today = plYmd(new Date());
   const sp = (HQS.shplan || []).filter(p => +p.qty > 0), pp = (HQS.pplan || []).filter(p => +p.qty > 0 && p.code);
   const tps = (DB.tp || []), itemOf = c => tps.find(r => r.code === c) || {};
