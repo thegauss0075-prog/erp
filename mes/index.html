@@ -237,9 +237,9 @@ setInterval(flushQ, 15000);
 setInterval(() => { $('clock').textContent = new Date().toLocaleString('ko-KR', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'}); }, 1000);
 
 // ── ERP 작업지시 받아오기 (JSONP, 읽기 전용)
-function erpCall(action, data, token){
+function erpCall(action, data, token, waitMs){
   return new Promise(res => { const cb = 'mescb_' + Date.now() + Math.random().toString(36).slice(2,6); const s = document.createElement('script');
-    const t = setTimeout(() => { delete window[cb]; s.remove(); res({ok:false, error:'timeout'}); }, 20000);
+    const t = setTimeout(() => { window[cb] = () => { delete window[cb]; }; s.remove(); res({ok:false, error:'timeout'}); }, waitMs || 20000);
     window[cb] = d => { clearTimeout(t); delete window[cb]; s.remove(); res(d); };
     s.src = ERP_API + '?' + new URLSearchParams({action, data: JSON.stringify(data || {}), callback: cb, ...(token ? {token, user: ME.name || ''} : {})}); s.onerror = () => { clearTimeout(t); res({ok:false, error:'network'}); }; document.body.appendChild(s); });
 }
@@ -1709,7 +1709,22 @@ async function erpPush(){
       const got = c.data || [], qty = got.reduce((a, x) => a + (+x.good_qty||0), 0), ids = got.map(x => x.id);
       if (!qty) continue;   // 다른 기기가 먼저 보냄
       const undo = () => sb.from('prod_records').update({erp_sent_at: null}).in('id', ids);
-      const res = await erpCall('updateWorkOrder', {id: wo_id, addProducedQty: qty, src: 'mes'}, token);
+      // ✅ [2026-12-23] 퇴근 무렵처럼 ERP 서버가 다른 저장을 처리 중이면 응답이 20초를 넘겨 '응답 없음'으로 남던 문제
+      //    → 90초까지 기다리고, 서버가 '잠금 대기'로 거절하면(처리 안 된 것) 잠시 뒤 다시 보낸다.
+      //    그래도 응답이 없으면 ERP 작업지시 실적을 다시 읽어 실제로 들어갔는지 확인한다.
+      const before = await erpWOQty(wo_id, token);
+      let res = null;
+      for (const wait of [0, 5000, 10000, 20000]) {
+        if (wait) { if (btn) btn.textContent = `⏳ ERP 서버 대기 중… ${o.order_no}`; await new Promise(ok => setTimeout(ok, wait)); }
+        res = await erpCall('updateWorkOrder', {id: wo_id, addProducedQty: qty, src: 'mes'}, token, 90000);
+        if (!(res && res.ok === false && /잠금|lock/i.test(String(res.error || '')))) break;
+      }
+      if (res && (res.error === 'timeout' || res.error === 'network') && before != null) {
+        for (let i = 0; i < 4; i++) { if (btn) btn.textContent = `⏳ ERP 반영 확인 중… ${o.order_no}`; await new Promise(ok => setTimeout(ok, 15000));
+          const now = await erpWOQty(wo_id, token); if (now == null) continue;
+          if (now >= before + qty - 1e-9) { res = {ok: true}; break; }
+          if (i === 3 && now === before) res = {ok: false, error: 'ERP에 반영되지 않음 (응답 없음) — 다시 보낼 수 있습니다'}; }
+      }
       if (res && res.ok) {
         if (o.wo && o.wo.lot) await erpCall('addWOOutputLot', {workOrderId: wo_id, orderNo: o.order_no, lot: o.wo.lot, qty, unit: o.wo.unit || 'Ea'}, token);
         ok.push(`${o.order_no} +${N(qty)}`);
@@ -1728,6 +1743,7 @@ async function erpPush(){
     await erpOfferComplete(list.map(([id]) => id), token);
   } finally { if (btn) { btn.disabled = false; btn.textContent = '📤 미반영 완성 수량 ERP로 보내기'; } loadReport(); }
 }
+async function erpWOQty(wo_id, token){ const r = await erpCall('getWorkOrders', {}, token, 60000); if (!r || !r.ok) return null; const w = (r.data || []).find(x => String(x.id) === String(wo_id)); return w ? (+w.producedQty || 0) : null; }
 // 계획 수량을 채운 작업지시는 "완료"로 바꿀지 묻는다 (ERP 실적 입력 화면과 같은 동작)
 async function erpOfferComplete(ids, token){
   const r = await erpCall('getWorkOrders', {}); if (!r || !r.ok) return;
