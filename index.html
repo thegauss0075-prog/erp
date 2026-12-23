@@ -19592,7 +19592,8 @@ function shpMove(k){ const [y, m] = SHP.mon.split('-').map(Number); const d = ne
 async function renderShpPlan(opts){
   const box = document.getElementById('shp-panel'); if (!box) return;
   if (!SHP.mon) SHP.mon = plYmd(new Date()).slice(0, 7);
-  if (!PL.loaded && !(opts && opts.noLoad)) { box.innerHTML = '<div class="empty">⏳ 출고 계획 불러오는 중…</div>'; try { await plLoad(); } catch(e) {} }
+  if (!(opts && opts.noLoad)) { if (!PL.loaded) box.innerHTML = '<div class="empty">⏳ 출고 계획 불러오는 중…</div>'; await Promise.all([PL.loaded ? null : plLoad().catch(() => {}), loadVNCPO().catch(() => {})]); }
+  const _sc = box.querySelector('.shp-scroll'), keepX = (_sc && box.dataset.mon === SHP.mon) ? _sc.scrollLeft : null;
   const can = plCan(), mon = SHP.mon, days = shpMonDays(mon), today = plYmd(new Date());
   const sp = (HQS.shplan || []).filter(p => +p.qty > 0), pp = (HQS.pplan || []).filter(p => +p.qty > 0 && p.code);
   const tps = (DB.tp || []), itemOf = c => tps.find(r => r.code === c) || {};
@@ -19601,6 +19602,8 @@ async function renderShpPlan(opts){
   const act = {}; (txLog || []).forEach(t => { if (t.type !== 'otp' || String(t.cat || 'TP').toUpperCase() !== 'TP') return; const d = plTxDay(t); if (d.slice(0, 7) !== mon) return;
     const k = shpDestOf(t.dest || t.customer) + '|' + t.code + '|' + d; act[k] = (act[k] || 0) + (+t.qty || 0); });
   const actOf = (dest, c, d) => act[dest + '|' + c + '|' + d] || 0;
+  // 발주 잔량 (본사 확정 PO 잔량, 모델 기준) + 가장 빠른 납기
+  const po = {}; (woCPOLines() || []).forEach(x => { const o = po[x.l.code] = po[x.l.code] || {rem: 0, due: ''}; o.rem += +x.l.rem || 0; if (x.due && (!o.due || x.due < o.due)) o.due = x.due; });
   const keys = new Set([...sp.filter(p => String(p.date).slice(0, 7) === mon).map(p => p.dest + '|' + p.code), ...Object.keys(act).map(k => k.split('|').slice(0, 2).join('|')), ...SHP.extra]);
   // 부족 확인 (모델 단위, 오늘부터)
   const short = {}; [...new Set([...keys].map(k => k.split('|')[1]))].forEach(c => {
@@ -19612,11 +19615,11 @@ async function renderShpPlan(opts){
     short[c] = {first, min}; });
   const rows = [...keys].map(k => { const [dest, c] = k.split('|'), it = itemOf(c);
     const plan = days.reduce((a, d) => a + qOf(dest, c, d), 0), done = days.reduce((a, d) => a + actOf(dest, c, d), 0);
-    return {dest, c, name: it.name || (sp.find(p => p.code === c) || {}).name || c, plan, done, stock: +it.cur || 0}; })
+    return {dest, c, name: it.name || (sp.find(p => p.code === c) || {}).name || c, plan, done, stock: +it.cur || 0, po: po[c] || {rem: 0, due: ''}}; })
     .sort((a, b) => a.dest.localeCompare(b.dest) || a.name.localeCompare(b.name));
   const n = v => v ? (+v).toLocaleString() : '';
   const dl = ['일','월','화','수','목','금','토'];
-  const head = days.map(d => { const w = new Date(d + 'T00:00:00').getDay(); return `<th style="min-width:54px;text-align:center;${w === 0 || w === 6 ? 'background:#FEF2F2;' : ''}${d === today ? 'outline:2px solid #185FA5;' : ''}">${+d.slice(8)}<div style="font-weight:400;font-size:10px;color:#8A95A3">${dl[w]}</div></th>`; }).join('');
+  const head = days.map(d => { const w = new Date(d + 'T00:00:00').getDay(); return `<th data-d="${d}" style="min-width:54px;text-align:center;${w === 0 || w === 6 ? 'background:#FEF2F2;' : ''}${d === today ? 'outline:2px solid #185FA5;' : ''}">${+d.slice(8)}<div style="font-weight:400;font-size:10px;color:#8A95A3">${dl[w]}</div></th>`; }).join('');
   const cell = (r, d) => { const q = qOf(r.dest, r.c, d), a = actOf(r.dest, r.c, d), w = new Date(d + 'T00:00:00').getDay();
     const inp = can ? `<input type="text" inputmode="numeric" autocomplete="off" value="${q || ''}" data-shp="${hqE(r.dest)}|${hqE(r.c)}|${d}" onchange="shpSave(this)" style="width:50px;text-align:right;padding:3px 4px;border:1px solid ${q ? '#93C5FD' : '#E2E8F0'};border-radius:5px;background:${q ? '#EFF6FF' : '#fff'};font-size:12px">` : (q ? `<b>${n(q)}</b>` : '');
     const ac = a ? `<div style="font-size:10.5px;color:${q && a < q ? '#b45309' : '#166534'};margin-top:2px">✔${n(a)}</div>` : '';
@@ -19626,6 +19629,7 @@ async function renderShpPlan(opts){
     return `<tr><td style="position:sticky;left:0;background:#fff;z-index:1;min-width:170px;padding:4px 6px"><b style="font-size:12.5px">${hqE(r.name)}</b><div style="font-size:11px;color:#8A95A3">${hqE(r.c)} · ${hqE(SHP_DEST[r.dest] || r.dest)}</div>
       ${sh.first ? `<div style="font-size:11px;color:#b91c1c;font-weight:700">⚠️ ${sh.first.slice(5).replace('-', '/')}부터 부족 ${n(-sh.min)}</div>` : ''}</td>
       <td style="text-align:right;padding:4px 6px"><b>${n(r.plan) || '-'}</b></td><td style="text-align:right;padding:4px 6px;color:#166534">${n(r.done) || '-'}${r.plan ? `<div style="font-size:10.5px;color:#5D6977">${pct}%</div>` : ''}</td>
+      <td style="text-align:right;padding:4px 6px;color:#7C3AED"><b>${n(r.po.rem) || '-'}</b>${r.po.due ? `<div style="font-size:10.5px;color:${r.po.due < today ? '#b91c1c' : '#5D6977'}">납기 ${r.po.due.slice(5).replace('-', '/')}</div>` : ''}</td>
       <td style="text-align:right;padding:4px 6px;color:#5D6977">${n(r.stock) || '0'}</td>${days.map(d => cell(r, d)).join('')}</tr>`; }).join('');
   const tot = days.map(d => { const q = rows.reduce((a, r) => a + qOf(r.dest, r.c, d), 0); return `<td style="text-align:center;font-weight:700;font-size:12px">${n(q)}</td>`; }).join('');
   const add = can ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px">
@@ -19637,11 +19641,20 @@ async function renderShpPlan(opts){
       <button onclick="shpMove(1)" style="padding:4px 10px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;cursor:pointer">▶</button></div>
     <div style="font-size:12px;color:#5D6977;margin:4px 0 8px">날짜 칸에 출고 예정 수량을 적으면 바로 저장됩니다 (지우려면 빈칸). ✔ = 그날 실제 출고. 재고 예약은 하지 않으며, 실제 출고는 아래 「출고 예정」으로 등록합니다.<br>⚠️ 부족 = 오늘 재고 + 생산계획 − 출고 계획이 0 아래로 내려가는 첫날 (출고처 합계 기준).</div>
     ${PL.err ? `<div style="color:#b91c1c;font-size:12.5px;margin-bottom:6px">${hqE(PL.err)}</div>` : ''}
-    ${rows.length ? `<div style="overflow-x:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="border-collapse:collapse;font-size:12px;white-space:nowrap">
-      <thead style="background:#F8FAFC"><tr><th style="position:sticky;left:0;background:#F8FAFC;z-index:2;text-align:left;padding:6px">모델 · 출고처</th><th style="padding:6px">월 계획</th><th style="padding:6px">실적</th><th style="padding:6px">현재고</th>${head}</tr></thead>
-      <tbody>${body}<tr style="background:#F8FAFC;border-top:2px solid #CBD5E1"><td style="position:sticky;left:0;background:#F8FAFC;padding:6px;font-weight:700">일 합계</td><td style="text-align:right;padding:6px;font-weight:700">${n(rows.reduce((a, r) => a + r.plan, 0))}</td><td style="text-align:right;padding:6px;font-weight:700;color:#166534">${n(rows.reduce((a, r) => a + r.done, 0))}</td><td></td>${tot}</tr></tbody></table></div>`
+    ${rows.length ? `<div class="shp-scroll" style="overflow-x:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="border-collapse:collapse;font-size:12px;white-space:nowrap">
+      <thead style="background:#F8FAFC"><tr><th style="position:sticky;left:0;background:#F8FAFC;z-index:2;text-align:left;padding:6px">모델 · 출고처</th><th style="padding:6px">월 계획</th><th style="padding:6px">실적</th><th style="padding:6px" title="본사 확정 PO 잔량">발주 잔량</th><th style="padding:6px">현재고</th>${head}</tr></thead>
+      <tbody>${body}<tr style="background:#F8FAFC;border-top:2px solid #CBD5E1"><td style="position:sticky;left:0;background:#F8FAFC;padding:6px;font-weight:700">일 합계</td><td style="text-align:right;padding:6px;font-weight:700">${n(rows.reduce((a, r) => a + r.plan, 0))}</td><td style="text-align:right;padding:6px;font-weight:700;color:#166534">${n(rows.reduce((a, r) => a + r.done, 0))}</td><td style="text-align:right;padding:6px;font-weight:700;color:#7C3AED">${n(rows.reduce((a, r) => a + r.po.rem, 0))}</td><td></td>${tot}</tr></tbody></table></div>`
       : `<div class="empty" style="padding:14px">${mon}월 출고 계획이 없습니다.${can ? ' 아래에서 출고처와 모델을 골라 행을 추가하세요.' : ''}</div>`}
     ${add}`;
+  box.dataset.mon = mon;
+  // 앞 5열(모델·월계획·실적·발주잔량·현재고)을 고정하고, 이번 달이면 이번 주 월요일로 자동 이동
+  const sc = box.querySelector('.shp-scroll'); if (!sc) return;
+  const hr = sc.querySelector('thead tr'), w = [...hr.children].slice(0, 5).map(c => c.offsetWidth);
+  sc.querySelectorAll('tr').forEach(tr => { let left = 0; [...tr.children].slice(0, 5).forEach((c, i) => { c.style.position = 'sticky'; c.style.left = left + 'px'; c.style.zIndex = tr.parentNode.tagName === 'THEAD' ? 3 : 2;
+    if (!c.style.background) c.style.background = tr.parentNode.tagName === 'THEAD' || tr.style.background ? '#F8FAFC' : '#fff'; if (i === 4) c.style.boxShadow = '2px 0 0 #CBD5E1'; left += w[i]; }); });
+  const fixedW = w.reduce((a, b) => a + b, 0);
+  if (keepX != null) { sc.scrollLeft = keepX; return; }
+  if (today.slice(0, 7) === mon) { const mo = plYmd(plMonday(new Date())), th = sc.querySelector(`th[data-d="${mo < mon + '-01' ? mon + '-01' : mo}"]`); if (th) sc.scrollLeft = Math.max(0, th.offsetLeft - fixedW); }
 }
 function shpAddRow(){
   const d = document.getElementById('shp-add-dest').value, c = document.getElementById('shp-add-code').value;
