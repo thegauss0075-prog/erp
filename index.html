@@ -19652,9 +19652,11 @@ async function renderShpPlan(opts){
   const hr = sc.querySelector('thead tr'), w = [...hr.children].slice(0, 5).map(c => c.offsetWidth);
   sc.querySelectorAll('tr').forEach(tr => { let left = 0; [...tr.children].slice(0, 5).forEach((c, i) => { c.style.position = 'sticky'; c.style.left = left + 'px'; c.style.zIndex = tr.parentNode.tagName === 'THEAD' ? 3 : 2;
     if (!c.style.background) c.style.background = tr.parentNode.tagName === 'THEAD' || tr.style.background ? '#F8FAFC' : '#fff'; if (i === 4) c.style.boxShadow = '2px 0 0 #CBD5E1'; left += w[i]; }); });
-  const fixedW = w.reduce((a, b) => a + b, 0);
-  if (keepX != null) { sc.scrollLeft = keepX; return; }
-  if (today.slice(0, 7) === mon) { const mo = plYmd(plMonday(new Date())), th = sc.querySelector(`th[data-d="${mo < mon + '-01' ? mon + '-01' : mo}"]`); if (th) sc.scrollLeft = Math.max(0, th.offsetLeft - fixedW); }
+  if (keepX != null && keepX > 0) { sc.scrollLeft = keepX; return; }
+  if (today.slice(0, 7) !== mon) return;
+  const mo = plYmd(plMonday(new Date())), th = sc.querySelector(`th[data-d="${mo < mon + '-01' ? mon + '-01' : mo}"]`); if (!th) return;
+  requestAnimationFrame(() => { const fx = [...hr.children][4].getBoundingClientRect().right;
+    sc.scrollLeft = Math.max(0, sc.scrollLeft + th.getBoundingClientRect().left - fx); });
 }
 function shpAddRow(){
   const d = document.getElementById('shp-add-dest').value, c = document.getElementById('shp-add-code').value;
