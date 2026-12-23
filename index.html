@@ -8225,8 +8225,27 @@ const TYPE_LABEL={in:'자재 입고',omt:'자재 출고','tp-in':'완제품 입�
 // ✅ [2026-10-23] 반제품(BTP)은 같은 otp/tp-in 타입을 쓰지만 "완제품"으로 표시되던 문제 → 카테고리 보고 반제품으로 표시
 // ✅ [2026-12-23] 작업지시 투입 자재 반납: 기록은 입고(in)지만 합계에서는 "출고 취소"로 본다 (총 입고=업체 입고만, 총 출고=출고−반납)
 const isReturnTx = t => !!t && (t.type === 'in' || t.type === 'tp-in') && /자재 반납/.test(String(t.note || ''));
+// ✅ [2026-12-23] 불량 대체 출고 — 작업지시 투입 기록(WO_MAT)에 ngRefId가 있는 출고.
+//    출고 기록 id는 투입 기록 id − 1로 같이 만들어지고, 예전 기록은 코드·LOT·수량·시각·지시번호로 맞춘다.
+let _ngSubCache = {n: -1, ids: null, keys: null};
+function isNGSubTx(t) {
+  if (!t || !['out','omt','otp'].includes(t.type) || typeof WO_MAT === 'undefined' || !Array.isArray(WO_MAT)) return false;
+  if (_ngSubCache.n !== WO_MAT.length) {
+    const ids = new Set(), keys = new Set();
+    WO_MAT.forEach(m => { if (!m || !m.ngRefId) return;
+      ids.add(String((+m.id||0) - 1));
+      keys.add([m.code, m.lot||'', +m.qty||0, String(m.createdAt||'').slice(0,16), m.orderNo||''].join('|')); });
+    _ngSubCache = {n: WO_MAT.length, ids, keys};
+  }
+  if (!_ngSubCache.ids.size) return false;
+  if (_ngSubCache.ids.has(String(t.id))) return true;
+  const on = (String(t.note||'').match(/작업지시\s+(WO[\w-]+)/) || [])[1] || '';
+  let dt = ''; try { dt = new Date(t.dt).toISOString().slice(0,16); } catch(e) {}
+  return _ngSubCache.keys.has([t.code, t.lot||'', +t.qty||0, dt, on].join('|'));
+}
 function txTypeLabel(t, base) {
   if (isReturnTx(t)) return '↩ 반납';
+  if (isNGSubTx(t)) return '🔴 불량 대체';
   const isBTP = String(t && t.cat || '').toUpperCase() === 'BTP';
   if (isBTP && t.type === 'otp') return '반제품 출고';
   if (isBTP && t.type === 'tp-in') return '반제품 입고';
@@ -12720,7 +12739,7 @@ function openTrace(code, catHint) {
             const color = typeColor[t.type] || '#555';
             return `<tr style="border-bottom:1px solid #f5f5f8">
               <td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td>
-              <td style="padding:6px 8px"><span style="color:${isReturnTx(t) ? '#0369a1' : color};font-weight:600">${isReturnTx(t) ? '↩ 반납' : (typeLabel[t.type]||t.type)}</span></td>
+              <td style="padding:6px 8px"><span style="color:${isReturnTx(t) ? '#0369a1' : isNGSubTx(t) ? '#b91c1c' : color};font-weight:600">${isReturnTx(t) ? '↩ 반납' : isNGSubTx(t) ? '🔴 불량 대체' : (typeLabel[t.type]||t.type)}</span></td>
               <td style="padding:6px 8px;text-align:right;font-weight:700;color:${isAdjust?(t.qty>0?'#166534':'#b91c1c'):(isIn?'#166534':'#b91c1c')}">${sign}${absQty?n(absQty):'-'} ${t.unit||''}</td>
               <td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${(!t.lot || t.lot === '__nolot__') ? 'LOT 미지정' : t.lot}</td>
               <td style="padding:6px 8px;color:#555">${t.user||'-'}</td>
