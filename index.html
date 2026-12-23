@@ -8223,7 +8223,10 @@ document.addEventListener('click',e=>{
 const TYPE_COLOR={in:'#166534',omt:'#78350f','tp-in':'#3730a3',otp:'#1e3a8a','ng-in':'#991b1b','ng-out':'#92400e'};
 const TYPE_LABEL={in:'자재 입고',omt:'자재 출고','tp-in':'완제품 입고',otp:'완제품 출고','ng-in':'불량 등록','ng-out':'불량 처리'};
 // ✅ [2026-10-23] 반제품(BTP)은 같은 otp/tp-in 타입을 쓰지만 "완제품"으로 표시되던 문제 → 카테고리 보고 반제품으로 표시
+// ✅ [2026-12-23] 작업지시 투입 자재 반납: 기록은 입고(in)지만 합계에서는 "출고 취소"로 본다 (총 입고=업체 입고만, 총 출고=출고−반납)
+const isReturnTx = t => !!t && (t.type === 'in' || t.type === 'tp-in') && /자재 반납/.test(String(t.note || ''));
 function txTypeLabel(t, base) {
+  if (isReturnTx(t)) return '↩ 반납';
   const isBTP = String(t && t.cat || '').toUpperCase() === 'BTP';
   if (isBTP && t.type === 'otp') return '반제품 출고';
   if (isBTP && t.type === 'tp-in') return '반제품 입고';
@@ -12521,10 +12524,11 @@ function openTrace(code, catHint) {
     ? txLog.filter(t => t.code === code && t.cat === item.cat)
     : txLog.filter(t => t.code === code && !isNgTx(t))).sort((a,b) => b.id - a.id);
   const ngTxs = [...ngLog.filter(t => t.code === code), ...txLog.filter(t => t.code === code && isNgTx(t))].sort((a,b) => b.id - a.id);
-  const inTxs  = txs.filter(t => ['in','tp-in'].includes(t.type));
+  const retTxs = txs.filter(isReturnTx), retQty = retTxs.reduce((s,t) => s+(+t.qty||0), 0);
+  const inTxs  = txs.filter(t => ['in','tp-in'].includes(t.type) && !isReturnTx(t));
   const outTxs = txs.filter(t => ['omt','otp'].includes(t.type));
   const inQty  = inTxs.reduce((s,t)  => s+(+t.qty||0), 0);
-  const outQty = outTxs.reduce((s,t) => s+(+t.qty||0), 0);
+  const outQty = outTxs.reduce((s,t) => s+(+t.qty||0), 0) - retQty;   // 순출고 = 출고 − 반납
   const ngQty  = ngTxs.filter(t=>t.type==='ng-in').reduce((s,t)=>s+(+t.qty||0),0);
 
   // ── 요약 카드
@@ -12539,7 +12543,7 @@ function openTrace(code, catHint) {
     </div>
     <div style="background:#fef2f2;border-radius:8px;padding:10px;text-align:center">
       <div style="font-size:22px;font-weight:800;color:#991b1b">-${n(outQty)}</div>
-      <div style="font-size:11px;color:#555">총 출고 (${outTxs.length}건)</div>
+      <div style="font-size:11px;color:#555">총 출고 (${outTxs.length}건)${retTxs.length ? ` · ↩ 반납 ${retTxs.length}건 ${(Math.round(retQty*1000)/1000).toLocaleString()} 차감` : ''}</div>
     </div>
     <div style="background:#fdf4ff;border-radius:8px;padding:10px;text-align:center">
       <div style="font-size:22px;font-weight:800;color:#7c3aed">${n(ngQty)}</div>
@@ -14457,7 +14461,8 @@ function bdLedger(items, cat, t0, t1){
       const tm = bdTime(t), d = bdDelta(t);
       if (tm >= t1) { r.after += d; return; }
       if (tm < t0) return;
-      if (t.type === 'in' || t.type === 'tp-in') r.inQ += +t.qty||0;
+      if (isReturnTx(t)) r.outQ -= +t.qty||0;   // 반납 = 출고 취소 (세관 수불부: 입고는 수입분만)
+      else if (t.type === 'in' || t.type === 'tp-in') r.inQ += +t.qty||0;
       else if (t.type === 'omt' || t.type === 'otp') { if (t.dest === 'NG') r.outNG += +t.qty||0; else r.outQ += +t.qty||0; }
       else if (t.type === 'adjust' || t.type === 'sync-fix') r.adj += +t.qty||0;
     });
