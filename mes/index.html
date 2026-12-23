@@ -1290,6 +1290,8 @@ function patrolDlg(pc){
   if (!qcs.length) { alert('품질팀 검사자가 없습니다. 🛠 기준정보 → 작업자에서 품질 담당자의 조/팀을 "품질"로 등록하세요.'); return; }
   if (!woOf(S.wo) && (M.patItem || []).some(i => i.active !== false && i.process_code === pc && i.model)) { alert('먼저 패트롤할 작업지시를 고르거나 QR을 스캔하세요.\nChọn lệnh sản xuất trước.'); return; }
   const items = patItems(pc); if (!items.length) { alert('패트롤 항목이 없습니다.'); return; }
+  // ✅ [2026-12-23] 와이어 LOT 스캔은 'LOT 확인' 항목이 있는 공정(권선)만 — 솔더 디핑 등은 LOT 칸을 숨긴다
+  const needLot = items.some(it => /LOT/i.test(it.item || ''));
   const done = new Set((M.pat || []).filter(c => c.process_code === pc).map(c => c.slot));
   const sel = woOf(S.wo);
   const st = {insp: qcs.length === 1 ? qcs[0].code : (LS.get('mes_pat_insp') && qcs.some(q => q.code === LS.get('mes_pat_insp')) ? LS.get('mes_pat_insp') : ''), slot: PAT_SLOTS.find(x => !done.has(x)) || '종', wo: sel ? sel.order_no : '', lot: '', r: items.map(() => ({ok: null, value: ''}))};
@@ -1302,7 +1304,7 @@ function patrolDlg(pc){
       <span style="flex:1"></span><label style="display:flex;align-items:center;gap:6px"><b>검사자(품질)</b><span class="vi">Người kiểm tra QC</span><select id="pt-insp" style="padding:8px;border:2px solid var(--brand);border-radius:9px"><option value="">-- 선택 --</option>${qcs.map(q => `<option value="${E(q.code)}" ${st.insp === q.code ? 'selected' : ''}>${E(q.name)}</option>`).join('')}</select></label></div>
     ${S.worker ? `<div class="muted" style="margin:-4px 0 8px">작업자: ${E(workName(S.worker))}</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><label>작업지시<input id="pt-wo" value="${E(st.wo)}" placeholder="작업지시 번호" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px"></label>
-      <label>와이어 LOT (라벨 스캔)<input id="pt-lot" inputmode="none" data-scan="1" value="${E(st.lot)}" placeholder="📷 와이어 LOT 스캔 / Quét LOT dây" style="width:100%;padding:10px;border:2px solid var(--brand);border-radius:9px"></label></div>
+      ${needLot ? `<label>와이어 LOT (라벨 스캔)<input id="pt-lot" inputmode="none" data-scan="1" value="${E(st.lot)}" placeholder="📷 와이어 LOT 스캔 / Quét LOT dây" style="width:100%;padding:10px;border:2px solid var(--brand);border-radius:9px"></label>` : '<input id="pt-lot" type="hidden" value="">'}</div>
     <table><thead><tr><th>항목</th><th>기준 / 방법 / 시료</th><th style="width:170px">결과</th><th style="width:110px">측정값</th></tr></thead><tbody>${items.map((it, i) => `<tr>
       <td><b>${E(it.item)}</b><div class="vi">${E(it.item_vi || '')}</div></td><td class="muted">${E(it.standard || '')}${it.method ? '<br>' + E(it.method) : ''}${it.sample && it.sample !== '-' ? '<br>시료: ' + E(it.sample) : ''}</td>
       <td><button class="btn ${st.r[i].ok === true ? 'ok' : ''}" style="padding:10px 14px" data-i="${i}" data-v="1">OK</button> <button class="btn" style="padding:10px 14px;${st.r[i].ok === false ? 'background:var(--bad);color:#fff' : ''}" data-i="${i}" data-v="0">NG</button></td>
@@ -1322,7 +1324,7 @@ function patrolDlg(pc){
       if (!st.insp) { redraw(); alert('검사자(품질 담당자)를 고르세요.\nChọn người kiểm tra QC.'); return; }
       // 오늘 이 공정에서 직접 작업(실적)한 사람은 그 공정의 패트롤 검사자가 될 수 없다 — PC에서 품질 담당자 본인을 작업자로 골라 기록하는 것은 허용
       if ((M.rec || []).some(r => r.process_code === pc && r.worker_code === st.insp && r.status !== 'void' && r.created_at >= today0().toISOString())) { redraw(); alert('오늘 이 공정에서 직접 작업한 사람은 패트롤 검사자가 될 수 없습니다.\nNgười trực tiếp làm công đoạn này hôm nay không được tự kiểm tra.'); return; }
-      if (!st.lot) { alert('와이어 LOT을 스캔하세요.\nQuét LOT dây.'); return; }
+      if (needLot && !st.lot) { alert('와이어 LOT을 스캔하세요.\nQuét LOT dây.'); return; }
       const nv = items.findIndex((it, i) => needVal(it) && st.r[i].value === ''); if (nv >= 0) { redraw(); alert(`"${items[nv].item}" 값을 입력하세요.`); return; }
       const miss = st.r.findIndex(x => x.ok === null); if (miss >= 0) { redraw(); alert(`"${items[miss].item}" 결과(OK/NG)를 고르세요.`); return; }
       const ok = st.r.every(x => x.ok);
