@@ -12570,6 +12570,13 @@ function openTrace(code, catHint) {
     lotMap[lot].outQty += +t.qty||0;
     lotMap[lot].txs.push(t);
   });
+  // ✅ [2026-12-23] 반납은 그 LOT의 출고에서 뺀다 (LOT 잔여에 반납분이 빠져 있던 문제)
+  retTxs.forEach(t => {
+    const lot = lotLabelOf(t);
+    if (!lotMap[lot]) lotMap[lot] = {inQty:0, outQty:0, txs:[]};
+    lotMap[lot].outQty -= +t.qty||0;
+    lotMap[lot].txs.push(t);
+  });
   // ✅ 실사 후 "재고조정"은 특정 LOT에 속하지 않지만, 이 값을 반영하지 않으면
   //    LOT별 잔여 합계와 실제 현재고(item.cur)가 서로 다른 숫자로 보여 혼란을 준다.
   //    "🔧 재고조정(실사)" 라는 별도 항목으로 묶어서 합계에 포함시킨다.
@@ -12713,7 +12720,7 @@ function openTrace(code, catHint) {
             const color = typeColor[t.type] || '#555';
             return `<tr style="border-bottom:1px solid #f5f5f8">
               <td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td>
-              <td style="padding:6px 8px"><span style="color:${color};font-weight:600">${typeLabel[t.type]||t.type}</span></td>
+              <td style="padding:6px 8px"><span style="color:${isReturnTx(t) ? '#0369a1' : color};font-weight:600">${isReturnTx(t) ? '↩ 반납' : (typeLabel[t.type]||t.type)}</span></td>
               <td style="padding:6px 8px;text-align:right;font-weight:700;color:${isAdjust?(t.qty>0?'#166534':'#b91c1c'):(isIn?'#166534':'#b91c1c')}">${sign}${absQty?n(absQty):'-'} ${t.unit||''}</td>
               <td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${(!t.lot || t.lot === '__nolot__') ? 'LOT 미지정' : t.lot}</td>
               <td style="padding:6px 8px;color:#555">${t.user||'-'}</td>
