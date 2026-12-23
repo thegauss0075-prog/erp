@@ -1251,6 +1251,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
         <input id="qc-rolls" placeholder="비워 두면 LOT 전체로 1건 입고" oninput="qcRollsInput()">
         <div id="qc-rolls-info" style="font-size:12px;color:#1d4ed8;margin-top:3px"></div>
       </div>
+      <label id="qc-exist-wrap" style="display:none;margin-top:8px;font-size:12.5px;color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;padding:6px 8px;cursor:pointer">
+        <input type="checkbox" id="qc-exist" style="vertical-align:middle"> 📦 <b>이미 창고에 있는 재고</b> (라벨·LOT 등록용) — 재고는 늘리지 않고, <b>LOT 없는 재고</b>를 이 LOT으로 바꿉니다 <span style="color:#64748b">/ Hàng đã có trong kho — không nhập thêm</span></label>
     </div>
     <div class="ov-fr" id="qc-expiry-wrap" style="display:none"><label>⏳ 유효기간 (에폭시·솔더·접착제 등 기한 있는 자재만 · 라벨에 인쇄되고 MES에서 기한 지난 LOT은 투입이 막힙니다)</label><input id="qc-expiry" type="date"></div>
     <div class="ov-fr"><label>샘플수량 * (검사용 — 재고에는 반영되지 않습니다)</label><input id="qc-sample" type="number" placeholder="0"></div>
@@ -5423,6 +5425,7 @@ function onQCTypeChange() {
   document.getElementById('qc-total-wrap').style.display = needsTotal ? 'block' : 'none';
   document.getElementById('qc-expiry-wrap').style.display = type === '수입검사' ? 'block' : 'none';
   { const rw = document.getElementById('qc-rolls-wrap'); if (rw) rw.style.display = type === '수입검사' ? 'block' : 'none'; }
+  { const ew = document.getElementById('qc-exist-wrap'), ec = document.getElementById('qc-exist'); if (ew) ew.style.display = type === '수입검사' ? 'block' : 'none'; if (ec && type !== '수입검사') ec.checked = false; }
   const label = document.getElementById('qc-total-label');
   if (type === '출하검사') {
     label.textContent = '총 입고수량 * (출하검사 합격 시 이 수량만큼 자동으로 완제품 입고 처리되어 재고가 늘어납니다)';
@@ -5795,6 +5798,9 @@ async function submitQC() {
   //    이미 재고에 들어가 있어 자동입고가 이중으로 잡힐 수 있다 (30KW PFC BTP 7,100개 사례).
   //    그런 흔적이 있으면 "검사 기록만 남길지" 먼저 묻는다.
   let qcSkipInbound = false;
+  // ✅ [2026-12-23] 기존 재고 라벨용 수입검사: 재고는 늘리지 않고, 저장 뒤 LOT 없는 재고를 이 LOT으로 바꾼다 (예: 에폭시 SW860HF 12kg)
+  const qcExisting = isNew && inspType === '수입검사' && !!(document.getElementById('qc-exist') || {}).checked;
+  if (qcExisting) qcSkipInbound = true;
   if (isNew && inspType === '출하검사' && result === '합격' && qcSelectedWorkOrder) {
     const w = qcSelectedWorkOrder, since = +w.id || 0, cat = String(qcSelectedItem.cat||'').toUpperCase();
     const same = t => t.code === w.code && String(t.cat||'').toUpperCase() === cat;
@@ -5891,6 +5897,19 @@ async function submitQC() {
         }
       }
       alert(msg);
+    } else if (qcExisting && result === '합격') {
+      // LOT 없는 재고 → 이 LOT (재고 합계는 그대로: −LOT없음 / +LOT)
+      const it = qcSelectedItem || {}, lot = String(body.lot || '').trim(), q = +totalQty || 0;
+      let noLot = null; try { const { activeLots } = computeActiveLots(it.code, woMatLotTypes(it.cat).inType, woMatLotTypes(it.cat).outType, it.cat); const lotSum = (activeLots || []).filter(l => l.lot && l.lot !== '__nolot__').reduce((a, l) => a + (+l.remain || 0), 0); noLot = Math.round(((+it.cur || 0) - lotSum) * 10000) / 10000; } catch (e) {}
+      const mv = noLot == null ? q : Math.min(q, Math.max(0, noLot));
+      if (lot && mv > 0) {
+        const base = {code: it.code, name: it.name, cat: String(it.cat || '').toUpperCase(), unit: it.unit || '', dest: '', user: CURRENT_USER || '', token: ADMIN_TOKEN};
+        const r1 = await api('addTx', {...base, id: Date.now(), type: 'adjust', qty: -mv, lot: '', note: `[기존 재고 LOT 지정] LOT 미지정 → ${lot} (수입검사 등록)`, dt: vnDt()});
+        const r2 = r1 && r1.ok ? await api('addTx', {...base, id: Date.now() + 1, type: 'adjust', qty: mv, lot, note: `[기존 재고 LOT 지정] LOT 미지정 → ${lot} (수입검사 등록)`, dt: vnDt()}) : null;
+        try { await syncNow(); } catch (e) {}
+        alert(r2 && r2.ok ? `✅ 수입검사 기록을 저장했습니다 (재고는 늘리지 않음).\n\nLOT 없는 재고 ${mv.toLocaleString()} ${it.unit || ''} → LOT ${lot}\n이제 🔖 라벨을 인쇄할 수 있습니다.${noLot != null && noLot < q ? `\n\n⚠️ LOT 없는 재고가 ${noLot} ${it.unit || ''}뿐이라 그만큼만 바꿨습니다.` : ''}`
+          : '⚠️ 검사 기록은 저장했지만 LOT 지정(재고 조정)이 실패했습니다: ' + ((r1 && r1.error) || (r2 && r2.error) || '응답 없음'));
+      } else alert(`✅ 수입검사 기록만 저장했습니다 (재고 변경 없음).${noLot === 0 ? '\n\nLOT 없는 재고가 없어 LOT 지정은 하지 않았습니다.' : ''}`);
     } else if (qcSkipInbound) alert('✅ 출하검사 기록만 저장했습니다 (재고는 변경하지 않음).');
   } finally {
     guard.release();
