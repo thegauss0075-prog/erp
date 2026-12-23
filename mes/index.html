@@ -399,7 +399,9 @@ function routeOf(w){ if (!w) return []; const r = M.route.filter(x => x.item_cod
 function woOther(hasMine){
   // ✅ [2026-12-23] 완제품 공정(코아 조립·에폭시 등) 태블릿에는 반제품 작업지시를 보여 주지 않는다 (누르면 권선으로 바뀌어 헷갈림)
   const tpProc = (M.route || []).some(r => r.process_code === S.proc && String(r.cat || '').toUpperCase() !== 'BTP') && !(M.route || []).some(r => r.process_code === S.proc && String(r.cat || '').toUpperCase() === 'BTP');
-  const oth = activeWO().filter(w => !routeOf(w).some(p => p.code === S.proc) && !(tpProc && String(w.cat || '').toUpperCase() === 'BTP'));
+  const btpProc = (M.route || []).some(r => r.process_code === S.proc && String(r.cat || '').toUpperCase() === 'BTP') && !(M.route || []).some(r => r.process_code === S.proc && String(r.cat || '').toUpperCase() !== 'BTP');   // [2026-12-23] 반제품 공정 태블릿에는 완제품 지시서도 숨김
+  const isBtp = w => String(w.cat || '').toUpperCase() === 'BTP';
+  const oth = activeWO().filter(w => !routeOf(w).some(p => p.code === S.proc) && !(tpProc && isBtp(w)) && !(btpProc && !isBtp(w)));
   if (!oth.length) return hasMine ? '' : `<p class="muted">진행할 작업지시가 없습니다. ERP에서 발행했으면 위 🔄 작업지시 받기를 누르세요.<br>Không có lệnh SX — bấm 🔄 Tải lệnh SX.</p>`;
   return (hasMine ? `<p class="muted" style="grid-column:1/-1;margin:10px 0 4px;padding-top:8px;border-top:1px dashed var(--line,#dde)">다른 공정 작업지시 <span class="vi">Lệnh của công đoạn khác</span> — 누르면 그 품목의 첫 공정으로 바뀝니다.</p>`
     : `<p class="muted" style="grid-column:1/-1;margin:0 0 4px">${E(procName(S.proc))} 공정이 있는 작업지시가 없습니다. 아래 작업지시를 누르면 그 품목의 공정으로 바꿉니다.</p>`) + oth.map(w => { const r = routeOf(w), first = r[0];
