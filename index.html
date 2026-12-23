@@ -1925,6 +1925,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
 </div>
 
 <div id="tab-ship" class="sec">
+  <div id="shp-panel" class="ds-panel"></div>
   <div id="spl-panel" class="ds-panel"></div>
   <!-- 📄 인보이스·패킹리스트 (관리자) -->
   <div id="inv-panel" class="ds-panel" style="display:none">
@@ -2571,7 +2572,7 @@ function go(id){
   if(id==='ng'){renderNG();renderNGLog();initNGLogModel();}
   if(id==='po') { renderPO({soft:true}); _goPO(); }
   if(id==='cost') renderCost();
-  if(id==='ship') { renderShipPlans(); renderInvPanel(); loadShipPlans().then(() => { renderShipPlans(); renderInvPanel(); }); }
+  if(id==='ship') { renderShpPlan(); renderShipPlans(); renderInvPanel(); loadShipPlans().then(() => { renderShipPlans(); renderInvPanel(); }); }
   if(id==='shipstat') renderShipPanel();
   if(id==='hq') renderHQ();
 }
@@ -3951,7 +3952,7 @@ function plMonday(d){ const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x
 function plTxDay(t){ const d = new Date(t.dt || t.date || 0); return isNaN(d) ? '' : plYmd(d); }
 async function plLoad(){
   const r = await api('getHQStore', {store: 'pplan'});
-  if (r && r.ok) { HQS.pplan = r.data || []; PL.err = ''; PL.loaded = true; }
+  if (r && r.ok) { const all = r.data || []; HQS.shplan = all.filter(p => p && p.kind === 'ship'); HQS.pplan = all.filter(p => !p || p.kind !== 'ship'); PL.err = ''; PL.loaded = true; }
   else PL.err = /bad store/i.test(r && r.error || '') ? '서버(Code.gs)를 새 버전으로 배포해야 생산계획을 저장할 수 있습니다.' : '생산계획을 불러오지 못했습니다: ' + ((r && r.error) || '서버 응답 없음');
 }
 async function renderPlan(opts){
@@ -19576,6 +19577,92 @@ function invSheetPacking(ws){
   invCell(ws, `A${r}`, `TOTAL: ${+INV.pallets||pals.length} PALLET${(+INV.pallets||pals.length) > 1 ? 'S' : ''}`, {bold:true}); r += 2;
   invCell(ws, `G${r}`, 'SHIPPER', {bold:true, h:'center'}); invCell(ws, `G${r+1}`, '(KÝ TÊN, ĐÓNG DẤU)', {italic:true, h:'center', size:9});
   ws._signAt = {col: 6, row: r + 1};
+}
+// ════════════════════════════════════════════════════════════
+//  📅 [2026-12-23] 출고 계획 (월) — 출고처·모델별로 날짜마다 출고 예정 수량을 미리 적는다.
+//  재고 예약은 하지 않는다(예약은 아래 '출고 예정'). 실적 = 그날 완제품 출고(otp).
+//  부족 = 오늘 재고 + 생산계획(오늘~그날) − 출고 계획(오늘~그날, 출고처 합계)이 0보다 작아지는 첫날.
+//  저장: HQ 저장소 'pplan'에 kind:'ship' (id = 'sp|출고처|품목|날짜'), 생산계획과는 plLoad에서 분리.
+// ════════════════════════════════════════════════════════════
+const SHP = {mon: '', extra: [], busy: false};
+const SHP_DEST = {'Solum Vina': '솔루엠비나', 'KR': '본사(한국)'};
+const shpDestOf = d => /sol|soleum|soluem/i.test(String(d || '')) ? 'Solum Vina' : (String(d || '').toUpperCase() === 'KR' ? 'KR' : String(d || ''));
+function shpMonDays(mon){ const [y, m] = mon.split('-').map(Number), n = new Date(y, m, 0).getDate(); return Array.from({length: n}, (_, i) => `${mon}-${plZ(i + 1)}`); }
+function shpMove(k){ const [y, m] = SHP.mon.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); SHP.mon = `${d.getFullYear()}-${plZ(d.getMonth() + 1)}`; renderShpPlan(); }
+async function renderShpPlan(opts){
+  const box = document.getElementById('shp-panel'); if (!box) return;
+  if (!SHP.mon) SHP.mon = plYmd(new Date()).slice(0, 7);
+  if (!PL.loaded && !(opts && opts.noLoad)) { box.innerHTML = '<div class="empty">⏳ 출고 계획 불러오는 중…</div>'; try { await plLoad(); } catch(e) {} }
+  const can = plCan(), mon = SHP.mon, days = shpMonDays(mon), today = plYmd(new Date());
+  const sp = (HQS.shplan || []).filter(p => +p.qty > 0), pp = (HQS.pplan || []).filter(p => +p.qty > 0 && p.code);
+  const tps = (DB.tp || []), itemOf = c => tps.find(r => r.code === c) || {};
+  const qOf = (dest, c, d) => +((sp.find(p => p.dest === dest && p.code === c && p.date === d) || {}).qty || 0);
+  // 실적 (완제품 출고, 출고처별)
+  const act = {}; (txLog || []).forEach(t => { if (t.type !== 'otp' || String(t.cat || 'TP').toUpperCase() !== 'TP') return; const d = plTxDay(t); if (d.slice(0, 7) !== mon) return;
+    const k = shpDestOf(t.dest || t.customer) + '|' + t.code + '|' + d; act[k] = (act[k] || 0) + (+t.qty || 0); });
+  const actOf = (dest, c, d) => act[dest + '|' + c + '|' + d] || 0;
+  const keys = new Set([...sp.filter(p => String(p.date).slice(0, 7) === mon).map(p => p.dest + '|' + p.code), ...Object.keys(act).map(k => k.split('|').slice(0, 2).join('|')), ...SHP.extra]);
+  // 부족 확인 (모델 단위, 오늘부터)
+  const short = {}; [...new Set([...keys].map(k => k.split('|')[1]))].forEach(c => {
+    let bal = +itemOf(c).cur || 0, first = null, min = bal;
+    const fut = [...new Set([...sp, ...pp].filter(p => p.code === c && p.date >= today).map(p => p.date))].sort();
+    fut.forEach(d => { bal += pp.filter(p => p.code === c && p.date === d).reduce((a, p) => a + (+p.qty || 0), 0);
+      bal -= sp.filter(p => p.code === c && p.date === d).reduce((a, p) => a + (+p.qty || 0), 0);
+      if (bal < 0 && !first) first = d; if (bal < min) min = bal; });
+    short[c] = {first, min}; });
+  const rows = [...keys].map(k => { const [dest, c] = k.split('|'), it = itemOf(c);
+    const plan = days.reduce((a, d) => a + qOf(dest, c, d), 0), done = days.reduce((a, d) => a + actOf(dest, c, d), 0);
+    return {dest, c, name: it.name || (sp.find(p => p.code === c) || {}).name || c, plan, done, stock: +it.cur || 0}; })
+    .sort((a, b) => a.dest.localeCompare(b.dest) || a.name.localeCompare(b.name));
+  const n = v => v ? (+v).toLocaleString() : '';
+  const dl = ['일','월','화','수','목','금','토'];
+  const head = days.map(d => { const w = new Date(d + 'T00:00:00').getDay(); return `<th style="min-width:54px;text-align:center;${w === 0 || w === 6 ? 'background:#FEF2F2;' : ''}${d === today ? 'outline:2px solid #185FA5;' : ''}">${+d.slice(8)}<div style="font-weight:400;font-size:10px;color:#8A95A3">${dl[w]}</div></th>`; }).join('');
+  const cell = (r, d) => { const q = qOf(r.dest, r.c, d), a = actOf(r.dest, r.c, d), w = new Date(d + 'T00:00:00').getDay();
+    const inp = can ? `<input type="text" inputmode="numeric" autocomplete="off" value="${q || ''}" data-shp="${hqE(r.dest)}|${hqE(r.c)}|${d}" onchange="shpSave(this)" style="width:50px;text-align:right;padding:3px 4px;border:1px solid ${q ? '#93C5FD' : '#E2E8F0'};border-radius:5px;background:${q ? '#EFF6FF' : '#fff'};font-size:12px">` : (q ? `<b>${n(q)}</b>` : '');
+    const ac = a ? `<div style="font-size:10.5px;color:${q && a < q ? '#b45309' : '#166534'};margin-top:2px">✔${n(a)}</div>` : '';
+    return `<td style="text-align:center;padding:3px 2px;${w === 0 || w === 6 ? 'background:#FFF7F7;' : ''}">${inp}${ac}</td>`; };
+  const body = rows.map(r => { const sh = short[r.c] || {};
+    const pct = r.plan ? Math.round(r.done / r.plan * 100) : 0;
+    return `<tr><td style="position:sticky;left:0;background:#fff;z-index:1;min-width:170px;padding:4px 6px"><b style="font-size:12.5px">${hqE(r.name)}</b><div style="font-size:11px;color:#8A95A3">${hqE(r.c)} · ${hqE(SHP_DEST[r.dest] || r.dest)}</div>
+      ${sh.first ? `<div style="font-size:11px;color:#b91c1c;font-weight:700">⚠️ ${sh.first.slice(5).replace('-', '/')}부터 부족 ${n(-sh.min)}</div>` : ''}</td>
+      <td style="text-align:right;padding:4px 6px"><b>${n(r.plan) || '-'}</b></td><td style="text-align:right;padding:4px 6px;color:#166534">${n(r.done) || '-'}${r.plan ? `<div style="font-size:10.5px;color:#5D6977">${pct}%</div>` : ''}</td>
+      <td style="text-align:right;padding:4px 6px;color:#5D6977">${n(r.stock) || '0'}</td>${days.map(d => cell(r, d)).join('')}</tr>`; }).join('');
+  const tot = days.map(d => { const q = rows.reduce((a, r) => a + qOf(r.dest, r.c, d), 0); return `<td style="text-align:center;font-weight:700;font-size:12px">${n(q)}</td>`; }).join('');
+  const add = can ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <select id="shp-add-dest" style="padding:5px">${Object.entries(SHP_DEST).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <select id="shp-add-code" style="padding:5px;max-width:280px"><option value="">모델 선택 / Chọn model</option>${tps.filter(r => r.active !== false).map(r => `<option value="${hqE(r.code)}">${hqE(r.name)} (${hqE(r.code)})</option>`).join('')}</select>
+      <button onclick="shpAddRow()" style="padding:6px 12px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">➕ 행 추가 / Thêm dòng</button></div>` : '';
+  box.innerHTML = `<div class="ds-head" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">📅 출고 계획 <span>/ Kế hoạch xuất hàng</span></h3><span style="flex:1"></span>
+      <button onclick="shpMove(-1)" style="padding:4px 10px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;cursor:pointer">◀</button><b style="font-size:15px">${mon.replace('-', '년 ')}월</b>
+      <button onclick="shpMove(1)" style="padding:4px 10px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;cursor:pointer">▶</button></div>
+    <div style="font-size:12px;color:#5D6977;margin:4px 0 8px">날짜 칸에 출고 예정 수량을 적으면 바로 저장됩니다 (지우려면 빈칸). ✔ = 그날 실제 출고. 재고 예약은 하지 않으며, 실제 출고는 아래 「출고 예정」으로 등록합니다.<br>⚠️ 부족 = 오늘 재고 + 생산계획 − 출고 계획이 0 아래로 내려가는 첫날 (출고처 합계 기준).</div>
+    ${PL.err ? `<div style="color:#b91c1c;font-size:12.5px;margin-bottom:6px">${hqE(PL.err)}</div>` : ''}
+    ${rows.length ? `<div style="overflow-x:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="border-collapse:collapse;font-size:12px;white-space:nowrap">
+      <thead style="background:#F8FAFC"><tr><th style="position:sticky;left:0;background:#F8FAFC;z-index:2;text-align:left;padding:6px">모델 · 출고처</th><th style="padding:6px">월 계획</th><th style="padding:6px">실적</th><th style="padding:6px">현재고</th>${head}</tr></thead>
+      <tbody>${body}<tr style="background:#F8FAFC;border-top:2px solid #CBD5E1"><td style="position:sticky;left:0;background:#F8FAFC;padding:6px;font-weight:700">일 합계</td><td style="text-align:right;padding:6px;font-weight:700">${n(rows.reduce((a, r) => a + r.plan, 0))}</td><td style="text-align:right;padding:6px;font-weight:700;color:#166534">${n(rows.reduce((a, r) => a + r.done, 0))}</td><td></td>${tot}</tr></tbody></table></div>`
+      : `<div class="empty" style="padding:14px">${mon}월 출고 계획이 없습니다.${can ? ' 아래에서 출고처와 모델을 골라 행을 추가하세요.' : ''}</div>`}
+    ${add}`;
+}
+function shpAddRow(){
+  const d = document.getElementById('shp-add-dest').value, c = document.getElementById('shp-add-code').value;
+  if (!c) { alert('모델을 선택하세요.'); return; }
+  const k = d + '|' + c; if (!SHP.extra.includes(k)) SHP.extra.push(k); renderShpPlan({noLoad: true});
+}
+async function shpSave(inp){
+  const [dest, code, date] = inp.dataset.shp.split('|'), raw = String(inp.value).replace(/[,\s]/g, '');
+  const qty = raw === '' ? 0 : Math.round(+raw);
+  if (!(qty >= 0) || isNaN(qty)) { alert('숫자로 입력하세요.'); inp.value = ''; return; }
+  const id = `sp|${dest}|${code}|${date}`, arr = HQS.shplan = HQS.shplan || [], cur = arr.find(p => p.id === id);
+  if (!cur && !qty) return;
+  const it = (DB.tp || []).find(r => r.code === code) || {};
+  const rec = {...(cur || {}), id, kind: 'ship', dest, code, name: it.name || (cur && cur.name) || '', date, qty, updatedBy: CURRENT_USER || '', updatedAt: new Date().toISOString()};
+  inp.disabled = true;
+  const res = await retrySafe(() => apiAuto('saveHQStore', {store: 'pplan', rec}));
+  inp.disabled = false;
+  if (!res || !res.ok) { alert('저장 실패: ' + ((res && res.error) || '서버 응답 없음')); inp.value = cur ? (cur.qty || '') : ''; return; }
+  const i = arr.findIndex(p => p.id === id); if (i >= 0) arr[i] = rec; else arr.push(rec);
+  const k = dest + '|' + code; if (!SHP.extra.includes(k)) SHP.extra.push(k);
+  renderShpPlan({noLoad: true});
 }
 // ════════════════════════════════════════════════════════════
 //  📦 출고 예정 → 인보이스 → 출고 확정 (2026-10-31)
