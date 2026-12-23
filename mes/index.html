@@ -1504,7 +1504,9 @@ function tvRunning(now){
 // 오늘 일상점검: 완료 / NG / 미점검
 // ✅ [2026-11-20] CTQ 중점공정 품질현황판 — 공정별 오늘 양품·불량·불량률, 일상점검, 초·중·종 패트롤, 미결 부적합, 주요 불량 사유
 function tvCTQ(recs){
-  const ps = M.proc.filter(p => isCTQ(p.code)).sort((a, b) => (a.seq || 0) - (b.seq || 0)); if (!ps.length) return '';
+  // ✅ [2026-12-23] 발행된(진행) 작업지시의 공정 순서에 있는 CTQ 공정만 (진행 지시서 없는 모델의 공정은 숨김)
+  const liveP = new Set(activeWO().flatMap(w => routeOf(w).map(p => p.code)));
+  const ps = M.proc.filter(p => isCTQ(p.code) && liveP.has(p.code)).sort((a, b) => (a.seq || 0) - (b.seq || 0)); if (!ps.length) return '';
   const ncr = M.ncrOpen || [], cell = (v, c) => `<td style="padding:8px;font-size:18px;font-weight:700;${c ? 'color:' + c : ''}">${v}</td>`;
   const rows = ps.map(p => { const rs = recs.filter(r => r.process_code === p.code), ok = rs.reduce((a, r) => a + (+r.good_qty || 0), 0), ng = rs.reduce((a, r) => a + (+r.ng_qty || 0), 0), rate = ok + ng ? ng / (ok + ng) * 100 : null;
     const ms = M.mach.filter(m => m.active !== false && m.process_code === p.code && chkItemsFor(m).length), ckOk = ms.filter(m => (chkToday(m.code) || {}).all_ok === true).length, ckNg = ms.filter(m => chkToday(m.code) && !chkToday(m.code).all_ok).length;
