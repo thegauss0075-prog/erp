@@ -1291,7 +1291,9 @@ function patrolDlg(pc){
   const sel = woOf(S.wo);
   const st = {insp: qcs.length === 1 ? qcs[0].code : (LS.get('mes_pat_insp') && qcs.some(q => q.code === LS.get('mes_pat_insp')) ? LS.get('mes_pat_insp') : ''), slot: PAT_SLOTS.find(x => !done.has(x)) || '종', wo: sel ? sel.order_no : '', lot: '', r: items.map(() => ({ok: null, value: ''}))};
   const needVal = it => /기록/.test(it.method || '') || /핀홀/.test(it.item);
-  const ov = document.createElement('div'); ov.className = 'ov'; document.body.appendChild(ov);
+  document.querySelectorAll('.ov[data-patrol]').forEach(x => x.remove());   // ✅ [2026-12-23] 두 번 눌러 창이 겹치면 뒤 창의 빈 LOT 칸을 읽던 문제
+  const ov = document.createElement('div'); ov.className = 'ov'; ov.dataset.patrol = '1'; document.body.appendChild(ov);
+  const $o = id => ov.querySelector('#' + id);
   const draw = () => { ov.innerHTML = `<div class="box" style="max-width:760px"><h2>🔍 공정 패트롤 — ${E(procName(pc))}${ctqTag(pc)} <span class="vi">Tuần tra công đoạn</span></h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${PAT_SLOTS.map(sl => `<button class="btn ${st.slot === sl ? 'pri' : ''}" data-slot="${sl}">${sl}물${done.has(sl) ? ' ✔' : ''}<span class="vi">${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]}</span></button>`).join('')}
       <span style="flex:1"></span><label style="display:flex;align-items:center;gap:6px"><b>검사자(품질)</b><span class="vi">Người kiểm tra QC</span><select id="pt-insp" style="padding:8px;border:2px solid var(--brand);border-radius:9px"><option value="">-- 선택 --</option>${qcs.map(q => `<option value="${E(q.code)}" ${st.insp === q.code ? 'selected' : ''}>${E(q.name)}</option>`).join('')}</select></label></div>
@@ -1304,8 +1306,8 @@ function patrolDlg(pc){
       <td>${needVal(it) ? `<input data-val="${i}" value="${E(st.r[i].value)}" inputmode="decimal" placeholder="${/핀홀/.test(it.item) ? '핀홀 수' : '값'}" style="width:100px;padding:8px;border:2px solid #F59E0B">` : '<span class="muted">-</span>'}</td></tr>`).join('')}</tbody></table>
     <input id="pt-note" placeholder="특이사항·조치 / Ghi chú" style="width:100%;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:9px">
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn big" data-x="1">취소</button><button class="btn ok big" data-go="1">✔ 저장 / Lưu</button></div></div>`; };
-  const keep = () => { st.insp = $('pt-insp').value; st.wo = $('pt-wo').value.trim(); st.lot = $('pt-lot').value.trim(); ov.querySelectorAll('[data-val]').forEach(x => st.r[+x.dataset.val].value = x.value.trim()); return $('pt-note').value; };
-  const redraw = () => { const n = keep(); draw(); $('pt-note').value = n; };
+  const keep = () => { st.insp = $o('pt-insp').value; st.wo = $o('pt-wo').value.trim(); st.lot = $o('pt-lot').value.trim(); ov.querySelectorAll('[data-val]').forEach(x => st.r[+x.dataset.val].value = x.value.trim()); return $o('pt-note').value; };
+  const redraw = () => { const n = keep(); draw(); $o('pt-note').value = n; };
   ov.addEventListener('keydown', e => { if (e.target.id === 'pt-lot' && e.key === 'Enter') { e.preventDefault(); e.target.value = koToEn(e.target.value).trim(); } });
   ov.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.x) { ov.remove(); return; }
