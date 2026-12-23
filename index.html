@@ -2593,7 +2593,8 @@ function renderLblList(){
   const el = document.getElementById('lbl-list'); if (!el) return;
   const q = ((document.getElementById('lbl-q') || {}).value || '').toLowerCase().trim(), days = +((document.getElementById('lbl-days') || {}).value || 30);
   const cut = days ? Date.now() - days * 864e5 : 0, esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const rows = (QC || []).filter(r => r.inspType === '수입검사' && r.result === '합격' && (!cut || new Date(r.inspDate || 0).getTime() >= cut)
+  const rows = (QC || []).filter(r => (r.inspType === '수입검사' || (r.inspType === '출하검사' && String(r.cat || '').toUpperCase() === 'BTP')) && r.result === '합격' &&   // ✅ [2026-12-23] 반제품 출하검사 합격 LOT도 라벨 (MES 완제품 공정에서 반제품 LOT 스캔)
+    (!cut || new Date(r.inspDate || 0).getTime() >= cut)
     && (!q || [r.code, r.name, r.lot].some(v => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => String(b.inspDate || '').localeCompare(String(a.inspDate || ''))).slice(0, 200);
   el.innerHTML = rows.length ? `<div class="tw"><table><thead><tr><th>검사일 / Ngày KT</th><th>품명 / Tên</th><th>코드 / Mã</th><th>LOT</th><th style="text-align:right">수량 / SL</th><th></th></tr></thead><tbody>${
@@ -5219,7 +5220,7 @@ function _renderQCBody() {
     <td style="font-size:12px;color:#666">${fmtDt(r.inspDate)}</td>
     <td style="font-size:12px;color:#888">${inboundFailedBadge}${qcInvLink(r)}${r.note||'-'}</td>
     <td class="no-print" style="white-space:nowrap">
-      ${(r.inspType==='수입검사' && r.result==='합격') ? `<button class="edit-btn" onclick="printQCLotQR(${r.id})" title="LOT QR 라벨 인쇄 (창고 보관/자재출고용)">🔖</button>` : ''}
+      ${((r.inspType==='수입검사' || (r.inspType==='출하검사' && String(r.cat||'').toUpperCase()==='BTP')) && r.result==='합격') ? `<button class="edit-btn" onclick="printQCLotQR(${r.id})" title="LOT QR 라벨 인쇄 (창고 보관/자재출고용)">🔖</button>` : ''}
       ${((isAdmin || isMaster || USER_ROLE === 'admin' || USER_ROLE === 'user') && r.inboundFailed) ? `<button class="edit-btn" onclick="retryQCInbound(${r.id})" title="재고 반영 재시도" style="color:#b91c1c">🔄</button>` : ''}
       ${isAdmin ? `<button class="edit-btn" onclick="openEditQC(${r.id})" title="수정">✏️</button>` : ''}
       ${isAdmin ? `<button class="edit-btn" onclick="deleteQC(${r.id})" title="삭제">🗑️</button>` : ''}
