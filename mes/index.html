@@ -729,9 +729,7 @@ const slotCodeN = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpp
 const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.re && x.re.test(nm))); };
 // ✅ [2026-12-11] 모델별 필수 자재 칸 — 3.2KW OUT L 코아 조립: 반제품·코어·BASE·NOMEX (BOM 기준) 다 찍어야 시작
 const LOT_SLOTS_M = {ML27A040118A: {CORE: [{code: 'ML27A040118A-BTP', label: '반제품 (권선품)', vi: 'Bán thành phẩm'},
-  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i},
-  {code: 'NPL23/L-04', label: 'BASE', vi: 'Đế (Base)', re: /BASE|베이스/i},
-  {code: 'NPL02/L-05', label: 'NOMEX', vi: 'Nomex', re: /NOMEX|노멕스/i}]}};
+  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i}]}};   // ✅ [2026-12-23] BASE·NOMEX 필수 스캔 삭제 (수입검사 이력·라벨 없음 — 법인장 지시)
 const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo), m = modelKey(w); return !w || m === 'PCDU' ? (LOT_SLOTS[S.proc] || []) : ((LOT_SLOTS_M[m] || {})[S.proc] || []); };   // MOLD·CASE 칸은 PCDU 전용, 다른 모델은 LOT_SLOTS_M
 function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
