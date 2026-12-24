@@ -1769,9 +1769,10 @@ async function erpWOQty(wo_id, token){ const r = await erpCall('getWorkOrders', 
 async function erpOfferComplete(ids, token){
   const r = await erpCall('getWorkOrders', {}); if (!r || !r.ok) return;
   const full = (r.data || []).filter(w => ids.includes(String(w.id)) && w.status !== '완료' && +w.planQty > 0 && +w.producedQty >= +w.planQty);
-  if (!full.length || !confirm('계획 수량을 채운 작업지시가 있습니다. "완료"로 바꿀까요?\n\n' + full.map(w => `· ${w.orderNo}  ${w.name}  ${N(+w.producedQty)} / ${N(+w.planQty)}`).join('\n'))) return;
+  // ✅ [2026-12-24] 묻지 않고 바로 '완료'로 — 취소를 누르면 ERP에 출하검사 대기·생산 완료 알림(Zalo)이 안 나가던 문제
+  if (!full.length) return;
   for (const w of full) await erpCall('updateWorkOrder', {id: w.id, status: '완료'}, token);
-  await syncWO(true); toast('작업지시를 완료로 바꿨습니다.');
+  await syncWO(true); toast('계획 수량을 채운 작업지시를 완료로 바꿨습니다: ' + full.map(w => w.orderNo).join(', '));
 }
 // 월별 설비 점검표 (설비 × 일자): ✔ 이상 없음, ✕ NG, 빈칸 미점검 — 종이 점검표 대신 출력
 function chkMatrix(list, used){ used = used || new Set();

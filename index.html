@@ -4310,6 +4310,8 @@ function woQCState(w, find){
     if (!_woQCLoading) { _woQCLoading = true; loadQC().catch(() => {}).finally(() => { _woQCLoading = false; if (_loadedAt.qc && typeof _renderWOBody === 'function') _renderWOBody(); }); }
     return null;
   }
+  // ✅ [2026-12-24] 다른 PC(품질팀)에서 출하검사를 등록해도 이 화면엔 옛 목록이 남아 '대기'로 보이던 문제 — 3분 지나면 뒤에서 다시 받아 다시 그린다
+  if (Date.now() - (+_loadedAt.qc || 0) > 180000 && !_woQCLoading) { _woQCLoading = true; loadQC().catch(() => {}).finally(() => { _woQCLoading = false; if (typeof _renderWOBody === 'function') _renderWOBody(); }); }
   const q = find(w);
   if (!q) return {k: 'wait', q: null};
   // ✅ [2026-12-22] 나눠서 검사한 작업지시: 검사 수량 합계가 생산 실적보다 적으면 아직 "출하검사 대기"
