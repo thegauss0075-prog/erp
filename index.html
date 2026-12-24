@@ -18528,7 +18528,9 @@ function runLotTrace(){
 }
 function lotQCBadge(code, lot){
   const L = lotNorm(lot); if (!L) return '';
-  const q = (QC||[]).find(x => lotNorm(x.lot) === L && (!x.code || x.code === code));
+  // ✅ [2026-12-24] 롤 단위 LOT(예: 20261019-R1)은 수입검사 LOT(20261019)으로도 찾는다
+  const B = lotNorm(qcLotBase(lot));
+  const q = (QC||[]).find(x => lotNorm(x.lot) === L && (!x.code || x.code === code)) || (QC||[]).find(x => lotNorm(x.lot) === B && (!x.code || x.code === code));
   if (!q) return '<span style="color:#8A95A3;font-size:11px">수입검사 기록 없음</span>';
   const bad = /불|NG|fail/i.test(q.result||'');
   return `<span style="font-size:11px;font-weight:600;color:${bad?'#b91c1c':'#166534'}">수입검사 ${q.result||''}</span>${q.attachmentUrl?` <a href="${q.attachmentUrl}" target="_blank" rel="noopener" style="font-size:11px">성적서</a>`:''}`;
