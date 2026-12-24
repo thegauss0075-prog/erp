@@ -927,7 +927,7 @@ async function fdSave(){
   if (!f.partial && f.id) { const rr = M.rec.find(x => x.id === f.id) || f.run || {}; for (const c of [rr.machine_code, ...(rr.extra_machines || [])]) await machIdleIfFree(c, f.id);
     // ✅ [2026-12-23] 이 공정 설비를 같은 작업지시로 손으로 '가동'해 둔 것도 함께 대기로 (예: 경화로로 작업하고 에폭시 토출기를 따로 가동 표시)
     for (const m of M.mach.filter(m => rr.process_code && machIn(m, rr.process_code))) { const ev = M.ev.find(x => x.machine_code === m.code && !x.ended_at);
-      if (ev && ev.state === 'run' && rr.wo_id && String(ev.wo_id || '') === String(rr.wo_id)) await machIdleIfFree(m.code, f.id); } }
+      if (ev && ev.state === 'run' && rr.wo_id && (String(ev.wo_id || '') === String(rr.wo_id) || !ev.wo_id)) await machIdleIfFree(m.code, f.id); } }
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
 }
 // ✅ [2026-12-11] 작업을 마치면(완료·시작 취소) 그 설비에 다른 진행 중 작업이 없을 때 "가동" → "대기"로 (현황판 녹색이 계속 켜져 있던 문제)
@@ -1440,7 +1440,8 @@ function machDlg(code){
 }
 async function setMachine(code, state, reason, wo, quiet){
   const cur = M.ev.find(x => x.machine_code === code && !x.ended_at);
-  if (cur && cur.state === state && (cur.reason_code || null) === (reason || null)) { if (!quiet) toast('이미 같은 상태입니다'); return; }
+  // ✅ [2026-12-24] 이미 '가동'이어도 다른 작업지시(또는 지시서 없이 손으로 켠 가동)면 끊고 새로 잡는다 — 전날 켜 둔 가동이 이어져 '25시간'으로 보이던 문제
+  if (cur && cur.state === state && (cur.reason_code || null) === (reason || null) && (!wo || String(cur.wo_id || '') === String(wo))) { if (!quiet) toast('이미 같은 상태입니다'); return; }
   const now = new Date().toISOString();
   if (cur) await dbWrite({t: 'update', table: 'machine_events', match: {id: cur.id}, row: {ended_at: now}});
   if (state !== 'idle') await dbWrite({t: 'insert', table: 'machine_events', row: {machine_code: code, state, reason_code: reason, wo_id: wo || null, started_at: now}});
