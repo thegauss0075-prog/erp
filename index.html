@@ -4293,8 +4293,17 @@ function woQCBadge(st, w){
   return '<br>' + pill('⚠️ ' + (q.result || '검사'), '#b45309', '#FEF3C7', tip);
 }
 let _woQCLoading = false;
+// 출하검사 안 한 남은 실적 = 실적 − max(검사 수량 합계, 검사 없이 완제품에 바로 연결된 반제품 수량)
+function woQCRemain(w, exceptQcId){
+  const insp = (QC || []).filter(x => x.inspType === '출하검사' && String(x.workOrderId) === String(w.id) && (!exceptQcId || x.id !== exceptQcId)).reduce((a, x) => a + (+x.totalQty || 0), 0);
+  // 진행 중 반제품은 연결분도 아직 검사해야 하므로 빼지 않는다 (합격 시 연결분은 자동 출고). 완료된 옛 지시서만 연결분을 뺀다.
+  const used = String(w.cat || '').toUpperCase() === 'BTP' && w.lot && w.status === '완료' ? (WO_MAT || []).filter(m => m.code === w.code && m.lot === w.lot && String(m.workOrderId) !== String(w.id)).reduce((a, m) => a + (+m.qty || 0), 0) : 0;
+  return {insp, used, remain: Math.max(0, (+w.producedQty || 0) - Math.max(insp, used))};
+}
 function woQCState(w, find){
-  if ((w.status || '대기') !== '완료') return null;
+  // ✅ [2026-12-24] 반제품은 진행 중에도 실적이 나오면 그만큼 출하검사 후 완제품에 연결하므로 '출하검사 대기'로 표시
+  const btpRun = String(w.cat || '').toUpperCase() === 'BTP' && w.status === '진행중' && (+w.producedQty || 0) > 0;
+  if ((w.status || '대기') !== '완료' && !btpRun) return null;
   // 품질검사 목록을 아직 못 받았으면 "대기"로 잘못 보이지 않게 표시하지 않고, 받아온 뒤 다시 그린다
   if (!_loadedAt.qc) {
     if (!_woQCLoading) { _woQCLoading = true; loadQC().catch(() => {}).finally(() => { _woQCLoading = false; if (_loadedAt.qc && typeof _renderWOBody === 'function') _renderWOBody(); }); }
@@ -4304,7 +4313,7 @@ function woQCState(w, find){
   if (!q) return {k: 'wait', q: null};
   // ✅ [2026-12-22] 나눠서 검사한 작업지시: 검사 수량 합계가 생산 실적보다 적으면 아직 "출하검사 대기"
   const qSum = (QC || []).filter(x => x.inspType === '출하검사' && String(x.workOrderId) === String(w.id)).reduce((a, x) => a + (+x.totalQty || 0), 0);
-  if (qSum && qSum < (+w.producedQty || 0)) return {k: 'wait', q};
+  if (qSum && woQCRemain(w).remain > 0) return {k: 'wait', q};
   return {k: q.result === '합격' ? 'pass' : q.result === '불합격' ? 'fail' : 'cond', q};
 }
 async function woStartShipQC(id){
@@ -5302,21 +5311,21 @@ async function acSearchQCWO() {
   // ✅ 이미 출하검사를 한 번 등록한 작업지시는 목록에서 빼서, 같은 지시서로
   //    또 검사→합격 처리해서 재고가 중복으로 늘어나는 걸 막는다.
   //    (수정이 필요하면 품질검사 목록에서 그 기록을 직접 수정하면 된다.)
-  const alreadyInspected = new Set(
-    QC.filter(r => r.inspType === '출하검사' && (!qcEditTarget || r.id !== qcEditTarget.id))
-      .map(r => String(r.workOrderId))
-  );
-  const pool = WO.filter(w => w.status === '완료' && !alreadyInspected.has(String(w.id)));
+  // ✅ [2026-12-24] 검사 안 한 남은 실적이 있는 지시서만 — 나눠서 검사(실적 일부만 검사)하거나,
+  //    MES 반제품처럼 진행 중에 실적이 먼저 들어온 지시서도 남은 수량만큼 검사할 수 있게 한다.
+  const inspSum = {}, remainOf = {};
+  WO.forEach(w => { const r = woQCRemain(w, qcEditTarget && qcEditTarget.id); inspSum[String(w.id)] = r.insp; remainOf[String(w.id)] = r.remain; });
+  const pool = WO.filter(w => ['완료','진행중'].includes(w.status) && remainOf[String(w.id)] > 0);
   const res = pool.filter(w =>
     (w.orderNo||'').toLowerCase().includes(q) ||
     (w.code||'').toLowerCase().includes(q) ||
     (w.name||'').toLowerCase().includes(q)
   ).slice(0, 12);
   qcWoAcResults = res; qcWoAcIdx = -1;
-  if (!res.length) { drop.innerHTML = `<div style="padding:8px;color:#aaa;font-size:12px">검사 대상 작업지시가 없습니다 (완료되었지만 검사하지 않은 지시서만 표시됩니다).</div>`; drop.style.display = 'block'; return; }
+  if (!res.length) { drop.innerHTML = `<div style="padding:8px;color:#aaa;font-size:12px">검사 대상 작업지시가 없습니다 (실적 중 아직 검사하지 않은 수량이 있는 지시서만 표시됩니다).</div>`; drop.style.display = 'block'; return; }
   drop.innerHTML = res.map((w,i) => `<div class="ac-item" data-i="${i}" onmousedown="acPickQCWO(${i})">
     <div>${hl(w.orderNo,q)} <span style="color:#888;font-size:11px">${w.lot||'LOT 없음'}</span></div>
-    <div class="ac-sub">${hl(w.name,q)} (${hl(w.code,q)}) · 실적 ${(+w.producedQty||0).toLocaleString()} ${w.unit||''}</div>
+    <div class="ac-sub">${hl(w.name,q)} (${hl(w.code,q)}) · 실적 ${(+w.producedQty||0).toLocaleString()} ${w.unit||''}${remainOf[String(w.id)] < (+w.producedQty||0) ? ` · <b>검사할 수량 ${remainOf[String(w.id)].toLocaleString()}</b>` : ''}${w.status !== '완료' ? ' · <span style="color:#b45309">진행중</span>' : ''}</div>
   </div>`).join('');
   drop.style.display = 'block';
 }
@@ -6131,7 +6140,25 @@ async function autoInboundFromQC(qcBody, totalQty, unit) {
     return false;
   }
   applyInboundTxLocally(txEntry);
+  if (qcBody.inspType === '출하검사' && qcBody.cat === 'BTP' && qcBody.lot) { try { await btpSettleLinked(qcBody, totalQty, unit); } catch (e) { console.warn('btpSettleLinked', e); } }
   return true;
+}
+// ✅ [2026-12-24] 출하검사 전에 완제품 작업지시에 "연결"(재고 차감 없이 기록만)해 둔 반제품은,
+//    출하검사 합격으로 재고에 들어오는 즉시 그만큼 출고(otp) 처리한다 — 안 하면 이미 쓴 반제품이 재고로 남는다.
+//    연결 수량(WO_MAT, 이 LOT) − 이 LOT으로 이미 나간 출고(otp) = 아직 차감 안 된 연결분. 이번 입고 수량까지만.
+async function btpSettleLinked(qcBody, inQty, unit){
+  const lot = qcBody.lot, code = qcBody.code;
+  const links = (WO_MAT || []).filter(m => m.code === code && m.lot === lot && String(m.workOrderId) !== String(qcBody.workOrderId));
+  const linked = links.reduce((a, m) => a + (+m.qty || 0), 0);
+  const out = (txLog || []).filter(t => t.code === code && t.type === 'otp' && lotNorm(t.lot) === lotNorm(lot)).reduce((a, t) => a + (+t.qty || 0), 0);
+  const q = Math.min(+inQty || 0, Math.max(0, linked - out)); if (!(q > 0)) return;
+  const nos = [...new Set(links.map(m => m.orderNo).filter(Boolean))].join(', ');
+  const e = {id: Date.now() + 7, type: 'otp', code, name: qcBody.name, cat: 'BTP', unit: unit || '', qty: q, lot, dt: vnDt(), dest: '',
+    note: `[작업지시 ${nos}] 반제품 연결분 출고 (출하검사 합격 후 자동)`};
+  let res = await api('addTx', {...e, token: ADMIN_TOKEN, user: CURRENT_USER || ''});
+  if ((!res || !res.ok) && await findRecentMatchingTx({type: 'otp', code, lot, qty: q})) res = {ok: true};
+  if (res && res.ok) { txLog.push(e); const it = (DB.btp || []).find(r => r.code === code); if (it) it.cur = (+it.cur || 0) - q; try { hqToast(`🔗 완제품에 연결해 둔 반제품 ${q.toLocaleString()}개를 출고 처리했습니다`); } catch (x) {} }
+  else alert(`⚠️ 출하검사 입고는 됐지만, 완제품에 연결해 둔 반제품 ${q.toLocaleString()}개 출고 처리에 실패했습니다.\n입출고 → 완제품 출고에서 LOT ${lot}으로 ${q.toLocaleString()}개를 출고해 주세요.`);
 }
 
 // ✅ 자동입고가 끝내 실패해 "재고 미반영" 표시가 붙은 검사 기록을, 그 기록 자체에
@@ -6154,7 +6181,7 @@ async function retryQCInbound(id) {
     if (already) {
       inboundOk = true;
     } else {
-      inboundOk = await autoInboundFromQC({ inspType: r.inspType, code: r.code, name: r.name, cat: r.cat, lot: r.lot, note: r.note, invoiceNo: r.invoiceNo }, totalQty, unit);
+      inboundOk = await autoInboundFromQC({ inspType: r.inspType, code: r.code, name: r.name, cat: r.cat, lot: r.lot, note: r.note, invoiceNo: r.invoiceNo, workOrderId: r.workOrderId }, totalQty, unit);
       if (inboundOk && r.inspType === '출하검사' && r.cat === 'BTP' && r.workOrderId) {
         consumeResult = await autoConsumeBOMMaterials({ code: r.code, cat: r.cat }, totalQty, r.workOrderId, r.workOrderNo);
       }
