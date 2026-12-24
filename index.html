@@ -20075,8 +20075,11 @@ async function splDownloadInv(id){
 // ✅ [2026-12-18] 저장 전에 서버 사본의 인보이스 연결 정보를 지키기 — 오래 열어 둔 화면에서 출고 확정하면 인보이스 번호가 지워지던 문제 (SP20261218-2)
 const SPL_INV_KEYS = ['invNo', 'invRev', 'invLines', 'invFileId', 'invFileName'];
 async function splSavePlan(p, unlink){
-  if (!unlink) { try { const r0 = await api('getShipPlans', {}); const sv = r0 && r0.ok && (r0.data||[]).find(x => x.id === p.id);
-    if (sv) SPL_INV_KEYS.forEach(k => { if (p[k] == null && sv[k] != null) p[k] = sv[k]; }); } catch (e) {} }
+  // ✅ [2026-12-24] 캐시가 아닌 서버 최신본으로 확인하고, 서버에서 이미 '출고 완료/취소'된 예정은 옛 화면 내용으로 되돌리지 않는다
+  //    (SP20261218-2: 12/18 출고 완료 후 인보이스 Rev.1 저장 때 옛 상태 '인보이스 발행'으로 덮여 다시 '출고 확정' 버튼이 떴다)
+  try { const r0 = await apiNet('getShipPlans', {}); const sv = r0 && r0.ok && (r0.data||[]).find(x => x.id === p.id);
+    if (sv && ['done','cancel'].includes(sv.status) && !['done','cancel'].includes(p.status)) { Object.assign(p, sv); return false; }
+    if (sv && !unlink) SPL_INV_KEYS.forEach(k => { if (p[k] == null && sv[k] != null) p[k] = sv[k]; }); } catch (e) {}
   const r = await apiAuto('saveShipPlan', {rec:p}); return r && r.ok; }
 // ③ 출고 확정: 모델별로 LOT 오래된 순 배정 → 완제품 출고(otp) 등록 → '완료'
 // ✅ [2026-12-18] 출고 확정 중복 방지 — 처리 중에 다시 누르면 무시 (12/18 SP20261218-1에서 두 번 눌려 9 LOT 이중 등록)
