@@ -18122,7 +18122,11 @@ function btpPending(code){
   for (const w of (WO||[])) {
     if (w.code !== code || String(w.cat||'').toUpperCase() !== 'BTP' || w.status === '보류') continue;
     const passed = (QC||[]).filter(q => q.inspType === '출하검사' && q.result === '합격' && String(q.workOrderId) === String(w.id)).reduce((a, q) => a + (+q.totalQty||0), 0);
-    const p = Math.max(0, (+w.producedQty||0) - passed);
+    // ✅ [2026-12-24] 출하검사 없이 완제품 작업지시에 바로 연결(투입)된 반제품도 빼야 한다
+    //    (예전: 실적 − 출하검사 합격만 빼서, 이미 완제품에 들어간 수만 개가 '생산 중'으로 남았다).
+    //    완제품 쪽 투입 = 같은 품목·이 작업지시 LOT으로 WO_MAT에 들어간 수량(반납 반영). 합격분이 투입되는 경우와 겹치므로 큰 쪽만 뺀다.
+    const used = w.lot ? (WO_MAT||[]).filter(m => m.code === w.code && m.lot === w.lot && String(m.workOrderId) !== String(w.id)).reduce((a, m) => a + (+m.qty||0), 0) : 0;
+    const p = Math.max(0, (+w.producedQty||0) - Math.max(passed, used));
     if (p > 0) { pend += p; wos.push({orderNo: w.orderNo, p}); }
   }
   return {pend, wos};
