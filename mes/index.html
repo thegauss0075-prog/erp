@@ -552,7 +552,12 @@ function floorView(){
   const running = M.rec.filter(r => r.status === 'running' && r.process_code === S.proc);
   const wosAll = activeWO().filter(w => routeOf(w).some(p => p.code === S.proc));
   // ✅ [2026-12-21] 이 공정을 계획 수량만큼 끝낸 작업지시는 목록에서 숨긴다 (작업자가 또 눌러 중복 생산하지 않게)
-  const wos = wosAll.filter(w => !procFull(w, S.proc) || w.wo_id === S.wo || running.some(r => r.wo_id === w.wo_id)), hidFull = wosAll.length - wos.length;
+  // ✅ [2026-12-24] 앞 공정에서 넘어온(앞 공정 양품 > 이 공정 누계) 지시서만 보인다 — 첫 공정은 모두, 이 공정에서 작업 중이거나 고른 지시서는 그대로
+  const prevReady = w => { const rt = routeOf(w), i = rt.findIndex(p => p.code === S.proc); if (i <= 0) return true;
+    const sum = c => woDone(w.wo_id).filter(r => r.process_code === c).reduce((a, r) => a + (+r.good_qty || 0), 0); return sum(rt[i - 1].code) > sum(S.proc); };
+  const keep = w => w.wo_id === S.wo || running.some(r => r.wo_id === w.wo_id);
+  const wos1 = wosAll.filter(w => !procFull(w, S.proc) || keep(w)), hidFull = wosAll.length - wos1.length;
+  const wos = wos1.filter(w => prevReady(w) || keep(w)), hidPrev = wos1.length - wos.length;
   const sel = woOf(S.wo);
   const curNote = sel ? (routeOf(sel).find(p => p.code === S.proc) || {}).note : '';
   const procSum = id => { const o = {}; woDone(id).forEach(r => { o[r.process_code] = (o[r.process_code]||0) + (+r.good_qty||0); }); return o; };
@@ -572,7 +577,7 @@ function floorView(){
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${wos.map(w => { const ps = procSum(w.wo_id), done = ps[S.proc] || 0, pct = w.plan_qty ? Math.min(100, done / w.plan_qty * 100) : 0;
           const run = running.filter(r => r.wo_id === w.wo_id);   // ✅ [2026-12-23] 이 공정에서 진행 중인 지시서는 초록색 + 작업자 표시
           return `<button class="wo ${S.wo === w.wo_id ? 'on' : ''}" style="${run.length ? 'background:#ECFDF5;border-color:#16A34A;' : ''}" onclick="S.wo='${E(w.wo_id)}';render()">${run.length ? `<div style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:800;border-radius:6px;padding:2px 8px;margin-bottom:4px">▶ 진행 중 · Đang làm — ${E(run.map(r => workName(r.worker_code)).join(', '))}</div>` : ''}<div class="no">${E(w.order_no)} · ${E(w.lot||'')}</div><div class="nm">${E(w.name)}</div>
-            <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + (hidFull ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">✔ 이 공정을 끝낸 작업지시 ${hidFull}건은 숨겼습니다 / Đã ẩn ${hidFull} lệnh đã hoàn thành công đoạn này.</p>` : '') + woOther(wos.length > 0)}</div></div>
+            <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + (hidFull ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">✔ 이 공정을 끝낸 작업지시 ${hidFull}건은 숨겼습니다 / Đã ẩn ${hidFull} lệnh đã hoàn thành công đoạn này.</p>` : '') + (hidPrev ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">⏳ 앞 공정 실적이 아직 없는 작업지시 ${hidPrev}건은 숨겼습니다 / Đã ẩn ${hidPrev} lệnh chưa có kết quả công đoạn trước.</p>` : '') + woOther(wos.length > 0)}</div></div>
       <div class="card">${sel ? `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px"><div style="flex:1;min-width:0"><h2>${E(sel.name)}</h2><div class="muted">${E(sel.order_no)} · LOT ${E(sel.lot||'-')} · 계획 ${N(sel.plan_qty)} ${E(sel.unit||'')}</div></div>
           <div style="text-align:center;flex:none">${woQrImg(sel.order_no, 92)}<button class="btn" style="display:block;margin-top:4px;padding:3px 8px;font-size:12px;width:100%" onclick="woQrPrint('${E(sel.wo_id)}')" title="작업지시 QR 라벨 인쇄">🔖 QR 인쇄</button></div></div>
         ${curNote ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>📋 ${E(procName(S.proc))} 관리기준 / Tiêu chuẩn quản lý</b>${ctqTag(S.proc)}<br>${E(curNote)}</div>` : ''}
