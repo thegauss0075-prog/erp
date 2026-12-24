@@ -4302,7 +4302,8 @@ function woQCRemain(w, exceptQcId){
 }
 function woQCState(w, find){
   // ✅ [2026-12-24] 반제품은 진행 중에도 실적이 나오면 그만큼 출하검사 후 완제품에 연결하므로 '출하검사 대기'로 표시
-  const btpRun = String(w.cat || '').toUpperCase() === 'BTP' && w.status === '진행중' && (+w.producedQty || 0) > 0;
+  //    완제품도 MES 실적이 계획 수량에 도달했으면(상태가 아직 '진행중'이어도) 출하검사 대기로 표시
+  const btpRun = w.status === '진행중' && (+w.producedQty || 0) > 0 && (String(w.cat || '').toUpperCase() === 'BTP' || (+w.planQty > 0 && +w.producedQty >= +w.planQty));
   if ((w.status || '대기') !== '완료' && !btpRun) return null;
   // 품질검사 목록을 아직 못 받았으면 "대기"로 잘못 보이지 않게 표시하지 않고, 받아온 뒤 다시 그린다
   if (!_loadedAt.qc) {
