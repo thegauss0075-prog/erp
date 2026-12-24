@@ -5568,29 +5568,54 @@ function iqmUpdate(){
     if (th && tb && !tb.value) { const v = th.vals.slice(0, th.n).map(Number).filter(x => !isNaN(x)); if (v.length) tb.value = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3); } }
 }
 function iqmReportHtml(h){
-  const st = iqmStat(), td = 'border:1px solid #333;padding:4px 5px;font-size:10.5px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:keep-all', th = td + ';background:#E5E7EB;font-weight:700;text-align:center';
-  const maxN = Math.max(1, ...IQM.rows.filter(r => r.k !== 'ok').map(r => r.n)), merged = maxN > 10, cols = merged ? 1 : maxN;   // 샘플이 10개를 넘으면 한 칸에 모두 적는다
-  const rows = IQM.rows.map((r, i) => { const j = st.js[i] || '';
-    const cells = r.k === 'ok' ? `<td style="${td};text-align:center" colspan="${cols}">${hqE(r.ok || '')}${r.note ? ' — ' + hqE(r.note) : ''}</td>`
-      : merged ? `<td style="${td};font-size:9px">${Array.from({length: r.n}, (_, k) => { const v = r.vals[k], bad = r.k === 'num' && iqmValOk(r, v) === false; return `<span style="${bad ? 'color:#b91c1c;font-weight:700' : ''}">${k + 1}) ${hqE(v ?? '')}</span>`; }).join(' · ')}</td>`
-      : Array.from({length: cols}, (_, k) => { const v = r.vals[k], bad = r.k === 'num' && iqmValOk(r, v) === false; return `<td style="${td};text-align:center;font-size:9px;padding:4px 1px;${bad ? 'color:#b91c1c;font-weight:700' : ''}">${k < r.n ? hqE(v ?? '') : ''}</td>`; }).join('');
-    return `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td};font-weight:700">${hqE(r.item)}</td><td style="${td}">${hqE(r.spec)}</td><td style="${td};text-align:center">${hqE(r.sampling)}</td><td style="${td};text-align:center">${hqE(r.method)}</td>${cells}<td style="${td};text-align:center;font-weight:700;${j === 'NG' ? 'color:#b91c1c' : ''}">${j}</td></tr>`; }).join('');
-  const kv = (k, v) => `<td style="${th};width:13%">${k}</td><td style="${td}">${hqE(v || '')}</td>`;
-  return `<div style="font-family:'Malgun Gothic',Arial,sans-serif;color:#000;width:190mm;padding:6mm 0">
-    <table style="width:100%;border-collapse:collapse;margin-bottom:6px"><tr><td style="font-size:12px;font-weight:700">THE GAUSS VINA CO., LTD</td>
-      <td style="text-align:center;font-size:19px;font-weight:800">수입검사 성적서<div style="font-size:11px;font-weight:600">INCOMING INSPECTION REPORT / BIÊN BẢN KIỂM TRA NHẬP KHO</div></td>
-      <td style="width:150px"><table style="border-collapse:collapse;width:100%"><tr>${['검사','검토','승인'].map(x => `<td style="${th};padding:2px">${x}</td>`).join('')}</tr><tr>${[h.inspector, '', ''].map(x => `<td style="${td};height:30px;text-align:center;font-size:9.5px">${hqE(x)}</td>`).join('')}</tr></table></td></tr></table>
-    <table style="width:100%;border-collapse:collapse;margin-bottom:6px">
-      <tr>${kv('품목코드', h.code)}${kv('품명', h.name)}</tr><tr>${kv('LOT', h.lot)}${kv('입고수량', h.qty)}</tr>
-      <tr>${kv('인보이스', h.inv)}${kv('검사일', h.date)}</tr><tr>${kv('샘플 / 불량', `${h.sample} / ${h.defect}`)}${kv('검사자', h.inspector)}</tr></table>
-    <table style="width:100%;border-collapse:collapse;table-layout:fixed;word-break:break-word"><colgroup><col style="width:4%"><col style="width:11%"><col style="width:23%"><col style="width:9%"><col style="width:9%">${Array.from({length: cols}, () => `<col style="width:${(38 / cols).toFixed(2)}%">`).join('')}<col style="width:6%"></colgroup><thead><tr><th style="${th}">No</th><th style="${th}">검사 항목</th><th style="${th}">검사 기준</th><th style="${th}">샘플링</th><th style="${th}">방법</th>${merged ? `<th style="${th}">측정값</th>` : Array.from({length: cols}, (_, k) => `<th style="${th}">${k + 1}</th>`).join('')}<th style="${th}">판정</th></tr></thead><tbody>${rows}</tbody></table>
-    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr><td style="${th};width:20%">종합 판정</td><td style="${td};font-size:15px;font-weight:800;text-align:center;${h.result === '합격' ? '' : 'color:#b91c1c'}">${h.result === '합격' ? '합격 (ACCEPT / ĐẠT)' : '불합격 (REJECT / KHÔNG ĐẠT)'}</td></tr>
-      ${h.note ? `<tr><td style="${th}">비고</td><td style="${td}">${hqE(h.note)}</td></tr>` : ''}</table>
-    <div style="font-size:9px;color:#555;margin-top:6px;text-align:right">ERP 수입검사 측정 입력으로 작성 · ${hqE(h.at)}</div></div>`;
+  // 본사 수입검사 성적서 양식 (BASE-208 Rev.04 등과 같은 배치): 머리 정보 + 도면 / 외관 검사 / 치수 검사 / 기타(재질·XRF·성적서) / 포장 검사 / 비고·종합판정
+  const st = iqmStat(), R = IQM.rows.map((r, i) => ({...r, j: st.js[i] || ''}));
+  const B = 'border:1px solid #000;padding:3px 4px;font-size:10px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:keep-all', C = B + ';text-align:center', L = C + ';background:#F2F2F2;font-weight:700';
+  const BAR = t => `<tr><td colspan="40" style="${C};background:#FFF200;font-weight:800;font-size:11px">${t}</td></tr>`;
+  const jd = j => `<span style="font-weight:800;${j === 'NG' ? 'color:#c00' : ''}">${j === 'OK' ? 'OK (합격)' : j === 'NG' ? 'NG (불합격)' : ''}</span>`;
+  const look = R.filter(r => r.k === 'ok' && /외관/.test(r.item)), pack = R.filter(r => r.k === 'ok' && /포장|LOT|라벨|수량/.test(r.item) && !look.includes(r)),
+    dims = R.filter(r => r.k !== 'ok'), etc = R.filter(r => r.k === 'ok' && !look.includes(r) && !pack.includes(r));
+  const grp = r => /외관/.test(r.item) ? '외관' : r.k !== 'ok' ? '치수' : /XRF|유해/.test(r.item) ? 'XRF 측정' : /포장|LOT/.test(r.item) ? '포장' : r.item;
+  const sampl = []; R.forEach(r => { const g = grp(r); if (!sampl.find(x => x[0] === g)) sampl.push([g, r.sampling]); });
+  const dw = qcDrwOf(IQM.code) || {}, img = dw.drw ? qcDrvImg(dw.drw, 800) : '';
+  const head = `<table style="width:100%;border-collapse:collapse;table-layout:fixed">
+    <colgroup><col style="width:15%"><col style="width:17%"><col style="width:20%"><col style="width:48%"></colgroup>
+    <tr><td style="${L}">업 체 명</td><td colspan="2" style="${C}">${hqE(h.maker)}</td><td rowspan="${4 + sampl.length}" style="${C};padding:4px">${img ? `<img src="${img}" crossorigin="anonymous" style="max-width:100%;max-height:62mm;object-fit:contain">` : '<span style="color:#888">도면</span>'}</td></tr>
+    <tr><td style="${L}">부 품 명</td><td colspan="2" style="${C}">${hqE(h.name)}<div style="font-size:9px">${hqE(h.code)}</div></td></tr>
+    ${sampl.map((x, k) => `<tr>${k === 0 ? `<td rowspan="${sampl.length}" style="${L}">검사수량</td>` : ''}<td style="${C}">${hqE(x[0])}</td><td style="${C}">${hqE(x[1])}</td></tr>`).join('')}
+    <tr><td style="${L}">입 고 일 자</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
+    <tr><td style="${L}">입 고 수 량</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
+    <tr><td style="${L}">검 사 일 자</td><td colspan="2" style="${C}">${hqE(h.date)}</td><td style="${C};text-align:right;border:none;font-size:9px">단위 : mm</td></tr>
+    <tr><td style="${L}">Lot No.</td><td colspan="2" style="${C}">${hqE(h.lot)}</td><td style="border:none"></td></tr></table>`;
+  const okTable = (title, rows) => !rows.length ? '' : `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:44%"><col style="width:16%"><col style="width:26%"><col style="width:14%"></colgroup>
+    ${BAR(title)}<tr><td style="${L}">검사기준</td><td style="${L}">측정기기</td><td style="${L}">검사수량 / 결과</td><td style="${L}">판정</td></tr>
+    ${rows.map(r => { const lines = String(r.spec || r.item).split(/\s*\/\s*|\n/).filter(Boolean); return `<tr><td style="${B}">${rows.length > 1 || title !== '외관 검사' ? `<b>${hqE(r.item)}</b> — ` : ''}${lines.map(hqE).join('<br>')}</td><td style="${C}">${hqE(r.method || '육안검사')}</td><td style="${C}">${hqE(r.sampling)}${r.note ? `<div style="font-size:9px">${hqE(r.note)}</div>` : ''}</td><td style="${C}">${jd(r.j)}</td></tr>`; }).join('')}</table>`;
+  let dimHtml = '';
+  for (let a = 0; a < dims.length; a += 8) {
+    const ds = dims.slice(a, a + 8), cols = 8, n = Math.max(...ds.map(r => r.n)), w = (86 / cols).toFixed(2);
+    const lab = r => String(r.item).replace(/^치수\s*/, '') || r.item;
+    dimHtml += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:14%">${Array.from({length: cols}, () => `<col style="width:${w}%">`).join('')}</colgroup>
+      ${a === 0 ? BAR('치수 검사') : ''}<tr><td style="${L}">측정기기</td><td colspan="${cols}" style="${C}">${hqE([...new Set(ds.map(r => r.method).filter(Boolean))].join(', ') || 'V/C')}</td></tr>
+      <tr><td style="${L}"></td>${Array.from({length: cols}, (_, k) => `<td style="${L}">${ds[k] ? hqE(lab(ds[k])) : ''}</td>`).join('')}</tr>
+      <tr><td style="${L}">규격</td>${Array.from({length: cols}, (_, k) => `<td style="${C};font-size:9px">${ds[k] ? hqE(ds[k].spec) : ''}</td>`).join('')}</tr>
+      ${Array.from({length: n}, (_, x) => `<tr><td style="${C}">${x + 1}</td>${Array.from({length: cols}, (_, k) => { const r = ds[k]; if (!r || x >= r.n) return `<td style="${C}"></td>`; const v = r.vals[x], bad = r.k === 'num' && iqmValOk(r, v) === false; return `<td style="${C};${bad ? 'color:#c00;font-weight:800' : ''}">${hqE(v ?? '')}</td>`; }).join('')}</tr>`).join('')}
+      <tr><td style="${L}">판 정</td>${Array.from({length: cols}, (_, k) => `<td style="${C}">${ds[k] ? jd(ds[k].j).replace(/ \((합격|불합격)\)/, '') : ''}</td>`).join('')}</tr></table>`;
+  }
+  return `<div style="font-family:'Malgun Gothic','맑은 고딕',Arial,sans-serif;color:#000;width:190mm;background:#fff">
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:52%"><col style="width:8.66%"><col style="width:8.66%"><col style="width:8.66%"></colgroup>
+      <tr><td rowspan="2" style="font-size:10px;font-weight:700;vertical-align:middle">THE GAUSS VINA</td><td rowspan="2" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:6px;vertical-align:middle">수 입 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA ĐẦU VÀO</div></td>
+        <td style="${L}">작성</td><td style="${L}">검토</td><td style="${L}">승인</td></tr>
+      <tr><td style="${C};height:34px;font-size:9px">${hqE(h.inspector)}</td><td style="${C}"></td><td style="${C}"></td></tr></table>
+    <div style="height:4px"></div>${head}
+    ${okTable('외관 검사', look)}${dimHtml}${okTable('기타 검사 (재질 · 유해물질 · 성적서)', etc)}${okTable('포장 검사', pack)}
+    <table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:14%"><col style="width:46%"><col style="width:14%"><col style="width:26%"></colgroup>
+      <tr><td style="${L};height:30px">비 고</td><td style="${B}">${hqE(h.note)}${h.inv ? `<div>인보이스: ${hqE(h.inv)}</div>` : ''}<div>샘플 ${hqE(h.sample)} / 불량 ${hqE(h.defect)}</div></td><td style="${L}">종 합 판 정</td>
+      <td style="${C};font-size:14px;font-weight:800;${h.result === '합격' ? '' : 'color:#c00'}">${h.result === '합격' ? '합 격' : '불 합 격'}</td></tr></table>
+    <div style="font-size:8.5px;color:#555;margin-top:3px;text-align:right">ERP 수입검사 측정 입력으로 작성 · ${hqE(h.at)}</div></div>`;
 }
 function iqmHead(){
   const v = id => (document.getElementById(id) || {}).value || '';
-  return {code: IQM.code, name: (qcSelectedItem || {}).name || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
+  return {code: IQM.code, name: (qcSelectedItem || {}).name || '', maker: (qcGradeRec(IQM.code) || {}).maker || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
     sample: v('qc-sample'), defect: v('qc-defect'), inspector: v('qc-inspector').trim(), result: v('qc-result'), note: v('qc-note').trim(), at: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 16)}; }
 function iqmPreview(){ if (!IQM) return; const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 있습니다.'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>수입검사 성적서 ${hqE(IQM.code)}</title><style>@page{size:A4;margin:10mm}body{margin:0}</style></head><body>${iqmReportHtml(iqmHead())}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
@@ -5599,7 +5624,7 @@ function iqmLoadPdf(){ return _h2p || (_h2p = new Promise((ok, no) => { if (wind
 async function iqmPdf(){
   await iqmLoadPdf();
   const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
-  try { const blob = await html2pdf().set({margin: [8, 10, 8, 10], filename: 'x.pdf', image: {type: 'jpeg', quality: 0.95}, html2canvas: {scale: 2, backgroundColor: '#fff'}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild).outputPdf('blob');
+  try { const blob = await html2pdf().set({margin: [8, 10, 8, 10], filename: 'x.pdf', image: {type: 'jpeg', quality: 0.95}, html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild).outputPdf('blob');
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
     const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `수입검사성적서_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
   } finally { el.remove(); }
