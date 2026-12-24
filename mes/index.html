@@ -882,9 +882,18 @@ function finishDlg(id, partial){
   FD = {id, wo: w || {wo_id: r.wo_id, order_no: r.order_no, code: r.item_code, name: r.item_name, lot: r.lot_out}, good: '', ng: '', reason: '', lots: r && (r.lots_in || []).length ? r.lots_in.map(lotRaw) : lotMem(w || {code: r && r.item_code}), f: 'good', mach: r ? r.machine_code : '', partial: !!partial, run: r};
   const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'fd'; document.body.appendChild(ov); fdRender();
 }
+// ✅ [2026-12-24] 실적 입력 창: 이 공정 누계·중간 입력·남은 수량 (중복 입력 방지)
+function fdCount(f){
+  const pc = f.run ? f.run.process_code : S.proc, w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
+  const recs = woDone(f.wo.wo_id).filter(r => r.process_code === pc);
+  const done = recs.reduce((a, r) => a + (+r.good_qty || 0), 0);
+  const mid = f.run ? recs.filter(r => r.id !== f.run.id && r.worker_code === f.run.worker_code && r.created_at >= f.run.start_at).reduce((a, r) => a + (+r.good_qty || 0), 0) : 0;
+  return {pc, plan, done, mid, left: plan ? Math.max(0, plan - done) : null};
+}
 function fdRender(){
   const f = FD, reasons = ['권선 불량','L값 불량','내전압 불량','외관 불량','치수 불량','납땜 불량','자재 불량','기타'];
   $('fd').innerHTML = `<div class="box"><h2>${f.partial ? '📥 중간 저장 <span class="vi">Lưu giữa ca</span>' : '■ 실적 입력 <span class="vi">Nhập kết quả</span>'}</h2>${f.partial ? '<div style="background:#F0FDF4;border-radius:9px;padding:8px 12px;margin-bottom:8px;font-size:14px">이번에 넘기는 수량만 넣으세요. 작업은 계속 진행 중으로 남습니다.</div>' : (f.id && partOf(f.id).n ? `<div style="background:#F0FDF4;border-radius:9px;padding:8px 12px;margin-bottom:8px;font-size:14px">중간 저장 ${partOf(f.id).n}회 · 양품 ${N(partOf(f.id).g)} 이미 저장됨 → <b>마지막 남은 수량만</b> 넣으세요. (없으면 0으로 종료)<span class="vi">Đã lưu giữa ca — chỉ nhập số lượng còn lại (không có thì nhập 0 để kết thúc).</span></div>` : '')}<div class="muted" style="margin-bottom:10px">${E(f.wo.order_no)} · ${E(f.wo.name)} · ${E(procName(S.proc))} · ${E(workName(S.worker))}</div>
+    ${(c => c.plan ? `<div style="background:${c.mid ? '#FEF3C7' : '#F1F5F9'};border-radius:9px;padding:8px 12px;margin-bottom:8px;font-size:15px">이 공정 누계 <b>${N(c.done)}</b> / 계획 ${N(c.plan)} → <b style="color:var(--pri);font-size:17px">남은 수량 ${N(c.left)}</b><span class="vi">Còn lại</span>${c.mid ? `<div style="margin-top:4px;color:#92400E">⚠️ 이 작업 중에 <b>중간 입력 ${N(c.mid)}개</b>가 이미 들어가 있습니다. 그 뒤 <b>추가로 만든 수량만</b> 넣으세요.<span class="vi">Đã nhập giữa ca ${N(c.mid)} — chỉ nhập phần thêm.</span></div>` : ''}</div>` : '')(fdCount(f))}
     <div class="grid" style="grid-template-columns:1fr 1fr">
       <div><div style="font-weight:700;margin-bottom:4px">양품 / Đạt${unitOf(f.wo).per > 1 ? ` <span style="color:var(--pri)">(${E(unitOf(f.wo).name)})</span>` : ''}</div><input class="num" id="fd-good" value="${E(f.good)}" readonly onclick="FD.f='good';fdRender()" style="${f.f === 'good' ? 'border-color:var(--ok)' : ''}"></div>
       <div><div style="font-weight:700;margin-bottom:4px;color:var(--bad)">불량 / Lỗi${unitOf(f.wo).per > 1 ? ` (${E(unitOf(f.wo).name)})` : ''}</div><input class="num" id="fd-ng" value="${E(f.ng)}" readonly onclick="FD.f='ng';fdRender()" style="${f.f === 'ng' ? 'border-color:var(--bad)' : ''}"></div>
@@ -909,11 +918,15 @@ async function fdSave(){
   if (!f.id && !skillGate()) return;
   if (!f.lots.length && lotReq(f.wo)) { alert('이 공정은 투입 자재 LOT이 필수입니다.\nCông đoạn này bắt buộc quét LOT NVL.'); setTimeout(() => $('fd-lot') && $('fd-lot').focus(), 30); return; }
   const w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
-  const done = woDone(f.wo.wo_id).filter(r => r.process_code === S.proc).reduce((a,r) => a + (+r.good_qty||0), 0);
+  const fc = fdCount(f), done = fc.done;
   if (w && !f.id && procFull(w, S.proc) && ME.role !== 'admin') { alert(`⛔ 이 작업지시는 이 공정을 계획 수량(${N(plan)})만큼 끝냈습니다. 더 입력할 수 없습니다.\nĐã đủ số lượng kế hoạch.\n\n추가 생산이 필요하면 관리자에게 알리세요.`); return; }
   if (w && !(await checkPrev(w, good, f.lots))) return;
   if (!(await btpLotGate(f.lots, w))) return;
-  if (plan && done + good > plan * 1.1 && !confirm(`이 공정 양품 누계가 계획(${N(plan)})보다 많아집니다 (${N(done + good)}). 그래도 저장할까요?`)) return;
+  // ✅ [2026-12-24] 계획을 넘으면 막고 남은 수량을 알려 준다 (중간 입력 후 종료하며 같은 수량을 또 넣는 중복 방지) — 관리자만 확인 후 저장
+  if (plan && !f.partial && done + good > plan) {
+    const msg = `⛔ 이 공정 양품 누계가 계획을 넘습니다.\nVượt số lượng kế hoạch.\n\n누계 ${N(done)} + 이번 ${N(good)} = ${N(done + good)} / 계획 ${N(plan)}\n남은 수량: ${N(Math.max(0, plan - done))}${fc.mid ? `\n(중간 입력 ${N(fc.mid)}개가 이미 들어가 있습니다 — 추가분만 넣으세요)` : ''}`;
+    if (ME.role !== 'admin') { alert(msg); return; }
+    if (!confirm(msg + '\n\n(관리자) 그래도 저장할까요?')) return; }
   const lots = f.lots.map(parseLot);
   const mach = $('f-mach') ? $('f-mach').value : f.mach;
   let r;
