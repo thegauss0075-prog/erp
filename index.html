@@ -12627,10 +12627,15 @@ function openTrace(code, catHint) {
   // ✅ 실사 후 "재고조정"은 특정 LOT에 속하지 않지만, 이 값을 반영하지 않으면
   //    LOT별 잔여 합계와 실제 현재고(item.cur)가 서로 다른 숫자로 보여 혼란을 준다.
   //    "🔧 재고조정(실사)" 라는 별도 항목으로 묶어서 합계에 포함시킨다.
-  if (adjTxs.length) {
+  // ✅ [2026-12-24] LOT이 적힌 조정(예: 반납 이중 복구 정정 −240)은 그 LOT 줄에 반영한다 — 따로 빼면 그 LOT에 재고가 남은 것처럼 보였다
+  const adjNoLot = [];
+  adjTxs.forEach(t => { const lot = lotLabelOf(t), q = +t.qty || 0;
+    if (lot === '(LOT 없음)' || !lotMap[lot]) { adjNoLot.push(t); return; }
+    if (q >= 0) lotMap[lot].inQty += q; else lotMap[lot].outQty += -q; lotMap[lot].txs.push(t); });
+  if (adjNoLot.length) {
     const key = '🔧 재고조정(실사)';
-    lotMap[key] = {inQty:0, outQty:0, txs:[...adjTxs]};
-    adjTxs.forEach(t => {
+    lotMap[key] = {inQty:0, outQty:0, txs:[...adjNoLot]};
+    adjNoLot.forEach(t => {
       const q = +t.qty || 0;
       if (q >= 0) lotMap[key].inQty += q;
       else lotMap[key].outQty += -q;
@@ -12643,6 +12648,18 @@ function openTrace(code, catHint) {
       lotMap[key].txs.push(...nl.txs);
       delete lotMap['(LOT 없음)'];
     }
+  }
+  // ✅ [2026-12-24] LOT 없이 나간 출고(또는 LOT 없는 조정)가 들어온 것보다 많으면, 그만큼은 실제로 LOT 재고에서 나간 것이다.
+  //    → 오래된 LOT부터 그 LOT의 출고로 돌려서 보여준다 (LOT 행에 '미출고'로 남고 합계와 현재고가 어긋나던 문제)
+  {
+    const nk = ['🔧 재고조정(실사)', '(LOT 없음)'].find(k => lotMap[k]);
+    if (nk) { let def = lotMap[nk].outQty - lotMap[nk].inQty;
+      if (def > 1e-9) {
+        const firstDt = d => d.txs.reduce((m, t) => (!m || String(t.dt) < m) ? String(t.dt) : m, '');
+        Object.keys(lotMap).filter(k => k !== nk && lotMap[k].inQty - lotMap[k].outQty > 1e-9).sort((a, b) => firstDt(lotMap[a]).localeCompare(firstDt(lotMap[b]))).forEach(k => {
+          if (def <= 1e-9) return; const d = lotMap[k], take = Math.min(def, d.inQty - d.outQty);
+          d.outQty += take; d.noLotOut = (d.noLotOut || 0) + take; def -= take; lotMap[nk].outQty -= take; });
+      } }
   }
 
   // ══════════════════════════════════════════════════════════
@@ -12684,7 +12701,7 @@ function openTrace(code, catHint) {
       </div>` : ''}
     </div>` : '';
 
-  const lotSpent = Object.values(lotMap).filter(d => d.inQty - d.outQty <= 0).length, lotLive = Object.keys(lotMap).length - lotSpent;
+  const lotSpent = Object.values(lotMap).filter(d => d.inQty - d.outQty <= 1e-6).length, lotLive = Object.keys(lotMap).length - lotSpent;
   const lotSection = Object.keys(lotMap).length ? `
     <div style="margin-bottom:16px">
       <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:8px;padding-bottom:6px;border-bottom:2px solid #e0e0e8">
@@ -12703,7 +12720,7 @@ function openTrace(code, catHint) {
         <tbody>
           ${lotLive ? '' : `<tr><td colspan="5" style="padding:10px;text-align:center;color:#64748B;font-size:12.5px">잔량이 남은 LOT이 없습니다.</td></tr>`}
           ${Object.entries(lotMap).map(([lot, d]) => {
-            const remain = d.inQty - d.outQty;
+            const remain = Math.round((d.inQty - d.outQty) * 1e6) / 1e6;
             const status = remain <= 0 ? '<span style="color:#991b1b;font-size:11px">🔴 소진</span>'
                          : remain < d.inQty ? '<span style="color:#92400e;font-size:11px">🟡 일부출고</span>'
                          : '<span style="color:#166534;font-size:11px">🟢 미출고</span>';
@@ -12711,7 +12728,7 @@ function openTrace(code, catHint) {
             return `<tr class="${remain <= 0 ? 'lot-spent' : ''}" style="border-bottom:1px solid #f0f0f5;${remain <= 0 ? 'display:none' : ''}">
               <td style="padding:7px 10px;font-family:monospace;font-weight:700;color:#1d4ed8">${lot}</td>
               <td style="padding:7px 10px;text-align:right;color:#166534;font-weight:600">+${n(d.inQty)}</td>
-              <td style="padding:7px 10px;text-align:right;color:#b91c1c;font-weight:600">${d.outQty?'-'+n(d.outQty):'-'}</td>
+              <td style="padding:7px 10px;text-align:right;color:#b91c1c;font-weight:600">${d.outQty?'-'+n(d.outQty):'-'}${d.noLotOut ? `<div style="font-size:10.5px;color:#92400e;font-weight:400" title="LOT 없이 출고된 수량을 오래된 LOT부터 이 LOT에서 나간 것으로 봄">LOT 미지정 출고 ${n(d.noLotOut)} 포함</div>` : ''}</td>
               <td style="padding:7px 10px;text-align:right;font-weight:800;color:${remain>0?'#1d4ed8':'#991b1b'}">${n(remain)}</td>
               <td style="padding:7px 10px;text-align:center">${status}</td>
             </tr>`;
