@@ -20686,7 +20686,7 @@ async function qmSampleLabel(id){
   try { await mesLoadQrGenLib(); } catch (e) { alert('QR 코드 생성 기능을 불러오지 못했습니다. 인터넷 연결을 확인해주세요.'); return; }
   const holder = document.createElement('div'); holder.style.cssText = 'position:fixed;left:-9999px;top:-9999px'; document.body.appendChild(holder);
   const kind = /NG/.test(r.kind) ? 'NG' : /OK/.test(r.kind) ? 'OK' : 'LIMIT';
-  new QRCode(holder, {text: `MS: ${r.code || r.id} : E${String(exp).replace(/-/g, '')} | ${qrAscii(kind + ' ' + (r.model || r.name || '')).slice(0, 50)}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M});
+  new QRCode(holder, {text: `MS: ${r.code || r.id} : E${String(exp).replace(/-/g, '')} | ${kind}`, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M});
   await new Promise(res => setTimeout(res, 60));
   const img = holder.querySelector('img') || holder.querySelector('canvas'), src = img && (img.tagName === 'CANVAS' ? img.toDataURL('image/png') : img.src);
   document.body.removeChild(holder); if (!src) { alert('QR 코드 생성에 실패했습니다.'); return; }
@@ -20699,10 +20699,10 @@ async function qmSampleLabel(id){
     #lb{box-sizing:border-box;margin:14px;border:1px dashed #AAB;display:flex;gap:2.5mm;align-items:center;padding:2mm 2.5mm;overflow:hidden;background:#fff}
     .k{display:inline-block;color:#fff;background:${col};font-weight:900;border-radius:1.2mm;padding:.3mm 1.5mm}.c{font-family:monospace;font-weight:800}.x{font-weight:900}
     @media print{.ctl{display:none}#lb{margin:0;border:none}}</style></head><body>
-    <div class="ctl"><label>라벨 크기 <select id="sz" onchange="draw()"><option value="60x40">60×40mm</option><option value="50x30">50×30mm</option><option value="70x40">70×40mm</option><option value="80x50">80×50mm</option></select></label><button onclick="window.print()">🖨 인쇄</button>
+    <div class="ctl"><label>라벨 크기 <select id="sz" onchange="draw()"><option value="60x40">60×40mm</option><option value="50x30">50×30mm</option><option value="30x20">30×20mm (작은 제품)</option><option value="25x15">25×15mm (작은 제품)</option><option value="20x12">20×12mm (최소)</option><option value="70x40">70×40mm</option><option value="80x50">80×50mm</option></select></label><button onclick="window.print()">🖨 인쇄</button>
     <div style="width:100%;color:#667;font-size:12px">프린터 용지를 같은 크기로, 여백 없음, 배율 100%로 맞추세요.</div></div>
-    <div id="lb"><img id="q" src="${src}"><div style="min-width:0;line-height:1.25"><div><span class="k">${kt}</span></div><div class="c">${e(r.code || '')}</div><div>${e(r.model || r.name || '')}</div>${r.spec ? `<div>${e(r.spec)}</div>` : ''}<div>검증 ${e(r.lastCal || '')}</div><div class="x">유효 ~ ${e(exp)}</div></div></div>
-    <script>function draw(){const [W,H]=document.getElementById('sz').value.split('x').map(Number);const b=document.getElementById('lb');b.style.width=W+'mm';b.style.height=H+'mm';b.style.fontSize=(H/40*8.2)+'pt';document.getElementById('q').style.width=document.getElementById('q').style.height=(H-4)+'mm';document.getElementById('pg').textContent='@page{size:'+W+'mm '+H+'mm;margin:0}';}draw();<\/script></body></html>`);
+    <div id="lb"><img id="q" src="${src}"><div style="min-width:0;line-height:1.25"><div><span class="k">${kt}</span></div><div class="c">${e(r.code || '')}</div><div class="big">${e(r.model || r.name || '')}</div>${r.spec ? `<div class="big">${e(r.spec)}</div>` : ''}<div class="big">검증 ${e(r.lastCal || '')}</div><div class="x">~ ${e(exp)}</div></div></div>
+    <script>function draw(){const [W,H]=document.getElementById('sz').value.split('x').map(Number);const b=document.getElementById('lb');b.style.width=W+'mm';b.style.height=H+'mm';const sm=H<=20;b.style.padding=sm?'0.8mm 1mm':'2mm 2.5mm';b.style.gap=sm?'1mm':'2.5mm';b.style.fontSize=(sm?Math.max(4.6,H/15*5.6):H/40*8.2)+'pt';document.querySelectorAll('#lb .big').forEach(x=>x.style.display=sm?'none':'');document.getElementById('q').style.width=document.getElementById('q').style.height=(H-(sm?1.6:4))+'mm';document.getElementById('pg').textContent='@page{size:'+W+'mm '+H+'mm;margin:0}';}draw();<\/script></body></html>`);
   w.document.close();
 }
 function qmModal(html){
