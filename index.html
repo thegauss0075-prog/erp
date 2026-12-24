@@ -12653,7 +12653,9 @@ function openTrace(code, catHint) {
   //    → 오래된 LOT부터 그 LOT의 출고로 돌려서 보여준다 (LOT 행에 '미출고'로 남고 합계와 현재고가 어긋나던 문제)
   {
     const nk = ['🔧 재고조정(실사)', '(LOT 없음)'].find(k => lotMap[k]);
-    if (nk) { let def = lotMap[nk].outQty - lotMap[nk].inQty;
+    if (nk) { const lotRem = Object.keys(lotMap).filter(k => k !== nk).reduce((a, k) => a + Math.max(0, lotMap[k].inQty - lotMap[k].outQty), 0);
+      // 옮기는 양은 'LOT 잔여 합계가 실제 현재고보다 많은 만큼'까지만 (재고진단 복구 등 다른 조정까지 LOT에서 빼지 않게)
+      let def = Math.min(lotMap[nk].outQty - lotMap[nk].inQty, lotRem - Math.max(0, +item.cur || 0));
       if (def > 1e-9) {
         const firstDt = d => d.txs.reduce((m, t) => (!m || String(t.dt) < m) ? String(t.dt) : m, '');
         Object.keys(lotMap).filter(k => k !== nk && lotMap[k].inQty - lotMap[k].outQty > 1e-9).sort((a, b) => firstDt(lotMap[a]).localeCompare(firstDt(lotMap[b]))).forEach(k => {
