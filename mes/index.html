@@ -925,6 +925,7 @@ async function fdSave(){
   const w = woOf(f.wo.wo_id), plan = w ? +w.plan_qty || 0 : 0;
   const fc = fdCount(f), done = fc.done;
   if (w && !f.id && procFull(w, S.proc) && ME.role !== 'admin') { alert(`⛔ 이 작업지시는 이 공정을 계획 수량(${N(plan)})만큼 끝냈습니다. 더 입력할 수 없습니다.\nĐã đủ số lượng kế hoạch.\n\n추가 생산이 필요하면 관리자에게 알리세요.`); return; }
+  if (!f.partial && !(await patGate(f))) return;
   if (w && !(await checkPrev(w, good, f.lots))) return;
   if (!(await btpLotGate(f.lots, w))) return;
   // ✅ [2026-12-24] 계획을 넘으면 막고 남은 수량을 알려 준다 (중간 입력 후 종료하며 같은 수량을 또 넣는 중복 방지) — 관리자만 확인 후 저장
@@ -947,6 +948,22 @@ async function fdSave(){
     for (const m of M.mach.filter(m => rr.process_code && machIn(m, rr.process_code))) { const ev = M.ev.find(x => x.machine_code === m.code && !x.ended_at);
       if (ev && ev.state === 'run' && rr.wo_id && (String(ev.wo_id || '') === String(rr.wo_id) || !ev.wo_id)) await machIdleIfFree(m.code, f.id); } }
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
+}
+// ✅ [2026-12-24] 공정 패트롤 미실시면 실적(완료) 저장을 막는다 — 패트롤 항목이 있는 공정만
+//   필요한 차수: 초물·종물은 항상, 중물은 작업이 13:00 전에 시작해 13:00 이후에 끝날 때. 오늘 기록 기준. 관리자는 확인 후 저장 가능
+async function patGate(f){
+  const pc = f.run ? f.run.process_code : (f.id ? (M.rec.find(x => x.id === f.id) || {}).process_code : S.proc) || S.proc;
+  const w = woOf(f.wo.wo_id) || f.wo; if (!patItems(pc, w).length) return true;
+  try { const r = await sb.from('patrol_checks').select('*').eq('check_date', ymd(new Date())).order('created_at').limit(500); if (!r.error) M.pat = r.data || []; } catch (e) {}
+  const r0 = f.id ? (M.rec.find(x => x.id === f.id) || f.run || {}) : {}, start = new Date(r0.start_at || r0.created_at || Date.now());
+  const noon = new Date(); noon.setHours(13, 0, 0, 0);
+  const need = ['초', ...(start < noon && Date.now() >= noon.getTime() ? ['중'] : []), '종'];
+  const has = new Set((M.pat || []).filter(c => c.process_code === pc && (!c.wo_no || c.wo_no === f.wo.order_no)).map(c => c.slot));
+  const miss = need.filter(s => !has.has(s)); if (!miss.length) return true;
+  const VI = {'초': 'Đầu ca', '중': 'Giữa ca', '종': 'Cuối ca'};
+  const msg = `⛔ 공정 패트롤이 끝나지 않아 완료할 수 없습니다.\nChưa tuần tra đủ — không thể hoàn thành.\n\n${f.wo.order_no} · 미실시: ${miss.map(s => s + '물 / ' + VI[s]).join(', ')}\n\n품질 담당자에게 🔍 패트롤 기록을 요청하세요.\nHãy gọi QC ghi tuần tra.\n(중간 저장은 가능합니다 / Vẫn có thể lưu giữa ca)`;
+  if (ME.role !== 'admin') { alert(msg); return false; }
+  return confirm(msg + '\n\n(관리자) 그래도 저장할까요?');
 }
 // ✅ [2026-12-11] 작업을 마치면(완료·시작 취소) 그 설비에 다른 진행 중 작업이 없을 때 "가동" → "대기"로 (현황판 녹색이 계속 켜져 있던 문제)
 async function machIdleIfFree(mc, exceptId){ if (!mc) return; if (M.rec.some(x => x.id !== exceptId && x.status === 'running' && (x.machine_code === mc || (x.extra_machines || []).includes(mc)))) return;
