@@ -5568,7 +5568,7 @@ function iqmUpdate(){
     if (th && tb && !tb.value) { const v = th.vals.slice(0, th.n).map(Number).filter(x => !isNaN(x)); if (v.length) tb.value = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3); } }
 }
 function iqmReportHtml(h){
-  const st = iqmStat(), td = 'border:1px solid #333;padding:4px 5px;font-size:10.5px;vertical-align:middle', th = td + ';background:#E5E7EB;font-weight:700;text-align:center';
+  const st = iqmStat(), td = 'border:1px solid #333;padding:4px 5px;font-size:10.5px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:keep-all', th = td + ';background:#E5E7EB;font-weight:700;text-align:center';
   const maxN = Math.max(1, ...IQM.rows.filter(r => r.k !== 'ok').map(r => r.n)), merged = maxN > 10, cols = merged ? 1 : maxN;   // 샘플이 10개를 넘으면 한 칸에 모두 적는다
   const rows = IQM.rows.map((r, i) => { const j = st.js[i] || '';
     const cells = r.k === 'ok' ? `<td style="${td};text-align:center" colspan="${cols}">${hqE(r.ok || '')}${r.note ? ' — ' + hqE(r.note) : ''}</td>`
