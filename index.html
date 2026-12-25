@@ -7382,10 +7382,11 @@ function getSameModelBTPWorkOrders(wo) {
 //   재고는 이미 출고 때 빠졌으므로 다시 빼지 않고 투입 기록(WO_MAT)만 남긴다 → LOT 추적·소요량 비교에 잡힌다.
 //   연결 가능량 = 그 자재·LOT의 '작업지시 없는 출고' 합계 − 이미 재공으로 연결한 합계
 function woFloorWIPPool(code){
-  const noWo = t => t.code === code && t.type === 'omt' && !/작업지시|WO\d{6}/.test(String(t.note || ''));
-  const out = {}; (txLog || []).filter(noWo).forEach(t => { const k = t.lot || ''; out[k] = (out[k] || 0) + (+t.qty || 0); });
-  (WO_MAT || []).filter(m => m.code === code && /현장 재공/.test(String(m.note || m.user || ''))).forEach(m => { const k = m.lot || ''; out[k] = (out[k] || 0) - (+m.qty || 0); });
-  return Object.entries(out).filter(([, q]) => q > 1e-9).map(([lot, q]) => ({lot, q: +q.toFixed(3)}));
+  // ✅ 현장 재공 = 재고 현황의 '재공' 값(품목 정보). LOT은 작업지시 없이 현장으로 나간 마지막 출고의 LOT
+  const it = allRows().find(r => r.code === code && !['TP', 'BTP'].includes(String(r.cat || '').toUpperCase())); const q = +(it && it.wip) || 0;
+  if (!(q > 1e-9)) return [];
+  const t = (txLog || []).filter(t => t.code === code && t.type === 'omt' && !/작업지시|WO\d{6}/.test(String(t.note || ''))).sort((a, b) => String(b.dt || '').localeCompare(String(a.dt || '')))[0];
+  return [{lot: (t && t.lot) || '', q: +q.toFixed(3)}];
 }
 async function woAddFloorWIP(){
   const t = woTraceTarget; if (!t) return;
@@ -7395,18 +7396,26 @@ async function woAddFloorWIP(){
   if (!code) return;
   const it = allRows().find(r => r.code === code && !['TP', 'BTP'].includes(String(r.cat || '').toUpperCase())); if (!it) { alert('자재 코드를 찾을 수 없습니다: ' + code); return; }
   const pool = woFloorWIPPool(code);
-  const lot = (prompt(`${it.name}\n현장 출고(작업지시 없음) 기록에서 남은 양:\n${pool.length ? pool.map(p => `· LOT ${p.lot || '(없음)'} — ${p.q} ${it.unit}`).join('\n') : '· 기록 없음'}\n\n투입할 LOT`, (pool[0] || {}).lot || '') || '').trim();
+  const lot = (prompt(`${it.name}\n현장 재공 (재고 현황의 재공):\n${pool.length ? pool.map(p => `· LOT ${p.lot || '(없음)'} — ${p.q} ${it.unit}`).join('\n') : '· 기록 없음'}\n\n투입할 LOT`, (pool[0] || {}).lot || '') || '').trim();
   const cap = (pool.find(p => p.lot === lot) || {}).q;
-  const v = prompt(`투입 수량 (${it.unit})${cap != null ? `\n현장 출고 기록 남은 양: ${cap} ${it.unit}` : '\n⚠️ 이 LOT의 현장 출고 기록이 없습니다'}`, ''); if (v === null) return;
+  const v = prompt(`투입 수량 (${it.unit})${cap != null ? `\n현장 재공: ${cap} ${it.unit}` : '\n⚠️ 재공이 없습니다 (재고 현황의 재공 0)'}`, cap != null ? String(cap) : ''); if (v === null) return;
   const qty = parseFloat(String(v).replace(',', '.')); if (!(qty > 0)) { alert('수량을 입력해주세요.'); return; }
-  if (cap != null && qty > cap + 1e-9 && !confirm(`현장 출고 기록(${cap} ${it.unit})보다 많습니다. 그래도 연결할까요?`)) return;
-  if (cap == null && !confirm('이 LOT은 작업지시 없이 현장으로 출고된 기록이 없습니다.\n재고에서 빠지지 않은 자재라면 [📤 일괄 출고]로 투입하세요.\n\n그래도 재고 차감 없이 연결할까요?')) return;
+  if (cap != null && qty > cap + 1e-9) { alert(`현장 재공(${cap} ${it.unit})보다 많이 넣을 수 없습니다. 재고 현황에서 재공을 먼저 고쳐 주세요.`); return; }
+  if (cap == null) { alert('이 자재는 재공이 없습니다 (재고 현황의 재공 0).\n창고 재고라면 [📤 일괄 출고]로 투입하세요.'); return; }
   const body = {workOrderId: t.id, orderNo: t.orderNo, productCode: t.code, code: it.code, name: it.name, cat: String(it.cat || '').toUpperCase(), unit: it.unit || '', lot, qty, note: '현장 재공 (재고 차감 없음)', token: ADMIN_TOKEN, user: (CURRENT_USER || '') + ' · 현장 재공'};
   const res = await api('addWOMaterial', body);
   if (!res || !res.ok) { alert('연결 실패: ' + (res && res.error || '네트워크 오류')); return; }
   WO_MAT.push({id: res.id, ...body});
+  // 재고 현황의 '재공'에서 뺀다 (현재고는 그대로) — 최신 값으로 다시 읽은 뒤 저장
+  let wipMsg = '';
+  try { await syncNow(); const f = allRows().find(r => r.code === it.code && String(r.cat || '').toUpperCase() === String(it.cat || '').toUpperCase()) || it;
+    const nw = Math.max(0, +((+f.wip || 0) - qty).toFixed(4));
+    const e = await api('editItem', {code: f.code, name: f.name, unit: f.unit, model: f.model || '', sub: f.sub || '', cat: String(f.cat || '').toUpperCase(), cur: +f.cur || 0, prev: +f.prev || 0, wip: nw, total: (+f.cur || 0) + nw, min: +f.min || 0, token: ADMIN_TOKEN});
+    if (e && e.ok) { f.wip = nw; f.total = (+f.cur || 0) + nw; wipMsg = `\n재공 ${(+((+f.wip || 0) + qty).toFixed(3))} → ${nw} ${it.unit}`; try { await syncNow(); } catch (x) {} }
+    else wipMsg = '\n⚠️ 재공 수량 차감 실패 — 재고 현황에서 재공을 직접 고쳐 주세요: ' + ((e && e.error) || '응답 없음');
+  } catch (x) { wipMsg = '\n⚠️ 재공 수량 차감 실패 — 재고 현황에서 재공을 직접 고쳐 주세요'; }
   renderWOTraceLists(); renderWOMatBrowse();
-  alert(`✅ ${t.orderNo}에 ${it.name} LOT ${lot || '(없음)'} ${qty} ${it.unit}을 현장 재공으로 연결했습니다 (재고 변화 없음).`);
+  alert(`✅ ${t.orderNo}에 ${it.name} LOT ${lot || '(없음)'} ${qty} ${it.unit}을 현장 재공으로 연결했습니다 (현재고 변화 없음).${wipMsg}`);
 }
 async function woLinkBTP(btpWoId) {
   const t = woTraceTarget; if (!t) return;
@@ -18432,8 +18441,8 @@ function woCapRollsHTML(r, mode){
   (r.mats || []).filter(m => /COIL|WIRE|와이어/i.test(String(m.b.materialName || '')) || /^kg$/i.test(String(m.b.materialUnit || ''))).forEach(m => {
     let lots = [];
     try { const t = woMatLotTypes(m.b.materialCat); lots = (computeActiveLots(m.b.materialCode, t.inType, t.outType, m.b.materialCat).activeLots || []).filter(l => l.remain > 1e-9); } catch (e) {}
-    // ✅ [2026-12-25] 현장 재공(작업지시 없이 현장으로 나간 자재)도 함께 보여 준다 — 실제 남은 양은 ✎로 입력(이 PC에 기억)
-    const wip = woFloorWIPPool(m.b.materialCode).map(p => { let a = null; try { a = localStorage.getItem('floorWip|' + m.b.materialCode + '|' + p.lot); } catch (e) {} return {...p, act: a == null ? null : +a}; });
+    // ✅ [2026-12-25] 현장 재공(재고 현황의 '재공')도 함께 보여 준다
+    const wip = woFloorWIPPool(m.b.materialCode).map(p => ({...p, act: p.q}));
     if ((!lots.length && !wip.length) || !(m.per > 0)) return;
     let cum = 0;
     const rows = lots.slice(0, 12).map(l => { const c = Math.floor(l.remain / m.per + 1e-9); cum += c;
@@ -18442,7 +18451,7 @@ function woCapRollsHTML(r, mode){
     const wipRows = wip.map(p => { const q = p.act != null ? p.act : p.q, c = Math.floor(q / m.per + 1e-9); cum += c;
       return `<tr style="background:#F0FDFA"><td style="font-family:monospace">🏭 재공 ${esc(p.lot || 'LOT 없음')}</td>
         <td style="text-align:right">${p.act != null ? `<b>${n(p.act)}</b>` : `<span title="작업지시 없이 현장으로 출고된 기록 합계 — 실제 남은 양은 ✎로 입력">${n(p.q)}?</span>`} ${esc(m.b.materialUnit || '')}
-          <a href="#" title="현장에 실제로 남은 양 입력" onclick="event.preventDefault();const v=prompt('현장 재공 실제 남은 양 (${esc(m.b.materialUnit || '')})\\n출고 기록: ${n(p.q)}',${p.act != null ? p.act : "''"});if(v!==null){try{v===''?localStorage.removeItem('floorWip|${esc(m.b.materialCode)}|${esc(p.lot)}'):localStorage.setItem('floorWip|${esc(m.b.materialCode)}|${esc(p.lot)}',String(parseFloat(String(v).replace(',','.'))||0))}catch(e){};woCapHint('${mode}')}" style="color:#0f766e;text-decoration:none">✎</a></td>
+</td>
         <td style="text-align:right">≈ ${c.toLocaleString()}개</td>
         <td style="text-align:right"><a href="#" title="재공까지 쓰는 계획수량으로 입력" onclick="event.preventDefault();const i=document.getElementById('${qid}');i.value=${cum};woCapHint('${mode}')" style="color:#185FA5;font-weight:700">${cum.toLocaleString()}</a></td></tr>`; }).join('');
     out += `<div style="margin-top:4px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:5px 7px">
