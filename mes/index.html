@@ -955,7 +955,7 @@ async function fdSave(){
   $('fd').remove(); await loadLive(); render(); toast(f.partial ? `📥 중간 저장 — 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} (작업 계속)` : `✔ 양품 ${N(good)}${ng ? ' · 불량 ' + N(ng) : ''} 저장`);
 }
 // ✅ [2026-12-24] 공정 패트롤 미실시면 실적(완료) 저장을 막는다 — 패트롤 항목이 있는 공정만
-//   필요한 차수: 초물·종물은 항상, 중물은 작업이 13:00 전에 시작해 13:00 이후에 끝날 때. 오늘 기록 기준. 관리자는 확인 후 저장 가능
+//   필요한 차수: 초물·종물은 항상, 중물은 작업이 13:00 전에 시작해 13:00 이후에 끝날 때. 오늘 그 공정 기록 기준 (지시서 무관). 관리자는 확인 후 저장 가능
 async function patGate(f){
   const pc = f.run ? f.run.process_code : (f.id ? (M.rec.find(x => x.id === f.id) || {}).process_code : S.proc) || S.proc;
   const w = woOf(f.wo.wo_id) || f.wo; if (!patItems(pc, w).length) return true;
@@ -963,10 +963,10 @@ async function patGate(f){
   const r0 = f.id ? (M.rec.find(x => x.id === f.id) || f.run || {}) : {}, start = new Date(r0.start_at || r0.created_at || Date.now());
   const noon = new Date(); noon.setHours(13, 0, 0, 0);
   const need = ['초', ...(start < noon && Date.now() >= noon.getTime() ? ['중'] : []), '종'];
-  const has = new Set((M.pat || []).filter(c => c.process_code === pc && (!c.wo_no || c.wo_no === f.wo.order_no)).map(c => c.slot));
+  const has = new Set((M.pat || []).filter(c => c.process_code === pc).map(c => c.slot));   // ✅ [2026-12-25] 공정별 하루 3번 (작업지시 상관없이 — 법인장 지시)
   const miss = need.filter(s => !has.has(s)); if (!miss.length) return true;
   const VI = {'초': 'Đầu ca', '중': 'Giữa ca', '종': 'Cuối ca'};
-  const msg = `⛔ 공정 패트롤이 끝나지 않아 완료할 수 없습니다.\nChưa tuần tra đủ — không thể hoàn thành.\n\n${f.wo.order_no} · 미실시: ${miss.map(s => s + '물 / ' + VI[s]).join(', ')}\n\n품질 담당자에게 🔍 패트롤 기록을 요청하세요.\nHãy gọi QC ghi tuần tra.\n(중간 저장은 가능합니다 / Vẫn có thể lưu giữa ca)`;
+  const msg = `⛔ 공정 패트롤이 끝나지 않아 완료할 수 없습니다.\nChưa tuần tra đủ — không thể hoàn thành.\n\n오늘 이 공정 미실시: ${miss.map(s => s + '물 / ' + VI[s]).join(', ')}\n\n품질 담당자에게 🔍 패트롤 기록을 요청하세요.\nHãy gọi QC ghi tuần tra.\n(중간 저장은 가능합니다 / Vẫn có thể lưu giữa ca)`;
   if (ME.role !== 'admin') { alert(msg); return false; }
   return confirm(msg + '\n\n(관리자) 그래도 저장할까요?');
 }
