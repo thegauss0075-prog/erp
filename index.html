@@ -18544,7 +18544,9 @@ async function lotReport(lang){
   // 원자재 (반제품 아래 자재까지 펼침)
   const mats = []; const walk = (list, lvl) => list.forEach(m => { mats.push({...m, lvl}); (m.sub || []).forEach(s => walk(s.mats, lvl + 1)); });
   tree.forEach(x => walk(x.mats, 0));
-  const incOf = m => (QC || []).find(q => lotNorm(q.lot) === lotNorm(m.lot) && (!q.code || q.code === m.code) && /수입/.test(q.inspType || '')) || (QC || []).find(q => lotNorm(q.lot) === lotNorm(m.lot) && (!q.code || q.code === m.code));
+  // ✅ [2026-12-25] 롤 LOT(20261019-R1)은 원래 수입검사 LOT(20261019)으로도 찾는다
+  const incOf0 = (m, L2) => (QC || []).find(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code) && /수입/.test(q.inspType || '')) || (QC || []).find(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code));
+  const incOf = m => incOf0(m, lotNorm(m.lot)) || incOf0(m, lotNorm(qcLotBase(m.lot)));
   // 특성검사 통계
   let trHtml = '';
   if (mes && mes.tr.length) {
