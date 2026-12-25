@@ -4317,7 +4317,9 @@ function woQCRemain(w, exceptQcId){
 function woQCState(w, find){
   // ✅ [2026-12-24] 반제품은 진행 중에도 실적이 나오면 그만큼 출하검사 후 완제품에 연결하므로 '출하검사 대기'로 표시
   //    완제품도 MES 실적이 계획 수량에 도달했으면(상태가 아직 '진행중'이어도) 출하검사 대기로 표시
-  const btpRun = w.status === '진행중' && (+w.producedQty || 0) > 0 && (String(w.cat || '').toUpperCase() === 'BTP' || (+w.planQty > 0 && +w.producedQty >= +w.planQty));
+  // ✅ [2026-12-25] 아래 두 규칙(진행 중 반제품 대기 · 나눠 검사한 수량 비교)은 새 방식 시작(12/19) 이후 작업지시에만 — 옛 지시서는 이미 창고 입고·출고 끝
+  const woNew = String(w.createdAt || '').slice(0, 10) >= '2026-12-19' || (+w.id > 0 && +w.id >= new Date('2026-12-19T00:00:00+07:00').getTime());
+  const btpRun = woNew && w.status === '진행중' && (+w.producedQty || 0) > 0 && (String(w.cat || '').toUpperCase() === 'BTP' || (+w.planQty > 0 && +w.producedQty >= +w.planQty));
   if ((w.status || '대기') !== '완료' && !btpRun) return null;
   // 품질검사 목록을 아직 못 받았으면 "대기"로 잘못 보이지 않게 표시하지 않고, 받아온 뒤 다시 그린다
   if (!_loadedAt.qc) {
@@ -4330,7 +4332,7 @@ function woQCState(w, find){
   if (!q) return {k: 'wait', q: null};
   // ✅ [2026-12-22] 나눠서 검사한 작업지시: 검사 수량 합계가 생산 실적보다 적으면 아직 "출하검사 대기"
   const qSum = (QC || []).filter(x => x.inspType === '출하검사' && String(x.workOrderId) === String(w.id)).reduce((a, x) => a + (+x.totalQty || 0), 0);
-  if (qSum && woQCRemain(w).remain > 0) return {k: 'wait', q};
+  if (woNew && qSum && woQCRemain(w).remain > 0) return {k: 'wait', q};
   return {k: q.result === '합격' ? 'pass' : q.result === '불합격' ? 'fail' : 'cond', q};
 }
 async function woStartShipQC(id){
