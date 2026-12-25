@@ -5572,7 +5572,7 @@ function qcMeasRender(code, crit){
 // 검사 항목 이름(한국어) → 베트남어 (입력표에 작게 같이 표시)
 const IQM_VI = [[/외관/, 'Ngoại quan'], [/치수\s*([A-Z])?/, m => 'Kích thước' + (m[1] ? ' ' + m[1] : '')], [/두께/, 'Độ dày'], [/무게|중량/, 'Khối lượng'], [/비중/, 'Tỷ trọng'], [/길이/, 'Chiều dài'], [/폭/, 'Chiều rộng'], [/외경/, 'Đường kính ngoài'], [/내경/, 'Đường kính trong'], [/높이/, 'Chiều cao'],
   [/누설 인덕턴스/, 'Điện cảm rò'], [/인덕턴스/, 'Điện cảm'], [/직류저항/, 'Điện trở DC'], [/내전압/, 'Chịu điện áp'], [/절연저항/, 'Điện trở cách điện'], [/레이어/, 'Chập lớp'], [/포장/, 'Đóng gói'], [/라벨|마킹/, 'Nhãn·ký hiệu'], [/성적서|COA/, 'Báo cáo COA'], [/LOT/, 'LOT'], [/수량/, 'Số lượng'], [/유효기간/, 'Hạn sử dụng'], [/XRF|유해/, 'XRF (chất độc hại)'], [/색상/, 'Màu sắc'], [/점도/, 'Độ nhớt']];
-function iqmVi(item){ const t = String(item || ''); if (!/[가-힣]/.test(t)) return ''; for (const [re, v] of IQM_VI) { const m = re.exec(t); if (m) return typeof v === 'function' ? v(m) : v; } return ''; }
+function iqmVi(item){ const t = String(item || ''); if (!/[가-힣]/.test(t) || /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(t)) return ''; for (const [re, v] of IQM_VI) { const m = re.exec(t); if (m) return typeof v === 'function' ? v(m) : v; } return ''; }
 function iqmKey(e, i, j){
   if (e.key !== 'Enter') return; e.preventDefault();
   const r = IQM.rows[i]; let el = j + 1 < r.n ? document.getElementById(`qm-v-${i}-${j + 1}`) : null;
