@@ -5641,7 +5641,7 @@ function iqmReportHtml(h){
   }
   return `<div style="font-family:'Malgun Gothic','맑은 고딕',Arial,sans-serif;color:#000;width:190mm;background:#fff">
     <table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:52%"><col style="width:8.66%"><col style="width:8.66%"><col style="width:8.66%"></colgroup>
-      <tr><td rowspan="2" style="font-size:10px;font-weight:700;vertical-align:middle">THE GAUSS VINA</td><td rowspan="2" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:6px;vertical-align:middle">${h.btp ? '반 제 품 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA BÁN THÀNH PHẨM</div>' : '수 입 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA ĐẦU VÀO</div>'}</td>
+      <tr><td rowspan="2" style="font-size:10px;font-weight:700;vertical-align:middle">THE GAUSS VINA</td><td rowspan="2" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:6px;vertical-align:middle">${h.tp ? '출 하 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA XUẤT HÀNG</div>' : h.btp ? '반 제 품 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA BÁN THÀNH PHẨM</div>' : '수 입 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA ĐẦU VÀO</div>'}</td>
         <td style="${L}">작성</td><td style="${L}">검토</td><td style="${L}">승인</td></tr>
       <tr><td style="${C};height:34px;font-size:9px">${hqE(h.inspector)}</td><td style="${C}"></td><td style="${C}"></td></tr></table>
     <div style="height:4px"></div>${head}
@@ -5653,8 +5653,9 @@ function iqmReportHtml(h){
 }
 function iqmHead(){
   const v = id => (document.getElementById(id) || {}).value || '';
-  const btp = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'BTP' && v('qc-type') === '출하검사';
-  return {btp, wo: btp && typeof qcSelectedWorkOrder !== 'undefined' && qcSelectedWorkOrder ? qcSelectedWorkOrder.orderNo : '', code: IQM.code, name: (qcSelectedItem || {}).name || '', maker: v('qm-maker').trim() || (qcGradeRec(IQM.code) || {}).maker || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
+  const cat0 = String((qcSelectedItem || {}).cat || '').toUpperCase(), tp = cat0 === 'TP' && v('qc-type') === '출하검사';   // 완제품 출하검사 (솔루엠 양식이 없을 때 쓰는 기본 성적서)
+  const btp = (cat0 === 'BTP' || tp) && v('qc-type') === '출하검사';
+  return {btp, tp, wo: btp && typeof qcSelectedWorkOrder !== 'undefined' && qcSelectedWorkOrder ? qcSelectedWorkOrder.orderNo : '', code: IQM.code, name: (qcSelectedItem || {}).name || '', maker: v('qm-maker').trim() || (qcGradeRec(IQM.code) || {}).maker || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
     sample: v('qc-sample'), defect: v('qc-defect'), inspector: v('qc-inspector').trim(), result: v('qc-result'), note: v('qc-note').trim(), at: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 16)}; }
 function iqmPreview(){ if (!IQM) return; const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 있습니다.'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>수입검사 성적서 ${hqE(IQM.code)}</title><style>@page{size:A4;margin:10mm}body{margin:0}</style></head><body>${iqmReportHtml(iqmHead())}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
@@ -5670,7 +5671,7 @@ async function iqmPdf(){
     doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - pw) / 2, 10, pw, ph);
     const blob = doc.output('blob');
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
-    const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `${h.btp ? '반제품검사성적서' : '수입검사성적서'}_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
+    const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `${h.tp ? '출하검사성적서' : h.btp ? '반제품검사성적서' : '수입검사성적서'}_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
   } finally { el.remove(); }
 }
 // ════════ 📄 [2026-12-25] 솔루엠 출하 성적서 — 저장된 엑셀 양식(모델별)에 측정값만 채운다 (서식·도면·병합 그대로) ════════
