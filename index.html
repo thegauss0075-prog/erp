@@ -20166,9 +20166,12 @@ async function renderShpPlan(opts){
   const n = v => v ? (+v).toLocaleString() : '';
   const dl = ['일','월','화','수','목','금','토'];
   const head = days.map(d => { const w = new Date(d + 'T00:00:00').getDay(); return `<th data-d="${d}" style="min-width:54px;text-align:center;${w === 0 || w === 6 ? 'background:#FEF2F2;' : ''}${d === today ? 'outline:2px solid #185FA5;' : ''}">${+d.slice(8)}<div style="font-weight:400;font-size:10px;color:#8A95A3">${dl[w]}</div></th>`; }).join('');
-  // ✅ [2026-12-25] 주차(ISO: 월요일 시작, 1월 4일이 든 주가 W01) 줄 — 날짜 위에 W52·W01처럼 묶어서
+  // ✅ [2026-12-25] 주차(ISO: 월요일 시작, 1월 4일이 든 주가 W01 — 솔루엠 FCST와 같음) 줄 — 날짜 위에 W52·W01처럼 묶어서
   const isoW = d => { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7); const y = t.getFullYear(), w1 = new Date(y, 0, 4); return 'W' + String(1 + Math.round(((t - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7)).padStart(2, '0'); };
-  const wks = []; days.forEach(d => { const w = isoW(d); if (wks.length && wks[wks.length - 1].w === w) wks[wks.length - 1].n++; else wks.push({w, n: 1, cur: false}); if (d === today) wks[wks.length - 1].cur = true; });
+  // 솔루엠 FCST 방식: 주가 두 달에 걸치면 앞달 부분은 A, 뒷달 부분은 B (예: 12월 W49B · W53A, 1월 W53B)
+  const wks = []; days.forEach(d => { const w = isoW(d); if (wks.length && wks[wks.length - 1].w === w) wks[wks.length - 1].n++; else wks.push({w, n: 1, cur: false, d0: d}); if (d === today) wks[wks.length - 1].cur = true; });
+  wks.forEach(x => { const t = new Date(x.d0 + 'T00:00:00'), mon0 = new Date(t); mon0.setDate(t.getDate() - (t.getDay() + 6) % 7); const sun = new Date(mon0); sun.setDate(mon0.getDate() + 6);
+    if (mon0.getMonth() !== t.getMonth()) x.w += 'B'; else if (sun.getMonth() !== t.getMonth()) x.w += 'A'; });
   const wkHead = wks.map((x, i) => `<th colspan="${x.n}" style="text-align:center;padding:3px;font-size:11.5px;border-left:2px solid #CBD5E1;${x.cur ? 'background:#DBEAFE;color:#1D4ED8;' : 'color:#334155;'}${i % 2 ? '' : 'background-color:' + (x.cur ? '#DBEAFE' : '#EEF2F7') + ';'}">${x.w}</th>`).join('');
   const cell = (r, d) => { const q = qOf(r.dest, r.c, d), a = actOf(r.dest, r.c, d), w = new Date(d + 'T00:00:00').getDay();
     const inp = can ? `<input type="text" inputmode="numeric" autocomplete="off" value="${q || ''}" data-shp="${hqE(r.dest)}|${hqE(r.c)}|${d}" onchange="shpSave(this)" style="width:50px;text-align:right;padding:3px 4px;border:1px solid ${q ? '#93C5FD' : '#E2E8F0'};border-radius:5px;background:${q ? '#EFF6FF' : '#fff'};font-size:12px">` : (q ? `<b>${n(q)}</b>` : '');
