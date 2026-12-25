@@ -1709,9 +1709,9 @@ async function loadReport(){
     return;
   } else if (RP.tab === 'chk') {
     const [r, u, ap] = await Promise.all([sb.from('machine_checks').select('*').gte('check_date', RP.from).lte('check_date', RP.to).order('created_at').limit(20000),
-      sb.from('prod_records').select('machine_code,start_at,created_at,status').gte('created_at', RP.from + 'T00:00:00').lte('created_at', RP.to + 'T23:59:59').neq('status','void').limit(50000),
+      sb.from('prod_records').select('machine_code,extra_machines,start_at,created_at,status').gte('created_at', RP.from + 'T00:00:00').lte('created_at', RP.to + 'T23:59:59').neq('status','void').limit(50000),
       sb.from('approvals').select('*').eq('doc_type', 'chk').eq('period', RP.from + '~' + RP.to)]);
-    const used = new Set((u.data || []).filter(x => x.machine_code).map(x => x.machine_code + '|' + ymd(x.start_at || x.created_at)));
+    const used = new Set((u.data || []).flatMap(x => [x.machine_code, ...(Array.isArray(x.extra_machines) ? x.extra_machines : [])].filter(Boolean).map(c => c + '|' + ymd(x.start_at || x.created_at))));   // 함께 쓴 설비 포함
     const list = r.data || [], aps = ap.data || [];
     let changed = [];
     if (aps.length) { const first = aps.map(a => a.approved_at).sort()[0]; const al = await sb.from('audit_log').select('*').eq('tbl', 'machine_checks').gte('at', first).limit(500); changed = (al.data || []).filter(a => { const d = (a.old_row || {}).check_date; return d >= RP.from && d <= RP.to; }); }

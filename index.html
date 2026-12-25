@@ -21091,9 +21091,9 @@ async function qmKpiMes(y, name){
   const mon = {}; let basis = '';
   try {
     if (/일상점검|패트롤/.test(name)) {
-      const pr = await all(() => sb.from('prod_records').select('machine_code,process_code,start_at,created_at,status').neq('status', 'void').gte('created_at', from + 'T00:00:00+07:00').lte('created_at', to + 'T23:59:59+07:00'));
+      const pr = await all(() => sb.from('prod_records').select('machine_code,extra_machines,process_code,start_at,created_at,status').neq('status', 'void').gte('created_at', from + 'T00:00:00+07:00').lte('created_at', to + 'T23:59:59+07:00'));
       if (/일상점검/.test(name)) {
-        const used = new Set(pr.filter(x => x.machine_code).map(x => x.machine_code + '|' + loc(x.start_at || x.created_at)));
+        const used = new Set(pr.flatMap(x => [x.machine_code, ...(Array.isArray(x.extra_machines) ? x.extra_machines : [])].filter(Boolean).map(c => c + '|' + loc(x.start_at || x.created_at))));   // 함께 쓴 설비 포함
         const ck = await all(() => sb.from('machine_checks').select('machine_code,check_date').gte('check_date', from).lte('check_date', to)); const done = new Set(ck.map(c => c.machine_code + '|' + c.check_date));
         used.forEach(k => { const m = +k.split('|')[1].slice(5, 7); const o = mon[m] = mon[m] || [0, 0]; o[1]++; if (done.has(k)) o[0]++; }); basis = `생산한 설비·일 ${used.size}개 중 점검 ${[...used].filter(k => done.has(k)).length}개`;
       } else {
