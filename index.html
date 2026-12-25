@@ -5637,8 +5637,8 @@ async function iqmPdf(){
   // 화면이 스크롤된 상태에서도 위·아래가 잘리지 않게 scrollX/Y=0으로 그리고, A4 한 장에 맞춰 축소해서 넣는다
   try { const wk = html2pdf().set({html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 1200}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild);
     const cv = await wk.toCanvas().get('canvas'), J = (await wk.toPdf().get('pdf')).constructor, doc = new J({unit: 'mm', format: 'a4', orientation: 'portrait'});
-    const mw = 190, mh = 277, r = Math.min(mw / cv.width, mh / cv.height), w = cv.width * r, h = cv.height * r;
-    doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - w) / 2, 10, w, h);
+    const pr = Math.min(190 / cv.width, 277 / cv.height), pw = cv.width * pr, ph = cv.height * pr;
+    doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - pw) / 2, 10, pw, ph);
     const blob = doc.output('blob');
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
     const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `수입검사성적서_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
