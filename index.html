@@ -3895,6 +3895,7 @@ async function renderWO(opts) {
   if (opts.soft) { _renderWOBody(); renderWOCPO(); if (_isFresh(['wo'])) { if (!(HQ.cpo || []).length || Date.now() - _vnCpoAt > 60e3) loadVNCPO().then(renderWOCPO).catch(() => {}); return; } }   // ✅ [2026-12-12] 작업지시가 최신이라 바로 끝날 때도 고객 PO(발주 잔량·지시서 발행)는 받아서 그린다 — 전에는 이 경우 창이 안 나왔음
   await Promise.all([loadWO(), _isFresh(['qc']) ? null : loadQC().catch(() => {}), loadVNCPO().catch(() => {})]);
   _renderWOBody(); renderWOCPO();
+  woAutoIssuePending().catch(() => {});
 }
 // 📥 [2026-11-11] 본사 영업이 확정한 고객 PO를 베트남 작업지시 화면에서 본다 (미출하 잔량·납기 → 작업지시 만들기)
 //    단가·금액은 보여 주지 않는다. 출하 수량은 본사 화면과 같은 계산(완제품 출고를 접수일 순으로 채움)을 쓴다.
@@ -4816,10 +4817,10 @@ async function submitWO() {
     status: '대기', token: ADMIN_TOKEN, user: CURRENT_USER || ''
   };
 
+  let res = null;
   if (API_URL || IS_GAS) {
     const guard = withButtonGuard('button[onclick="submitWO()"]', '⏳ 처리 중...');
     if (guard === null) return; // 이미 처리 중 - 중복 클릭 무시
-    let res;
     try {
       res = await retrySafe(() => api('addWorkOrder', body));
     } finally {
@@ -4830,7 +4831,88 @@ async function submitWO() {
 
   closeOv('wo-add-ov');
   await renderWO();
-  alert(`✅ 작업지시가 등록되었습니다. (LOT: ${body.lot})`);
+  // ✅ [2026-12-25] 완제품은 발행과 동시에 BOM × 계획수량만큼 자재 자동 출고 (선입선출)
+  let issMsg = '';
+  if (String(body.cat || '').toUpperCase() === 'TP' && res && res.id) {
+    try { const wo = (WO || []).find(w => String(w.id) === String(res.id)); const r = wo ? await woAutoIssue(wo) : null; issMsg = woAutoIssueMsg(r); } catch (e) { issMsg = '\n\n⚠️ 자재 자동 출고 실패: ' + e.message + '\n전공정 추적에서 직접 출고해 주세요.'; }
+  }
+  alert(`✅ 작업지시가 등록되었습니다. (LOT: ${body.lot})` + issMsg);
+}
+// ════════════════════════════════════════════════════════════════════
+// 📤 [2026-12-25] 완제품 작업지시 자재 자동 출고 — 발행 때 BOM × 계획수량 (이미 투입한 양은 뺌)
+//    LOT 배분은 전공정 추적의 '소요량 자동 입력 → 일괄 출고'와 같다 (선입선출 · 세트 자재 · 롤 단위 자재는 올림).
+//    08:00 자동 발행분(서버)은 관리자가 ERP 작업지시 화면을 처음 열 때 한 번 처리한다 (matcfg 'woiss|ID'로 중복 방지).
+//    PCDU 제외 (MES 별도 운영).
+async function woAutoIssue(wo, opt){
+  if (!wo || String(wo.cat || '').toUpperCase() !== 'TP' || /PCDU/i.test((wo.code || '') + ' ' + (wo.name || ''))) return null;
+  if (!(BOM && BOM.length)) await loadBOM();
+  if (MATCFG === null) await loadMatCfg();
+  await loadWOMaterials();
+  const items = (BOM || []).filter(b => b.productCode === wo.code && effectiveBOMCat(b) === 'TP' && +b.qtyPerUnit > 0);
+  if (!items.length) return {skip: 'BOM 없음'};
+  const plan = +wo.planQty || 0, lines = [], short = [];
+  items.forEach(b => {
+    const cat = String(b.materialCat || '').toUpperCase(), code = b.materialCode;
+    const issued = (WO_MAT || []).filter(m => String(m.workOrderId) === String(wo.id) && m.code === code && String(m.cat || '').toUpperCase() === cat).reduce((a, m) => a + (+m.qty || 0), 0);
+    const need = Math.max(0, Math.round(((+b.qtyPerUnit) * plan - issued) * 1000) / 1000); if (need <= 0) return;
+    const it = allRows().find(r => r.code === code && String(r.cat || '').toUpperCase() === cat) || {}, unit = it.unit || b.materialUnit || '';
+    let q = need;
+    if (isRollIssue(code, cat) || /^roll/i.test(String(unit).trim())) { const rp = rollPick(code, cat, need); if (rp.sum > 0) q = rp.sum; }
+    const have = Math.max(0, +it.cur || 0);
+    if (q > have) { short.push({name: b.materialName || code, need: q, have}); q = have; }
+    if (q > 0) lines.push({code, cat, name: b.materialName || it.name || code, unit, qty: Math.round(q * 1000) / 1000});
+  });
+  if (!lines.length) return {rows: [], short};
+  const sp = allocateSetAware(lines), rows = [];
+  lines.forEach((l, i) => (sp.allocs[i] || []).forEach(a => { if (a.qty > 0) rows.push({code: l.code, cat: l.cat, name: l.name, unit: l.unit, lot: a.lot, qty: Math.round(a.qty * 1000) / 1000}); }));
+  if (!rows.length) return {rows: [], short};
+  if (opt && opt.dry) return {dry: true, rows, short};
+  const body = {workOrderId: wo.id, orderNo: wo.orderNo, productCode: wo.code, rows: rows.map(r => ({...r, ngRefId: '', ngRefLabel: ''}))};
+  const t0 = Date.now() - 1000;
+  let res = await apiPost('addWOMaterialsBatch', body);
+  if (!res || !res.ok) { if (await findMatchingWOBatchSince(rows, t0)) res = {ok: true, failures: []}; }   // 응답만 유실된 경우 재전송하지 않는다 (이중 출고 방지)
+  if (!res || !res.ok) throw new Error((res && res.error) || '서버 응답 없음');
+  const failed = new Set(res.failures || []);
+  rows.forEach(r => { if (failed.has(r.code + '/' + r.cat)) return;
+    txLog.push({id: Date.now() + Math.floor(Math.random() * 100000), type: woMatLotTypes(r.cat).outType, code: r.code, name: r.name, cat: r.cat, unit: r.unit, qty: r.qty, note: `[작업지시 ${wo.orderNo} 자재투입]`, lot: r.lot, dt: vnDt(), dest: ''});
+    const arr = {TP: DB.tp, BTP: DB.btp, KR: DB.kr, VN: DB.vn, VTTH: DB.vtth}[r.cat], item = arr && arr.find(x => x.code === r.code);
+    if (item) { item.cur = Math.max(0, (+item.cur || 0) - r.qty); item.total = Math.max(0, (+item.total || 0) - r.qty); } });
+  await loadWOMaterials().catch(() => {});
+  return {rows: rows.filter(r => !failed.has(r.code + '/' + r.cat)), short, failures: [...failed]};
+}
+function woAutoIssueMsg(r){
+  if (!r) return '';
+  if (r.skip) return `\n\n📤 자재 자동 출고: ${r.skip} — 전공정 추적에서 직접 출고해 주세요.`;
+  const n = v => (+v).toLocaleString(undefined, {maximumFractionDigits: 3}), by = {};
+  (r.rows || []).forEach(x => { const k = x.name; by[k] = by[k] || {q: 0, unit: x.unit, lots: []}; by[k].q += x.qty; by[k].lots.push(x.lot === '__nolot__' ? 'LOT 미지정' : x.lot); });
+  return '\n\n📤 자재 자동 출고 (BOM × 계획수량, 오래된 LOT부터)\n' + (Object.entries(by).map(([k, o]) => `• ${k}: ${n(o.q)} ${o.unit} (${o.lots.join(', ')})`).join('\n') || '• 출고할 자재 없음 (이미 투입됨)')
+    + ((r.short || []).length ? '\n\n⚠️ 재고 부족 — 있는 만큼만 출고했습니다:\n' + r.short.map(x => `• ${x.name}: 필요 ${n(x.need)} / 재고 ${n(x.have)}`).join('\n') : '')
+    + ((r.failures || []).length ? '\n\n⚠️ 처리 실패: ' + r.failures.join(', ') : '');
+}
+// 08:00 자동 발행 작업지시: 관리자 화면에서 한 번만 자재 출고 (먼저 표시를 남기고 2.5초 뒤 다시 읽어 내 표시일 때만 진행)
+let _woAutoIssueRun = false;
+async function woAutoIssuePending(){
+  if (_woAutoIssueRun || !isAdmin || ['viewer', 'hq'].includes(USER_ROLE) || QC_SITE === 'HQ') return;
+  const since = Date.now() - 3 * 864e5;
+  const cand = (WO || []).filter(w => /자동 발행/.test(String(w.user || '')) && String(w.cat || '').toUpperCase() === 'TP' && ['대기', '진행중'].includes(w.status) && (+w.id || 0) >= since);
+  if (!cand.length) return;
+  _woAutoIssueRun = true;
+  try {
+    const get = async () => { const r = await apiNet('getHQStore', {store: 'matcfg'}); if (r && r.ok) MATCFG = r.data || []; return MATCFG || []; };
+    let cfg = await get(); const me = (CURRENT_USER || '') + '#' + Math.random().toString(36).slice(2, 8), msgs = [];
+    for (const w of cand) {
+      const id = 'woiss|' + w.id, cur = cfg.find(x => x.id === id);
+      if (cur && (cur.done || Date.now() - new Date(cur.at || 0) < 10 * 60e3)) continue;   // 처리됨 · 다른 화면이 처리 중
+      await loadWOMaterials().catch(() => {});
+      if ((WO_MAT || []).some(m => String(m.workOrderId) === String(w.id))) { await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, done: true, note: '이미 투입 기록 있음', by: me, at: new Date().toISOString()}}); continue; }
+      const s1 = await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, by: me, at: new Date().toISOString()}}); if (!s1 || !s1.ok) continue;
+      await new Promise(r => setTimeout(r, 2500)); cfg = await get();
+      if (((cfg.find(x => x.id === id) || {}).by) !== me) continue;
+      try { const r = await woAutoIssue(w); await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, done: true, by: me, at: new Date().toISOString(), n: (r && r.rows || []).length}}); msgs.push(`[${w.orderNo} · ${w.name} ${(+w.planQty || 0).toLocaleString()}개]` + woAutoIssueMsg(r)); }
+      catch (e) { msgs.push(`[${w.orderNo}] ⚠️ 자재 자동 출고 실패: ${e.message} — 전공정 추적에서 직접 출고해 주세요.`); }
+    }
+    if (msgs.length) alert('📤 08:00 자동 발행 작업지시의 자재를 출고했습니다\n\n' + msgs.join('\n\n'));
+  } finally { _woAutoIssueRun = false; }
 }
 
 // ── 작업지시 수정 (관리자 전용) ──────────────────────────────
