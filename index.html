@@ -5823,7 +5823,10 @@ async function oqcFill(code, h){
   const b64 = await P.zip.generateAsync({type: 'base64', compression: 'DEFLATE'});
   // 파일 이름 = 올린 양식 파일 이름에서 「수량」→ 수량EA, 「출하일」→ 출하일(YYMMDD), 「 (양식)」 삭제
   const q = String(h.qty || '').replace(/[^\d]/g, ''), d6 = String(h.date || '').replace(/-/g, '').slice(2, 8);
-  const name = String(P.t.name || ('OQC Data_' + code + '_수량_출하일')).replace(/\.xlsx$/i, '').replace(/\s*\(양식\)/g, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6).trim();
+  // 양식 이름에 「수량」「출하일」 자리가 없으면(예: 수정본 파일 이름) 정해진 이름으로: THE GAUSS VINA_OQC Data_품번_모델_수량EA_출하일
+  const tn = String(P.t.name || '').replace(/\.xlsx$/i, ''), dK = find(/^DESCRIPTION$/i), dV = dK ? (() => { const pp = pr(dK), mg = mOf(pp.c, pp.r); return txt[cn((mg ? mg.c2 : pp.c) + 1) + pp.r] || ''; })() : '';
+  const name = /수량/.test(tn) && /출하일/.test(tn) ? tn.replace(/\s*\(양식\)/g, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6).trim()
+    : `THE GAUSS VINA_OQC Data_${code}_${String(dV || (qcSelectedItem || {}).name || '').trim().replace(/[\\/:*?"<>|]/g, '-')}_${q || 0}EA_${d6}`;
   return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range, parts: P.parts};
 }
 // 엑셀 → PDF (서버에서 구글 시트로 바꿔 A4 한 장으로). 인쇄·서명용
