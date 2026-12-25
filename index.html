@@ -4105,7 +4105,7 @@ async function drMesLoad(day){
   try { const sb = await qmSbLive(); if (!sb) { DR.mesErr = '이 브라우저에서 MES에 로그인하면 MES 공정 실적·비가동·점검·부적합도 함께 나옵니다.'; return; }
     const d0 = new Date(day + 'T00:00:00+07:00').toISOString(), d1 = new Date(day + 'T23:59:59+07:00').toISOString();
     const [pr, ev, mc, mk, ci, pc, pi, nc, sr, wk, pn] = await Promise.all([
-      sb.from('prod_records').select('item_name,process_code,machine_code,worker_code,good_qty,ng_qty,ng_reason,start_at,end_at,lot_out,status').gte('start_at', d0).lte('start_at', d1).order('start_at'),
+      sb.from('prod_records').select('item_name,process_code,machine_code,extra_machines,worker_code,good_qty,ng_qty,ng_reason,start_at,end_at,lot_out,status').gte('start_at', d0).lte('start_at', d1).order('start_at'),
       sb.from('machine_events').select('machine_code,state,reason_code,note,started_at,ended_at').lte('started_at', d1).or('ended_at.is.null,ended_at.gte.' + d0),
       sb.from('machines').select('code,name,process_code,active,seq').order('seq'),
       sb.from('machine_checks').select('machine_code,all_ok,worker_code,created_at').eq('check_date', day),
@@ -4157,7 +4157,8 @@ async function drHtml(){
   const dS = new Date(day + 'T00:00:00+07:00').getTime(), dE = dS + 864e5, nowT = Date.now();
   const stops = X ? X.ev.filter(e => e.state === 'stop').map(e => { const s0 = Math.max(dS, new Date(e.started_at).getTime()), s1 = Math.min(dE, e.ended_at ? new Date(e.ended_at).getTime() : nowT); return {...e, min: Math.max(0, Math.round((s1 - s0) / 6e4)), open: !e.ended_at}; }).filter(e => e.min > 0 || e.open) : [];
   const mName2 = c => ((X && X.mc.find(m => m.code === c)) || {}).name || c;
-  const usedM = new Set((DR.mes || []).map(r => r.machine_code).filter(Boolean));
+  // 함께 쓴 설비(extra_machines, 예: 컷팅기+디핑기)와 가동 이벤트도 '가동'으로 본다
+  const usedM = new Set((DR.mes || []).flatMap(r => [r.machine_code, ...(Array.isArray(r.extra_machines) ? r.extra_machines : [])]).concat(((DR.x || {}).ev || []).filter(e => e.state === 'run').map(e => e.machine_code)).filter(Boolean));
   const needChk = X ? X.mc.filter(m => X.ci.some(c => c.machine_code ? c.machine_code === m.code : c.process_code === m.process_code)) : [];
   const chkRows = needChk.map(m => { const c = X.mk.filter(k => k.machine_code === m.code).slice(-1)[0]; return {m, c, st: c ? (c.all_ok ? 'OK' : 'NG') : usedM.has(m.code) ? '미실시' : '미가동'}; });
   const patProcs = X ? [...new Set(X.pi.map(p => p.process_code))] : [];
