@@ -5800,13 +5800,20 @@ function oqcFillTester(){
 }
 // 📐 측정값 입력 옆 도면 패널: ERP 출하검사 도면(있으면) + 솔루엠 양식에 붙은 그림(도면·전기 특성표). 누르면 크게
 function oqcDrwPanel(code){
-  const dw = qcDrwOf(code) || {}, list = [...(dw.drw ? [{name: '도면', url: qcDrvImg(dw.drw, 1600)}] : []), ...((IQM && IQM.imgs) || []).map((x, k) => ({name: '양식 그림 ' + (k + 1), url: x.url}))];
+  const dw = qcDrwOf(code) || {}, hide = (oqcTplOf(code) || {}).hide || [];   // 양식 그림 중 도면과 겹치는 것은 숨김 (양식별로 저장)
+  const list = [...(dw.drw ? [{name: '도면', url: qcDrvImg(dw.drw, 1600)}] : []), ...((IQM && IQM.imgs) || []).map((x, k) => ({name: '양식 그림 ' + (k + 1), url: x.url, file: x.name})).filter(x => !hide.includes(x.file))];
   window._oqcImgs = list;
   return `<div style="flex:none;width:300px;position:sticky;top:0;max-height:78vh;overflow:auto;background:#fff;border:1px solid #CBD5E1;border-radius:8px;padding:8px">
     <div id="oqc-focus" style="font-size:13px;font-weight:800;color:#185FA5;min-height:20px;margin-bottom:6px">📐 측정할 줄을 누르면 여기에 부위·규격이 나옵니다</div>
-    ${list.length ? list.map((x, k) => `<div style="margin-bottom:8px"><div style="font-size:11px;color:#64748b">${hqE(x.name)} · 누르면 크게</div><img src="${hqE(x.url)}" onclick="oqcImgBig(${k})" style="width:100%;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in;background:#fff" alt=""></div>`).join('')
+    ${list.length ? list.map((x, k) => `<div style="margin-bottom:8px"><div style="font-size:11px;color:#64748b;display:flex;align-items:center">${hqE(x.name)} · 누르면 크게<span style="flex:1"></span>${x.file && !['viewer', 'hq'].includes(USER_ROLE) ? `<button type="button" onclick="oqcImgHide('${hqE(code)}','${hqE(x.file)}')" title="이 그림 숨기기 (도면과 같을 때)" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:11px">✕ 숨기기</button>` : ''}</div><img src="${hqE(x.url)}" onclick="oqcImgBig(${k})" style="width:100%;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in;background:#fff" alt=""></div>`).join('')
       : '<div style="color:#94a3b8;font-size:12px">도면이 없습니다 — 품질관리 → 고객사별 검사 기준에서 출하검사 도면을 올리면 여기에 나옵니다</div>'}
   </div>`;
+}
+async function oqcImgHide(code, file){
+  const t = oqcTplOf(code); if (!t || !confirm('이 양식 그림을 숨길까요? (양식 파일은 그대로, 입력 화면에서만 안 보입니다)')) return;
+  const rec = {...t, hide: [...new Set([...(t.hide || []), file])]}; const r = await api('saveHQStore', {store: 'matcfg', rec});
+  if (!r || !r.ok) { alert('저장 실패: ' + ((r && r.error) || '')); return; }
+  MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcMeasRender(code, null);
 }
 function oqcImgBig(k){ const x = (window._oqcImgs || [])[k]; if (!x) return; let ov = document.getElementById('oqc-img-ov'); if (!ov) { ov = document.createElement('div'); ov.id = 'oqc-img-ov'; ov.onclick = () => ov.remove(); document.body.appendChild(ov); }
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.75);z-index:4000;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
