@@ -5811,7 +5811,7 @@ async function oqcFill(code, h){
   P.lines.forEach(L => { const r = rowsByRow[L.row] || {k: L.k, vals: [], ok: null, n: L.n};
     const j = iqmRowJudge(r);
     for (let s0 = 0; s0 < 10; s0++) { const ref = cn(sc[s0]) + L.row;
-      if (r.k === 'ok') setCell(ref, r.ok || ''); else { const v = r.vals[s0]; setCell(ref, v === '' || v == null || isNaN(+v) ? '' : +v); } }
+      if (r.k === 'ok') setCell(ref, r.ok || ''); else { const v = r.vals[s0]; setCell(ref, v === '' || v == null || isNaN(+v) ? '' : String(v).trim()); } }   // 입력한 그대로 (양식 칸 서식이 소수 2자리라 0.885가 0.89로 보이던 문제)
     setCell(cn(jc) + L.row, j === 'NG' ? 'Fail' : j === 'OK' ? 'Pass' : '');
     if (j === 'NG') { if (/^DIMENSION/i.test(L.key)) dimNG = true; else elecNG = true; } });
   const extNG = dimNG || IQM.rows.some(r => r.extra && iqmRowJudge(r) === 'NG');
@@ -5825,9 +5825,11 @@ async function oqcFill(code, h){
   try { let st = await P.zip.file('xl/styles.xml').async('string');
     st = st.replace(/<name val="(굴림|돋움|맑은 고딕|바탕체|宋体|Gulim|Dotum|Malgun Gothic|Batang)"/g, '<name val="Roboto Condensed"');
     const sd2 = new DOMParser().parseFromString(st, 'application/xml'), fontsEl = sd2.getElementsByTagNameNS(NS, 'fonts')[0], fl = [...fontsEl.getElementsByTagNameNS(NS, 'font')];
+    fl.forEach(f => { const sz = f.getElementsByTagNameNS(NS, 'sz')[0]; if (sz) sz.setAttribute('val', String(Math.round(+sz.getAttribute('val') * 0.93 * 10) / 10)); });   // 전체 93% (시험: 제목·Copper exposure 한 줄)
+    const keepX = new Set(); [...sd.getElementsByTagNameNS(NS, 'c')].forEach(c => { const p0 = pr(c.getAttribute('r')); if (p0.r > P.hr && p0.r < P.end && (sc.includes(p0.c) || p0.c === jc)) keepX.add(+c.getAttribute('s') || 0); });   // 측정값·판정 칸은 줄이지 않음
     const cx = sd2.getElementsByTagNameNS(NS, 'cellXfs')[0], made = {};
-    if (cx) [...cx.getElementsByTagNameNS(NS, 'xf')].forEach(xf => { const al = xf.getElementsByTagNameNS(NS, 'alignment')[0]; if (!al || al.getAttribute('shrinkToFit') !== '1') return;
-      const fid = +xf.getAttribute('fontId') || 0; if (made[fid] == null) { const f2 = fl[fid].cloneNode(true), sz = f2.getElementsByTagNameNS(NS, 'sz')[0]; if (sz) sz.setAttribute('val', String(Math.round(+sz.getAttribute('val') * 0.88 * 10) / 10));
+    if (cx) [...cx.getElementsByTagNameNS(NS, 'xf')].forEach((xf, xi) => { const al = xf.getElementsByTagNameNS(NS, 'alignment')[0]; if (!al || al.getAttribute('shrinkToFit') !== '1' || keepX.has(xi)) return;
+      const fid = +xf.getAttribute('fontId') || 0; if (made[fid] == null) { const f2 = fl[fid].cloneNode(true), sz = f2.getElementsByTagNameNS(NS, 'sz')[0]; if (sz) sz.setAttribute('val', String(Math.round(+sz.getAttribute('val') * 0.8 * 10) / 10));
         fontsEl.appendChild(f2); made[fid] = fontsEl.getElementsByTagNameNS(NS, 'font').length - 1; fontsEl.setAttribute('count', String(made[fid] + 1)); }
       xf.setAttribute('fontId', String(made[fid])); xf.setAttribute('applyFont', '1'); });
     P.zip.file('xl/styles.xml', S.serializeToString(sd2)); } catch (e) {}
