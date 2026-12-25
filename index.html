@@ -6006,6 +6006,7 @@ async function openEditQC(id) {
   qcSelectedItem = {code:r.code, name:r.name, cat:r.cat};
   qcSelectedWorkOrder = null;
   document.getElementById('qc-add-title').textContent = '✏️ 품질검사 기록 수정';
+  ['qc-sample', 'qc-defect'].forEach(id => { const e = document.getElementById(id); if (e) { e.readOnly = false; e.title = ''; e.style.background = ''; } });
   QC_SITE = r.site === 'HQ' ? 'HQ' : '';
   document.getElementById('qc-supplier').value = r.supplier || ((/\[공급사: ([^\]]*)\]/.exec(r.note || '') || [])[1] || ''); document.getElementById('qc-pono').value = r.site === 'HQ' ? (r.poNo || '') : (r.invoiceNo || (/\[인보이스: ([^\]]*)\]/.exec(r.note || '') || [])[1] || '');
   document.getElementById('qc-expiry').value = qcExpiryStr(r.expiry);
