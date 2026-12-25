@@ -5542,14 +5542,14 @@ function qcMeasRender(code, crit){
   if (!code || (!(crit || []).length && !(IQM && IQM.code === code) && !(String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' && oqcTplOf(code)))) { box.style.display = 'none'; box.innerHTML = ''; if (!code) IQM = null; return; }
   // ✅ [2026-12-25] 완제품 + 솔루엠 양식 등록: 입력표를 양식의 측정 줄 그대로 (단자별 줄·DC-BIAS 2개·치수 10개 포함)
   const tpTpl = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' && (document.getElementById('qc-type') || {}).value === '출하검사' && oqcTplOf(code);
-  if (tpTpl && !(IQM && IQM.code === code && IQM.tpl)) { box.style.display = 'block'; box.innerHTML = '<div style="padding:10px;color:#64748b">⏳ 솔루엠 출하 성적서 양식 읽는 중…</div>'; oqcRowsLoad(code); return; }
-  if (tpTpl && IQM.err) { box.style.display = 'block'; box.innerHTML = `<div style="padding:10px;color:#b91c1c">양식을 읽지 못했습니다: ${hqE(IQM.err)} <button type="button" onclick="IQM=null;qcMeasRender('${hqE(code)}',null)">다시</button></div>`; return; }
-  if (tpTpl && !IQM.rows.some(r => r.extra)) IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
+  if (tpTpl && !(IQM && IQM.code === code && IQM.tpl)) { box.style.display = 'block'; box.innerHTML = '<div style="padding:10px;color:#64748b">⏳ 솔루엠 출하 성적서 양식 읽는 중… / Đang đọc mẫu…</div>'; oqcRowsLoad(code); return; }
+  if (tpTpl && IQM.err) { box.style.display = 'block'; box.innerHTML = `<div style="padding:10px;color:#b91c1c">양식을 읽지 못했습니다 / Không đọc được mẫu: ${hqE(IQM.err)} <button type="button" onclick="IQM=null;qcMeasRender('${hqE(code)}',null)">다시</button></div>`; return; }
+  if (tpTpl && !IQM.rows.some(r => r.extra)) IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 / Ngoại quan (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
   if (!IQM || IQM.code !== code) IQM = {code, rows: (crit || []).map(c => ({...iqmKind(c), item: c.item, spec: c.spec || '', sampling: c.sampling || '', method: c.method || '', vals: [], ok: null, note: ''}))};
   const inp = 'width:0;flex:1 1 0;min-width:' + (IQM && IQM.tpl ? 40 : 46) + 'px;padding:7px 2px;font-size:15px;text-align:center;border:1px solid #cbd5e1;border-radius:6px';
   box.style.display = 'block'; const isOQ = (document.getElementById('qc-type') || {}).value === '출하검사';
   box.innerHTML = `<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:8px 10px">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:14px">📏 측정값 입력 <span style="font-weight:400;color:#64748b;font-size:12px">/ Nhập giá trị đo — ${IQM.tpl ? '솔루엠 출하 성적서 양식의 줄 그대로입니다' : `저장하면 ${isOQ ? '반제품 검사' : '수입검사'} 성적서(PDF)가 자동으로 만들어져 첨부됩니다`}</span></b><span style="flex:1"></span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:14px">📏 측정값 입력 <span style="font-weight:400;color:#64748b;font-size:12px">/ Nhập giá trị đo — ${IQM.tpl ? '솔루엠 출하 성적서 양식의 줄 그대로입니다 · Theo đúng các dòng của mẫu Solum' : `저장하면 ${isOQ ? '반제품 검사' : '수입검사'} 성적서(PDF)가 자동으로 만들어져 첨부됩니다`}</span></b><span style="flex:1"></span>
       <button type="button" onclick="iqmAllOk()" style="padding:6px 10px;border-radius:7px;border:1px solid #16a34a;background:#fff;color:#166534;font-weight:700;cursor:pointer">✔ 육안 항목 전부 OK</button>
       ${IQM.tpl ? '' : `<button type="button" onclick="iqmPreview()" style="padding:6px 10px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">🖨 성적서 미리보기</button>`}</div>
     ${isOQ && String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' ? oqcTplBox(code) : ''}
@@ -5559,7 +5559,7 @@ function qcMeasRender(code, crit){
       ${IQM.rows.map((r, i) => `<tr><td style="padding:5px;border:1px solid #e2e8f0;font-weight:700;white-space:${IQM.tpl ? 'normal;word-break:break-word;font-size:12px' : 'nowrap'}">${hqE(r.item)}<div style="font-weight:400;color:#94a3b8;font-size:11px">${hqE(r.sampling)}</div></td>
         <td style="padding:5px 7px;border:1px solid #e2e8f0;font-size:12.5px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere">${hqE(r.spec)}</td>
         <td style="padding:5px;border:1px solid #e2e8f0">${r.k === 'ok' ? `<div style="display:flex;gap:6px;align-items:center">${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 14px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}<input placeholder="비고" value="${hqE(r.note)}" oninput="IQM.rows[${i}].note=this.value" style="flex:1;min-width:80px;padding:5px 6px;font-size:12.5px;border:1px solid #cbd5e1;border-radius:6px"></div>`
-          : `<div style="display:flex;flex-wrap:${r.n > 12 ? 'wrap' : 'nowrap'};gap:4px;align-items:center">${Array.from({length: r.n}, (_, j) => `<input id="qm-v-${i}-${j}" inputmode="decimal" placeholder="${j + 1}" value="${r.vals[j] ?? ''}" oninput="iqmSetVal(${i},${j},this.value)" onkeydown="iqmKey(event,${i},${j})" onfocus="oqcFocus(${i})" title="${(r.opt || []).includes(j) ? '회색 칸 — 양식에서 선택 시료 (비워도 됨)' : ''}" style="${inp}${(r.opt || []).includes(j) ? ';background:#E5E7EB' : ''}">`).join('')}${r.k === 'val' ? `${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 10px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}` : ''}</div>`}</td>
+          : `<div style="display:flex;flex-wrap:${r.n > 12 ? 'wrap' : 'nowrap'};gap:4px;align-items:center">${Array.from({length: r.n}, (_, j) => `<input id="qm-v-${i}-${j}" inputmode="decimal" placeholder="${j + 1}" value="${r.vals[j] ?? ''}" oninput="iqmSetVal(${i},${j},this.value)" onkeydown="iqmKey(event,${i},${j})" onfocus="oqcFocus(${i})" title="${(r.opt || []).includes(j) ? '회색 칸 — 양식에서 선택 시료 (비워도 됨) / Ô xám — mẫu tùy chọn (có thể để trống)' : ''}" style="${inp}${(r.opt || []).includes(j) ? ';background:#E5E7EB' : ''}">`).join('')}${r.k === 'val' ? `${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 10px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}` : ''}</div>`}</td>
         <td id="qm-j-${i}" style="padding:5px;border:1px solid #e2e8f0;text-align:center;font-weight:800"></td></tr>`).join('')}
     </tbody></table></div>${IQM.tpl ? oqcDrwPanel(code) + '</div>' : ''}<div id="qm-sum" style="margin-top:6px;font-size:13px"></div></div>`;
   iqmUpdate();
@@ -5681,22 +5681,22 @@ async function iqmPdf(){
 const oqcTplOf = code => (MATCFG || []).find(x => x.id === 'oqctpl|' + code && x.url) || null;
 function oqcTplBox(code){
   const t = oqcTplOf(code);
-  return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:12.5px;flex-wrap:wrap"><b>📄 솔루엠 출하 성적서 양식</b>
-    ${t ? `<a href="${hqE(t.url)}" target="_blank" style="color:#185FA5">${hqE(t.name || '양식')}</a>` : '<span style="color:#b91c1c">등록된 양식이 없습니다 — 엑셀 양식을 올려 주세요</span>'}
-    ${['viewer', 'hq'].includes(USER_ROLE) ? '' : `<label style="padding:4px 10px;border:1px solid #185FA5;border-radius:6px;color:#185FA5;font-weight:700;cursor:pointer">${t ? '양식 바꾸기' : '양식 올리기'}<input type="file" accept=".xlsx" style="display:none" onchange="oqcTplUpload('${hqE(code)}', this)"></label>`}</div>
+  return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:12.5px;flex-wrap:wrap"><b>📄 솔루엠 출하 성적서 양식 <span style="font-weight:500;color:#64748b">/ Mẫu báo cáo xuất hàng Solum</span></b>
+    ${t ? `<a href="${hqE(t.url)}" target="_blank" style="color:#185FA5">${hqE(t.name || '양식')}</a>` : '<span style="color:#b91c1c">등록된 양식이 없습니다 — 엑셀 양식을 올려 주세요 / Chưa có mẫu — hãy tải mẫu Excel lên</span>'}
+    ${['viewer', 'hq'].includes(USER_ROLE) ? '' : `<label style="padding:4px 10px;border:1px solid #185FA5;border-radius:6px;color:#185FA5;font-weight:700;cursor:pointer">${t ? '양식 바꾸기 / Đổi mẫu' : '양식 올리기 / Tải mẫu lên'}<input type="file" accept=".xlsx" style="display:none" onchange="oqcTplUpload('${hqE(code)}', this)"></label>`}</div>
     ${t ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;flex-wrap:wrap;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:7px;padding:6px 8px">
       <b>RECEIPT NO (S/N)</b><input id="oqc-sn" value="${hqE(oqcSnRange())}" placeholder="0001 ~ 0192" style="width:150px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px">
-      <button type="button" onclick="oqcPrint(this)" style="padding:6px 12px;border-radius:7px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">🖨 출하 성적서 PDF 만들기 (인쇄·서명용)</button>
-      <span style="color:#475569;font-size:12px">① 값 입력 → ② PDF 인쇄 → ③ 서명 → ④ 스캔본을 아래 「출하검사 성적서」 첨부에 올리고 저장</span></div>` : ''}`;
+      <button type="button" onclick="oqcPrint(this)" style="padding:6px 12px;border-radius:7px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">🖨 출하 성적서 PDF 만들기 (인쇄·서명용) / Tạo PDF để in·ký</button>
+      <span style="color:#475569;font-size:12px">① 값 입력 → ② PDF 인쇄 → ③ 서명 → ④ 스캔본을 아래 「출하검사 성적서」 첨부에 올리고 저장<br>① Nhập giá trị → ② In PDF → ③ Ký → ④ Scan, đính kèm vào 「Báo cáo kiểm tra xuất hàng」 bên dưới rồi lưu</span></div>` : ''}`;
 }
 async function oqcTplUpload(code, el){
   const f = el.files && el.files[0]; if (!f) return;
-  if (!/\.xlsx$/i.test(f.name)) { alert('엑셀(.xlsx) 양식만 올릴 수 있습니다.'); return; }
+  if (!/\.xlsx$/i.test(f.name)) { alert('엑셀(.xlsx) 양식만 올릴 수 있습니다. / Chỉ tải được file Excel (.xlsx).'); return; }
   try { const b = await readFileAsBase64(f); const r = await apiAuto('saveQMFile', {base64: b.base64, mime: f.type || b.mimeType, name: f.name});
     if (!r || !r.ok) throw new Error((r && r.error) || '업로드 실패');
     const old = oqcTplOf(code) || {}, rec = {id: 'oqctpl|' + code, code, kind: 'oqc-template', url: r.url, name: f.name, by: CURRENT_USER || '', at: new Date().toISOString(), hist: [...(old.hist || []), ...(old.url ? [{url: old.url, name: old.name, by: old.by || '', at: old.at || ''}] : [])]};
     const s2 = await api('saveHQStore', {store: 'matcfg', rec}); if (!s2 || !s2.ok) throw new Error((s2 && s2.error) || '저장 실패');
-    MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcGradeBox(); alert('✅ 출하 성적서 양식을 등록했습니다: ' + f.name);
+    MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcGradeBox(); alert('✅ 출하 성적서 양식을 등록했습니다 / Đã đăng ký mẫu: ' + f.name);
   } catch (e) { alert('양식 등록 실패: ' + e.message); }
 }
 // ── 양식 읽기: 솔루엠 양식의 측정 줄(항목·단자·규격·샘플 10칸·판정 칸)을 그대로 입력표로 만든다 ──
@@ -5801,16 +5801,16 @@ function oqcFillTester(){
 // 📐 측정값 입력 옆 도면 패널: ERP 출하검사 도면(있으면) + 솔루엠 양식에 붙은 그림(도면·전기 특성표). 누르면 크게
 function oqcDrwPanel(code){
   const dw = qcDrwOf(code) || {}, hide = (oqcTplOf(code) || {}).hide || [];   // 양식 그림 중 도면과 겹치는 것은 숨김 (양식별로 저장)
-  const list = [...(dw.drw ? [{name: '도면', url: qcDrvImg(dw.drw, 1600)}] : []), ...((IQM && IQM.imgs) || []).map((x, k) => ({name: '양식 그림 ' + (k + 1), url: x.url, file: x.name})).filter(x => !hide.includes(x.file))];
+  const list = [...(dw.drw ? [{name: '도면 / Bản vẽ', url: qcDrvImg(dw.drw, 1600)}] : []), ...((IQM && IQM.imgs) || []).map((x, k) => ({name: '양식 그림 ' + (k + 1) + ' / Hình mẫu ' + (k + 1), url: x.url, file: x.name})).filter(x => !hide.includes(x.file))];
   window._oqcImgs = list;
   return `<div style="flex:none;width:300px;position:sticky;top:0;max-height:78vh;overflow:auto;background:#fff;border:1px solid #CBD5E1;border-radius:8px;padding:8px">
-    <div id="oqc-focus" style="font-size:13px;font-weight:800;color:#185FA5;min-height:20px;margin-bottom:6px">📐 측정할 줄을 누르면 여기에 부위·규격이 나옵니다</div>
-    ${list.length ? list.map((x, k) => `<div style="margin-bottom:8px"><div style="font-size:11px;color:#64748b;display:flex;align-items:center">${hqE(x.name)} · 누르면 크게<span style="flex:1"></span>${x.file && !['viewer', 'hq'].includes(USER_ROLE) ? `<button type="button" onclick="oqcImgHide('${hqE(code)}','${hqE(x.file)}')" title="이 그림 숨기기 (도면과 같을 때)" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:11px">✕ 숨기기</button>` : ''}</div><img src="${hqE(x.url)}" onclick="oqcImgBig(${k})" style="width:100%;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in;background:#fff" alt=""></div>`).join('')
-      : '<div style="color:#94a3b8;font-size:12px">도면이 없습니다 — 품질관리 → 고객사별 검사 기준에서 출하검사 도면을 올리면 여기에 나옵니다</div>'}
+    <div id="oqc-focus" style="font-size:13px;font-weight:800;color:#185FA5;min-height:20px;margin-bottom:6px">📐 측정할 줄을 누르면 여기에 부위·규격이 나옵니다 / Bấm vào ô đo để xem vị trí·tiêu chuẩn</div>
+    ${list.length ? list.map((x, k) => `<div style="margin-bottom:8px"><div style="font-size:11px;color:#64748b;display:flex;align-items:center">${hqE(x.name)} · 누르면 크게 / Bấm để phóng to<span style="flex:1"></span>${x.file && !['viewer', 'hq'].includes(USER_ROLE) ? `<button type="button" onclick="oqcImgHide('${hqE(code)}','${hqE(x.file)}')" title="이 그림 숨기기 (도면과 같을 때) / Ẩn hình này" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:11px">✕ 숨기기 / Ẩn</button>` : ''}</div><img src="${hqE(x.url)}" onclick="oqcImgBig(${k})" style="width:100%;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in;background:#fff" alt=""></div>`).join('')
+      : '<div style="color:#94a3b8;font-size:12px">도면이 없습니다 — 품질관리 → 고객사별 검사 기준에서 출하검사 도면을 올리면 여기에 나옵니다<br>Chưa có bản vẽ — tải bản vẽ ở Quản lý chất lượng → Tiêu chuẩn theo khách hàng</div>'}
   </div>`;
 }
 async function oqcImgHide(code, file){
-  const t = oqcTplOf(code); if (!t || !confirm('이 양식 그림을 숨길까요? (양식 파일은 그대로, 입력 화면에서만 안 보입니다)')) return;
+  const t = oqcTplOf(code); if (!t || !confirm('이 양식 그림을 숨길까요? (양식 파일은 그대로, 입력 화면에서만 안 보입니다)\nẨn hình này? (File mẫu không đổi, chỉ ẩn trên màn hình nhập)')) return;
   const rec = {...t, hide: [...new Set([...(t.hide || []), file])]}; const r = await api('saveHQStore', {store: 'matcfg', rec});
   if (!r || !r.ok) { alert('저장 실패: ' + ((r && r.error) || '')); return; }
   MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcMeasRender(code, null);
@@ -5819,7 +5819,7 @@ function oqcImgBig(k){ const x = (window._oqcImgs || [])[k]; if (!x) return; let
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.75);z-index:4000;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
   ov.innerHTML = `<img src="${hqE(x.url)}" style="max-width:96vw;max-height:94vh;background:#fff;border-radius:8px">`; }
 function oqcFocus(i){ const r = IQM && IQM.rows[i], el = document.getElementById('oqc-focus'); if (!r || !el) return;
-  const dim = /^DIMENSION\s+([A-Z])/i.exec(r.item); el.innerHTML = `📍 ${dim ? `치수 <span style="font-size:22px;color:#b91c1c">${dim[1]}</span>` : hqE(r.item)} <span style="font-weight:600;color:#334155">— ${hqE(r.spec)}</span>`; }
+  const dim = /^DIMENSION\s+([A-Z])/i.exec(r.item); el.innerHTML = `📍 ${dim ? `치수 / Kích thước <span style="font-size:22px;color:#b91c1c">${dim[1]}</span>` : hqE(r.item)} <span style="font-weight:600;color:#334155">— ${hqE(r.spec)}</span>`; }
 function oqcSnRange(){ const q = parseInt(String((document.getElementById('qc-total-qty') || {}).value || '').replace(/[^\d]/g, ''), 10); return q ? '0001 ~ ' + String(q).padStart(4, '0') : ''; }
 async function oqcFill(code, h){
   const P = await oqcParse(code), {doc, NS, txt, cn, pr, mOf, find, sc, jc} = P, S = new XMLSerializer(), sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
@@ -5891,14 +5891,14 @@ function oqcLoadPdfLib(){ return _pdflib || (_pdflib = new Promise((ok, no) => {
 function oqcHead(){ const h = iqmHead(); h.sn = ((document.getElementById('oqc-sn') || {}).value || '').trim(); h.qty = `${(document.getElementById('qc-total-qty') || {}).value || ''} EA`; return h; }
 async function oqcPrint(btn){
   if (!IQM || !IQM.tpl) return; const st = iqmStat();
-  if (st.left && !confirm(`아직 입력하지 않은 줄이 ${st.left}개 있습니다. 지금 값으로 미리보기 PDF를 만들까요?\n(저장되지 않습니다 — 창으로 돌아와 계속 입력·수정할 수 있습니다)`)) return;
-  const w = window.open('', '_blank'); if (w) w.document.write('<p id="t" style="font:15px sans-serif">⏳ 출하 성적서 PDF 만드는 중… (보통 10초 안팎)</p>');
-  const t0 = btn && btn.textContent, st0 = Date.now(), tick = setInterval(() => { const sec = Math.round((Date.now() - st0) / 1000); if (btn) btn.textContent = `⏳ 만드는 중… ${sec}초`; try { const e = w && w.document.getElementById('t'); if (e) e.textContent = `⏳ 출하 성적서 PDF 만드는 중… ${sec}초 (보통 10초 안팎)`; } catch (e) {} }, 1000);
+  if (st.left && !confirm(`아직 입력하지 않은 줄이 ${st.left}개 있습니다. 지금 값으로 미리보기 PDF를 만들까요?\n(저장되지 않습니다 — 창으로 돌아와 계속 입력·수정할 수 있습니다)\n\nCòn ${st.left} dòng chưa nhập. Tạo PDF xem trước với giá trị hiện tại?\n(Không lưu — có thể quay lại nhập·sửa tiếp)`)) return;
+  const w = window.open('', '_blank'); if (w) w.document.write('<p id="t" style="font:15px sans-serif">⏳ 출하 성적서 PDF 만드는 중… (보통 10초 안팎) / Đang tạo PDF… (khoảng 10 giây)</p>');
+  const t0 = btn && btn.textContent, st0 = Date.now(), tick = setInterval(() => { const sec = Math.round((Date.now() - st0) / 1000); if (btn) btn.textContent = `⏳ 만드는 중… ${sec}초 / Đang tạo… ${sec}s`; try { const e = w && w.document.getElementById('t'); if (e) e.textContent = `⏳ 출하 성적서 PDF 만드는 중… ${sec}초 / Đang tạo PDF… ${sec} giây`; } catch (e) {} }, 1000);
   if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
   try { const p = await oqcPdf(); IQM._pdf = p;
     const bin = atob(p.base64), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
     const url = URL.createObjectURL(new Blob([u8], {type: 'application/pdf'})); if (w) w.location.href = url; else window.open(url, '_blank'); }
-  catch (e) { if (w) w.close(); alert('출하 성적서를 만들지 못했습니다: ' + e.message); }
+  catch (e) { if (w) w.close(); alert('출하 성적서를 만들지 못했습니다 / Không tạo được báo cáo: ' + e.message); }
   finally { clearInterval(tick); if (btn) { btn.disabled = false; btn.textContent = t0; } }
 }
 function qcDrwOf(code){ return (MATCFG || []).find(x => x.id === 'drw|' + code); }
@@ -6168,7 +6168,7 @@ async function submitQC() {
       if (st.ng && result0 === '합격') { errEl.textContent = `⚠️ NG 항목이 ${st.ng}개 있는데 판정이 합격입니다. 판정을 확인하세요.`; errEl.style.display='block'; return; }
       if (IQM.tpl) {   // ✅ [2026-12-25] 완제품: 서명한 스캔본을 올렸으면 그것을, 아니면 서명 전 PDF를 출하 성적서로 (나중에 수정에서 서명본으로 교체)
         if (!attachment2) {
-          if (!confirm('서명한 출하 성적서 스캔본이 첨부되지 않았습니다.\n\n서명 전 PDF를 첨부하고 저장할까요? (나중에 수정에서 서명본으로 바꿀 수 있습니다)\n취소를 누르면 저장하지 않습니다.')) return;
+          if (!confirm('서명한 출하 성적서 스캔본이 첨부되지 않았습니다.\n\n서명 전 PDF를 첨부하고 저장할까요? (나중에 수정에서 서명본으로 바꿀 수 있습니다)\n취소를 누르면 저장하지 않습니다.\n\nChưa đính kèm bản scan đã ký.\nĐính kèm PDF chưa ký và lưu? (Sau này có thể sửa, thay bằng bản đã ký)\nBấm Hủy để không lưu.')) return;
           try { attachment2 = IQM._pdf || await oqcPdf(); }
           catch (e) { if (!confirm('출하 성적서 PDF를 만들지 못했습니다: ' + e.message + '\n\n성적서 없이 검사 기록만 저장할까요?')) return; }
         }
