@@ -20834,32 +20834,38 @@ function qmStatView(){
 }
 
 // ✅ [2026-12-04] 불량 PPM — 현대차 SQ 5_8 (공정·고객 불량 PPM 목표·월 실적) · 제품군(PCDU / 솔루엠) 구분
-//   공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶   — PCDU: MES 실적(최종 공정 VIPK, 없으면 TEST 합격 수량 · 전 공정 NG 합계) / 솔루엠: ERP 완제품 입고 · NG 대장 완제품(TP) 입고 (반품 제외)
+//   공정 PPM = 공정 불량 ÷ (완성 + 공정 불량) × 10⁶   — PCDU: MES 실적(최종 공정 VIPK, 없으면 TEST 합격 수량 · 전 공정 NG 합계) / 솔루엠: 3.2KW는 12/23부터 MES(TVP 합격·전 공정 NG), 그 외 ERP 완제품 입고 · NG 대장 완제품(TP) 입고 (반품 제외)
 //   고객 PPM = 고객 부적합(8D) 불량 수량 ÷ 그 달 납품(출고) 수량 × 10⁶   (접수일 기준)
 //   수입 PPM = 수입검사 불합격 LOT 수량 ÷ 수입검사 수량 × 10⁶
 const qmGrp = (code, name) => qmCustOf(code, name) === '영화테크' ? 'PCDU' : '솔루엠';
-function qmPpmErp(m){
+// ✅ [2026-12-25] 3.2KW OUT L은 MES 생산(완제품 12/23~)부터 공정 PPM을 MES 실적으로 — 그 전·다른 솔루엠 모델은 ERP 기록
+const QM_MES_SO = {re: /^ML27A040118A/, from: '2026-12-23'};
+const qmSoMes = (code, day) => QM_MES_SO.re.test(String(code || '')) && day >= QM_MES_SO.from;
+function qmPpmErp(m, mesOk){
   const z = () => ({prod: 0, ng: 0, ship: 0, cl: 0}), o = {PCDU: z(), '솔루엠': z()};
   (txLog || []).forEach(t => { if (plTxDay(t).slice(0, 7) !== m) return; const q = +t.qty || 0, g = o[qmGrp(t.code, t.name)];
-    if (t.type === 'tp-in' && !/복구/.test(String(t.note || ''))) g.prod += q;
+    if (t.type === 'tp-in' && !/복구/.test(String(t.note || ''))) { if (!(mesOk && qmSoMes(t.code, plTxDay(t)))) g.prod += q; }
     else if (t.type === 'otp' && t.dest === 'NG') return;   // NG 이동은 NG 대장(ng-in)에 같이 남으므로 아래 NG 대장으로만 센다
     else if (t.type === 'otp' && t.dest && !isSampleTx(t) && !/작업지시|복구/.test(String(t.note || ''))) g.ship += q; });
   // 공정 불량 = NG 대장의 완제품(TP) 입고 (작업 실적 NG · 특성 불량 · NG 이동). 고객 반품은 고객 불량이므로 제외
-  (ngLog || []).forEach(x => { if (x.cat !== 'TP' || !/in/.test(String(x.type || 'in')) || plTxDay(x).slice(0, 7) !== m || /반품|trả hàng/i.test(String(x.note || ''))) return; o[qmGrp(x.code, x.name)].ng += +x.qty || 0; });
+  (ngLog || []).forEach(x => { if (x.cat !== 'TP' || !/in/.test(String(x.type || 'in')) || plTxDay(x).slice(0, 7) !== m || /반품|trả hàng/i.test(String(x.note || ''))) return; if (mesOk && qmSoMes(x.code, plTxDay(x))) return; o[qmGrp(x.code, x.name)].ng += +x.qty || 0; });
   (HQS.qclaim || []).forEach(c => { if (qmD(c.recvDate).slice(0, 7) !== m) return; o[c.customer === '영화테크' ? 'PCDU' : qmGrp(c.code, c.name)].cl += +c.qty || 0; });
   const inc = (QC || []).filter(r => r.inspType === '수입검사' && qmD(r.inspDate).slice(0, 7) === m);
   return {g: o, inQ: inc.reduce((a, r) => a + (+r.totalQty || 0), 0), rej: inc.filter(r => r.result === '불합격').reduce((a, r) => a + (+r.totalQty || 0), 0)};
 }
 async function qmPpmMesLoad(from, to){
   const sb = await qmSbLive(); if (!sb) return {state: 'nologin'};
-  try { const out = []; for (let i = 0; i < 50; i++) { const r = await sb.from('prod_records').select('process_code,good_qty,ng_qty,start_at,created_at,status').neq('status', 'void').gte('created_at', from + 'T00:00:00+07:00').lte('created_at', to + 'T23:59:59+07:00').range(i * 1000, i * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; }
-    const mon = {}; out.forEach(x => { const d = new Date(x.start_at || x.created_at); if (isNaN(d)) return; const m = plYmd(d).slice(0, 7), o = mon[m] = mon[m] || {VIPK: 0, TEST: 0, ng: 0}; o.ng += +x.ng_qty || 0; if (x.process_code === 'VIPK' || x.process_code === 'TEST') o[x.process_code] += +x.good_qty || 0; });
-    const data = {}; Object.entries(mon).forEach(([m, o]) => data[m] = {prod: o.VIPK || o.TEST, ng: o.ng}); return {state: 'ok', data, n: out.length};
+  try { const out = []; for (let i = 0; i < 50; i++) { const r = await sb.from('prod_records').select('item_code,item_name,process_code,good_qty,ng_qty,start_at,created_at,status').neq('status', 'void').gte('created_at', from + 'T00:00:00+07:00').lte('created_at', to + 'T23:59:59+07:00').range(i * 1000, i * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; }
+    // PCDU: 최종 공정 VIPK(없으면 TEST) 합격 · 전 공정 NG / 3.2KW: 특성검사(TVP) 합격 · 반제품·완제품 전 공정 NG (12/23~)
+    const mon = {}, so = {}; out.forEach(x => { const d = new Date(x.start_at || x.created_at); if (isNaN(d)) return; const day = plYmd(d), m = day.slice(0, 7), s0 = String(x.item_code || '') + ' ' + String(x.item_name || '');
+      if (/PCDU/i.test(s0)) { const o = mon[m] = mon[m] || {VIPK: 0, TEST: 0, ng: 0}; o.ng += +x.ng_qty || 0; if (x.process_code === 'VIPK' || x.process_code === 'TEST') o[x.process_code] += +x.good_qty || 0; }
+      else if (qmSoMes(x.item_code, day)) { const o = so[m] = so[m] || {prod: 0, ng: 0}; o.ng += +x.ng_qty || 0; if (x.process_code === 'TVP' && !/-BTP$/i.test(String(x.item_code || ''))) o.prod += +x.good_qty || 0; } });
+    const data = {}; Object.entries(mon).forEach(([m, o]) => data[m] = {prod: o.VIPK || o.TEST, ng: o.ng}); return {state: 'ok', data, so, n: out.length};
   } catch (e) { return {state: 'err', err: e.message || String(e)}; }
 }
 const qmPpm = (a, b) => b > 0 ? Math.round(a / b * 1e6) : null;
-function qmPpmRows(ms){ const mes = (QM.ppmMes && QM.ppmMes.state === 'ok') ? QM.ppmMes.data : null;
-  return ms.map(m => { const e = qmPpmErp(m), pc = e.g.PCDU, so = e.g['솔루엠'], pm = mes ? (mes[m] || {prod: 0, ng: 0}) : {prod: pc.prod, ng: pc.ng};
+function qmPpmRows(ms){ const mes = (QM.ppmMes && QM.ppmMes.state === 'ok') ? QM.ppmMes.data : null, mso = mes ? (QM.ppmMes.so || {}) : null;
+  return ms.map(m => { const e = qmPpmErp(m, !!mes), pc = e.g.PCDU, so0 = e.g['솔루엠'], sm = mso ? (mso[m] || {prod: 0, ng: 0}) : {prod: 0, ng: 0}, so = {...so0, prod: so0.prod + sm.prod, ng: so0.ng + sm.ng}, pm = mes ? (mes[m] || {prod: 0, ng: 0}) : {prod: pc.prod, ng: pc.ng};
     return {m, pcProd: pm.prod, pcNg: pm.ng, pcProc: qmPpm(pm.ng, pm.prod + pm.ng), pcShip: pc.ship, pcCl: pc.cl, pcCust: qmPpm(pc.cl, pc.ship),
       soProd: so.prod, soNg: so.ng, soProc: qmPpm(so.ng, so.prod + so.ng), soShip: so.ship, soCl: so.cl, soCust: qmPpm(so.cl, so.ship), inQ: e.inQ, rej: e.rej, inc: qmPpm(e.rej, e.inQ)}; }); }
 function qmPpmBlock(ms){
@@ -21062,7 +21068,7 @@ async function qmKpiAuto(){
 // ✅ [2026-12-04] PPM 지표 자동 계산 — 통계 및 분석의 불량 PPM 표와 같은 계산
 async function qmKpiPpm(y, kpi, grp){
   try { await loadQC(); } catch (e) {}
-  if (/공정/.test(kpi) && grp === 'PCDU') { QM.ppmMes = await qmPpmMesLoad(y + '-01-01', y + '-12-31'); if (QM.ppmMes.state !== 'ok') alert('PCDU 공정 PPM은 MES 실적으로 계산합니다. 이 브라우저에서 MES에 로그인한 뒤 다시 누르세요. (지금은 ERP 기록으로 계산)'); }
+  if (/공정/.test(kpi) && (grp === 'PCDU' || grp === '솔루엠')) { QM.ppmMes = await qmPpmMesLoad(y + '-01-01', y + '-12-31'); if (QM.ppmMes.state !== 'ok') alert('공정 PPM은 MES 실적(PCDU 전체, 3.2KW 12/23~)으로 계산합니다. 이 브라우저에서 MES에 로그인한 뒤 다시 누르세요. (지금은 ERP 기록으로 계산)'); }
   if (grp === '전체' && !/수입/.test(kpi)) { alert('공정·고객 불량 PPM은 제품군(PCDU 또는 솔루엠)을 골라야 합니다.'); return; }
   const lastM = y === qmToday().slice(0, 4) ? +qmToday().slice(5, 7) : 12, ms = Array.from({length: lastM}, (_, i) => y + '-' + String(i + 1).padStart(2, '0'));
   const R = qmPpmRows(ms), key = /수입/.test(kpi) ? 'inc' : (grp === 'PCDU' ? 'pc' : 'so') + (/공정/.test(kpi) ? 'Proc' : 'Cust');
