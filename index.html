@@ -5408,6 +5408,7 @@ function qcSiteUI(){
 async function openAddQC(presetType, site) {
   { const tb = document.getElementById('qc-tester-sum'); if (tb) { tb.style.display = 'none'; tb.innerHTML = ''; } }
   QC_SITE = site === 'HQ' ? 'HQ' : '';
+  ['qc-sample', 'qc-defect'].forEach(id => { const e = document.getElementById(id); if (e) { e.readOnly = false; e.title = ''; e.style.background = ''; } });   // 솔루엠 양식 자동값 잠금 해제
   await loadWO();
   qcEditTarget = null;
   qcSelectedItem = null;
@@ -5544,6 +5545,9 @@ function qcMeasRender(code, crit){
   const tpTpl = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' && (document.getElementById('qc-type') || {}).value === '출하검사' && oqcTplOf(code);
   if (tpTpl && !(IQM && IQM.code === code && IQM.tpl)) { box.style.display = 'block'; box.innerHTML = '<div style="padding:10px;color:#64748b">⏳ 솔루엠 출하 성적서 양식 읽는 중… / Đang đọc mẫu…</div>'; oqcRowsLoad(code); return; }
   if (tpTpl && IQM.err) { box.style.display = 'block'; box.innerHTML = `<div style="padding:10px;color:#b91c1c">양식을 읽지 못했습니다 / Không đọc được mẫu: ${hqE(IQM.err)} <button type="button" onclick="IQM=null;qcMeasRender('${hqE(code)}',null)">다시</button></div>`; return; }
+  if (tpTpl) { const s0 = document.getElementById('qc-sample'), d0 = document.getElementById('qc-defect');   // ✅ 솔루엠 양식: 시료 10개(양식 칸 수) · 불량 = NG 시료 수 — 자동 (직접 입력 안 함)
+    if (s0) { s0.value = 10; s0.readOnly = true; s0.title = '솔루엠 출하 성적서 시료 10개 (자동) / Mẫu 10 (tự động)'; s0.style.background = '#F1F5F9'; }
+    if (d0) { if (d0.value === '') d0.value = 0; d0.readOnly = true; d0.title = 'NG 시료 수 (자동) / Số mẫu NG (tự động)'; d0.style.background = '#F1F5F9'; } }
   if (tpTpl && !IQM.rows.some(r => r.extra)) IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 / Ngoại quan (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
   if (!IQM || IQM.code !== code) IQM = {code, rows: (crit || []).map(c => ({...iqmKind(c), item: c.item, spec: c.spec || '', sampling: c.sampling || '', method: c.method || '', vals: [], ok: null, note: ''}))};
   const inp = 'width:0;flex:1 1 0;min-width:' + (IQM && IQM.tpl ? 40 : 46) + 'px;padding:7px 2px;font-size:15px;text-align:center;border:1px solid #cbd5e1;border-radius:6px';
@@ -5599,7 +5603,7 @@ function iqmUpdate(){
   if (sum) sum.innerHTML = st.left ? `<span style="color:#92400e">남은 항목 <b>${st.left}</b>개 / Còn ${st.left} mục</span>` : st.ng ? `<b style="color:#b91c1c">❌ NG 항목 ${st.ng}개 → 불합격 / Không đạt</b>` : `<b style="color:#166534">✅ 전 항목 OK → 합격 / Đạt</b> <span style="color:#64748b">· 샘플 ${st.n} · 불량 ${st.defect} 자동 입력됨</span>`;
   const isTP = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP';   // 완제품은 시료·불량·판정을 특성검사기 파일이 정한다 (NG면 불합격만 반영)
   if (st.done) { const s = document.getElementById('qc-sample'), d = document.getElementById('qc-defect'), rs = document.getElementById('qc-result');
-    if (isTP) { if (st.ng && rs) rs.value = '불합격'; } else {
+    if (isTP) { if (st.ng && rs) rs.value = '불합격'; if (IQM.tpl) { if (s) s.value = st.n; if (d) d.value = st.defect; } } else {
     if (s && !(+s.value >= st.n)) s.value = st.n; if (d) d.value = st.defect; if (rs) rs.value = st.ng ? '불합격' : '합격'; }
     const gk = document.getElementById('qc-grade-ok'); if (gk && !st.ng) gk.checked = true;
     const th = IQM.rows.find(r => r.k !== 'ok' && /두께/.test(r.item)), tb = document.getElementById('qc-b-thick');
