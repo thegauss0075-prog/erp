@@ -4850,7 +4850,7 @@ async function woAutoIssue(wo, opt){
   await loadWOMaterials();
   // 에폭시(ADHESIVE)는 자동 출고에서 뺀다 — 한 통(4kg) 단위로 따로 출고, LOT은 MES에서 스캔 (2026-12-25)
   const isEpoxy = b => /ADHESIVE|EPOXY|에폭시/i.test(String(b.materialName || '') + ' ' + String(b.materialCode || ''));
-  const items = (BOM || []).filter(b => b.productCode === wo.code && effectiveBOMCat(b) === 'TP' && +b.qtyPerUnit > 0 && !isEpoxy(b));
+  const items = (BOM || []).filter(b => b.productCode === wo.code && effectiveBOMCat(b) === 'TP' && +b.qtyPerUnit > 0 && !isEpoxy(b) && (!(opt && opt.only) || b.materialCode === opt.only));
   if (!items.length) return {skip: 'BOM 없음'};
   const plan = +wo.planQty || 0, lines = [], short = [];
   items.forEach(b => {
@@ -4881,6 +4881,22 @@ async function woAutoIssue(wo, opt){
     if (item) { item.cur = Math.max(0, (+item.cur || 0) - r.qty); item.total = Math.max(0, (+item.total || 0) - r.qty); } });
   await loadWOMaterials().catch(() => {});
   return {rows: rows.filter(r => !failed.has(r.code + '/' + r.cat)), short, failures: [...failed]};
+}
+// 반제품 출하검사 합격 시: 이 반제품이 덜 출고된 진행 중 완제품 작업지시(오래된 것부터)에 남은 필요량만큼 출고
+async function woFeedBTP(btpCode){
+  if (!(BOM && BOM.length)) await loadBOM();
+  await loadWOMaterials().catch(() => {});
+  const per = c => +((BOM || []).find(b => b.productCode === c && b.materialCode === btpCode && effectiveBOMCat(b) === 'TP') || {}).qtyPerUnit || 0;
+  const tps = (WO || []).filter(w => String(w.cat || '').toUpperCase() === 'TP' && ['대기', '진행중'].includes(w.status) && (+w.id || 0) >= new Date('2026-12-19T00:00:00+07:00').getTime() && per(w.code) > 0
+    && (WO_MAT || []).filter(m => String(m.workOrderId) === String(w.id) && m.code === btpCode).reduce((a, m) => a + (+m.qty || 0), 0) < per(w.code) * (+w.planQty || 0) - 1e-9)
+    .sort((a, b) => (+a.id || 0) - (+b.id || 0));
+  let out = '';
+  for (const w of tps) {
+    if (!(capStock(btpCode, 'BTP') > 0)) break;
+    const r = await woAutoIssue(w, {only: btpCode});
+    if (r && (r.rows || []).length) out += `\n\n➡️ 완제품 작업지시 ${w.orderNo} (LOT ${w.lot || '-'})` + woAutoIssueMsg(r).replace('📤 자재 자동 출고 (BOM × 계획수량, 오래된 LOT부터 · 에폭시 제외)', '📤 반제품 자동 출고');
+  }
+  return out;
 }
 function woAutoIssueMsg(r){
   if (!r) return '';
@@ -6451,6 +6467,10 @@ async function submitQC() {
         if (consumeResult.shortages.length) {
           msg += `\n\n⚠️ 재고 부족으로 모두 채우지 못한 자재:\n${consumeResult.shortages.join('\n')}`;
         }
+      }
+      // ✅ [2026-12-25] 반제품 합격분 → 반제품이 모자란 채로 발행된 완제품 작업지시에 자동 출고
+      if (inboundOk && inspType === '출하검사' && String(qcSelectedItem.cat || '').toUpperCase() === 'BTP') {
+        try { msg += await woFeedBTP(qcSelectedItem.code); } catch (e) { msg += '\n\n⚠️ 완제품 작업지시로 반제품 자동 출고 실패: ' + e.message; }
       }
       alert(msg);
     } else if (qcExisting && result === '합격') {
