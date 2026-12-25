@@ -20200,7 +20200,8 @@ async function renderShpPlan(opts){
   // 앞 5열(모델·월계획·실적·발주잔량·현재고)을 고정하고, 이번 달이면 이번 주 월요일로 자동 이동
   const sc = box.querySelector('.shp-scroll'); if (!sc) return;
   const hr = sc.querySelector('thead tr'), w = [...hr.children].slice(0, 5).map(c => c.offsetWidth);
-  sc.querySelectorAll('tr').forEach(tr => { let left = 0; [...tr.children].slice(0, 5).forEach((c, i) => { c.style.position = 'sticky'; c.style.left = left + 'px'; c.style.zIndex = tr.parentNode.tagName === 'THEAD' ? 3 : 2;
+  sc.querySelectorAll('tr').forEach(tr => { if (tr.parentNode.tagName === 'THEAD' && tr !== hr) return;   // 날짜 줄(주차 아래)은 고정하지 않음
+    let left = 0; [...tr.children].slice(0, 5).forEach((c, i) => { c.style.position = 'sticky'; c.style.left = left + 'px'; c.style.zIndex = tr.parentNode.tagName === 'THEAD' ? 3 : 2;
     if (!c.style.background) c.style.background = tr.parentNode.tagName === 'THEAD' || tr.style.background ? '#F8FAFC' : '#fff'; if (i === 4) c.style.boxShadow = '2px 0 0 #CBD5E1'; left += w[i]; }); });
   if (keepX != null && keepX > 0) { sc.scrollLeft = keepX; return; }
   if (today.slice(0, 7) !== mon) return;
