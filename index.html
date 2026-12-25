@@ -5861,13 +5861,14 @@ function oqcHead(){ const h = iqmHead(); h.sn = ((document.getElementById('oqc-s
 async function oqcPrint(btn){
   if (!IQM || !IQM.tpl) return; const st = iqmStat();
   if (st.left && !confirm(`아직 입력하지 않은 줄이 ${st.left}개 있습니다. 지금 값으로 미리보기 PDF를 만들까요?\n(저장되지 않습니다 — 창으로 돌아와 계속 입력·수정할 수 있습니다)`)) return;
-  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:14px sans-serif">⏳ 출하 성적서 PDF 만드는 중…</p>');
-  const t0 = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
+  const w = window.open('', '_blank'); if (w) w.document.write('<p id="t" style="font:15px sans-serif">⏳ 출하 성적서 PDF 만드는 중… (보통 10초 안팎)</p>');
+  const t0 = btn && btn.textContent, st0 = Date.now(), tick = setInterval(() => { const sec = Math.round((Date.now() - st0) / 1000); if (btn) btn.textContent = `⏳ 만드는 중… ${sec}초`; try { const e = w && w.document.getElementById('t'); if (e) e.textContent = `⏳ 출하 성적서 PDF 만드는 중… ${sec}초 (보통 10초 안팎)`; } catch (e) {} }, 1000);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
   try { const p = await oqcPdf(); IQM._pdf = p;
     const bin = atob(p.base64), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
     const url = URL.createObjectURL(new Blob([u8], {type: 'application/pdf'})); if (w) w.location.href = url; else window.open(url, '_blank'); }
   catch (e) { if (w) w.close(); alert('출하 성적서를 만들지 못했습니다: ' + e.message); }
-  finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
+  finally { clearInterval(tick); if (btn) { btn.disabled = false; btn.textContent = t0; } }
 }
 function qcDrwOf(code){ return (MATCFG || []).find(x => x.id === 'drw|' + code); }
 function qcDrvImg(url, w){ const m = /\/d\/([^/?]+)/.exec(url || '') || /[?&]id=([^&]+)/.exec(url || ''); return m ? `https://lh3.googleusercontent.com/d/${m[1]}=w${w || 1600}` : url; }
