@@ -5495,6 +5495,8 @@ async function qcGradeBox(){
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${dw.drw ? `<img src="${qcDrvImg(dw.drw, 400)}" onclick="qcStdView(null,null,'출하검사')" style="width:150px;max-height:90px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in" alt="도면">` : ''}
       <button type="button" onclick="qcStdView(null,null,'출하검사')" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 출하검사 기준·도면·사진 크게 보기</button></div>
       ${crit.length ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600"><input type="checkbox" id="qc-grade-ok" style="width:auto;margin:0"> 기준서의 외관·치수·전기적 특성 항목을 모두 검사함</label>` : ''}</div>`;
+    // ✅ [2026-12-25] 반제품(자체 생산) 출하검사도 측정값 바로 입력 → 성적서 자동 첨부 (완제품은 특성검사기 파일로)
+    qcMeasRender(!qcEditTarget && String(qcSelectedItem.cat || '').toUpperCase() === 'BTP' ? code : null, crit);
     return; }
   if (type !== '수입검사' || !qcSelectedItem) { box.style.display = 'none'; box.innerHTML = ''; qcMeasRender(null); return; }
   await qcGradeEnsure(); if (!qcSelectedItem) return;
@@ -5600,11 +5602,11 @@ function iqmReportHtml(h){
   const dw = qcDrwOf(IQM.code) || {}, img = dw.drw ? qcDrvImg(dw.drw, 800) : '';
   const head = `<table style="width:100%;border-collapse:collapse;table-layout:fixed">
     <colgroup><col style="width:15%"><col style="width:17%"><col style="width:20%"><col style="width:48%"></colgroup>
-    <tr><td style="${L}">업 체 명</td><td colspan="2" style="${C}">${hqE(h.maker)}</td><td rowspan="${4 + sampl.length}" style="${C};padding:4px">${img ? `<img src="${img}" crossorigin="anonymous" style="max-width:100%;max-height:62mm;object-fit:contain">` : '<span style="color:#888">도면</span>'}</td></tr>
+    <tr><td style="${L}">${h.btp ? '작업지시' : '업 체 명'}</td><td colspan="2" style="${C}">${hqE(h.btp ? h.wo : h.maker)}</td><td rowspan="${4 + sampl.length}" style="${C};padding:4px">${img ? `<img src="${img}" crossorigin="anonymous" style="max-width:100%;max-height:62mm;object-fit:contain">` : '<span style="color:#888">도면</span>'}</td></tr>
     <tr><td style="${L}">부 품 명</td><td colspan="2" style="${C}">${hqE(h.name)}<div style="font-size:9px">${hqE(h.code)}</div></td></tr>
     ${sampl.map((x, k) => `<tr>${k === 0 ? `<td rowspan="${sampl.length}" style="${L}">검사수량</td>` : ''}<td style="${C}">${hqE(x[0])}</td><td style="${C}">${hqE(x[1])}</td></tr>`).join('')}
-    <tr><td style="${L}">입 고 일 자</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
-    <tr><td style="${L}">입 고 수 량</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
+    <tr><td style="${L}">${h.btp ? '생 산 일 자' : '입 고 일 자'}</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
+    <tr><td style="${L}">${h.btp ? '검사 대상 수량' : '입 고 수 량'}</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
     <tr><td style="${L}">검 사 일 자</td><td colspan="2" style="${C}">${hqE(h.date)}</td><td style="${C};text-align:right;border:none;font-size:9px">단위 : mm</td></tr>
     <tr><td style="${L}">Lot No.</td><td colspan="2" style="${C}">${hqE(h.lot)}</td><td style="border:none"></td></tr></table>`;
   const okTable = (title, rows) => !rows.length ? '' : `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:44%"><col style="width:16%"><col style="width:26%"><col style="width:14%"></colgroup>
@@ -5623,7 +5625,7 @@ function iqmReportHtml(h){
   }
   return `<div style="font-family:'Malgun Gothic','맑은 고딕',Arial,sans-serif;color:#000;width:190mm;background:#fff">
     <table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:52%"><col style="width:8.66%"><col style="width:8.66%"><col style="width:8.66%"></colgroup>
-      <tr><td rowspan="2" style="font-size:10px;font-weight:700;vertical-align:middle">THE GAUSS VINA</td><td rowspan="2" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:6px;vertical-align:middle">수 입 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA ĐẦU VÀO</div></td>
+      <tr><td rowspan="2" style="font-size:10px;font-weight:700;vertical-align:middle">THE GAUSS VINA</td><td rowspan="2" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:6px;vertical-align:middle">${h.btp ? '반 제 품 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA BÁN THÀNH PHẨM</div>' : '수 입 검 사 성 적 서<div style="font-size:10px;letter-spacing:0;font-weight:600">BÁO CÁO KIỂM TRA ĐẦU VÀO</div>'}</td>
         <td style="${L}">작성</td><td style="${L}">검토</td><td style="${L}">승인</td></tr>
       <tr><td style="${C};height:34px;font-size:9px">${hqE(h.inspector)}</td><td style="${C}"></td><td style="${C}"></td></tr></table>
     <div style="height:4px"></div>${head}
@@ -5635,7 +5637,8 @@ function iqmReportHtml(h){
 }
 function iqmHead(){
   const v = id => (document.getElementById(id) || {}).value || '';
-  return {code: IQM.code, name: (qcSelectedItem || {}).name || '', maker: v('qm-maker').trim() || (qcGradeRec(IQM.code) || {}).maker || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
+  const btp = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'BTP' && v('qc-type') === '출하검사';
+  return {btp, wo: btp && typeof qcSelectedWorkOrder !== 'undefined' && qcSelectedWorkOrder ? qcSelectedWorkOrder.orderNo : '', code: IQM.code, name: (qcSelectedItem || {}).name || '', maker: v('qm-maker').trim() || (qcGradeRec(IQM.code) || {}).maker || '', lot: v('qc-lot').trim(), qty: `${v('qc-total-qty')} ${(qcSelectedItem || {}).unit || ''}`, inv: v('qc-pono').trim(), date: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 10),
     sample: v('qc-sample'), defect: v('qc-defect'), inspector: v('qc-inspector').trim(), result: v('qc-result'), note: v('qc-note').trim(), at: new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).slice(0, 16)}; }
 function iqmPreview(){ if (!IQM) return; const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 있습니다.'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>수입검사 성적서 ${hqE(IQM.code)}</title><style>@page{size:A4;margin:10mm}body{margin:0}</style></head><body>${iqmReportHtml(iqmHead())}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
@@ -5651,7 +5654,7 @@ async function iqmPdf(){
     doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - pw) / 2, 10, pw, ph);
     const blob = doc.output('blob');
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
-    const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `수입검사성적서_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
+    const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `${h.btp ? '반제품검사성적서' : '수입검사성적서'}_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
   } finally { el.remove(); }
 }
 function qcDrwOf(code){ return (MATCFG || []).find(x => x.id === 'drw|' + code); }
@@ -5913,7 +5916,7 @@ async function submitQC() {
   }
 
   // 📏 [2026-12-24] 측정값을 입력했으면 성적서 PDF를 만들어 첨부 (첨부파일을 따로 올렸으면 두 번째 첨부로)
-  if (inspType === '수입검사' && !qcEditTarget && IQM && IQM.code === qcSelectedItem.code) {
+  if ((inspType === '수입검사' || (inspType === '출하검사' && String(qcSelectedItem.cat || '').toUpperCase() === 'BTP')) && !qcEditTarget && IQM && IQM.code === qcSelectedItem.code) {
     const st = iqmStat(), any = IQM.rows.some(r => r.ok != null || r.vals.some(v => v !== '' && v != null));
     if (any) {
       if (st.left) { errEl.textContent = `⚠️ 측정값 입력이 끝나지 않았습니다 — 남은 항목 ${st.left}개 / Còn ${st.left} mục chưa nhập`; errEl.style.display='block'; return; }
