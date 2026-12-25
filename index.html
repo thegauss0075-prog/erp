@@ -5536,15 +5536,20 @@ function iqmKind(c){ const lo = c.lsl === '' || c.lsl == null ? null : +c.lsl, h
 function qcMeasRender(code, crit){
   const box = document.getElementById('qc-meas-box'); if (!box) return;
   // 측정표가 있으면 입력창을 넓혀 한 줄에 샘플 10개가 다 보이게 한다
-  const ovb = box.closest('.ov-box'); if (ovb) { const wide = !!(code && (crit || []).length); ovb.style.maxWidth = wide ? 'min(1180px, 97vw)' : '640px'; ovb.style.width = wide ? '97vw' : ''; ovb.style.maxHeight = wide ? '95vh' : '90vh'; }
-  if (!code || (!(crit || []).length && !(IQM && IQM.code === code))) { box.style.display = 'none'; box.innerHTML = ''; if (!code) IQM = null; return; }
-  if (!IQM || IQM.code !== code) IQM = {code, rows: crit.map(c => ({...iqmKind(c), item: c.item, spec: c.spec || '', sampling: c.sampling || '', method: c.method || '', vals: [], ok: null, note: ''}))};
+  const ovb = box.closest('.ov-box'); if (ovb) { const wide = !!(code && ((crit || []).length || (IQM && IQM.code === code && IQM.tpl) || oqcTplOf(code))); ovb.style.maxWidth = wide ? 'min(1180px, 97vw)' : '640px'; ovb.style.width = wide ? '97vw' : ''; ovb.style.maxHeight = wide ? '95vh' : '90vh'; }
+  if (!code || (!(crit || []).length && !(IQM && IQM.code === code) && !(String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' && oqcTplOf(code)))) { box.style.display = 'none'; box.innerHTML = ''; if (!code) IQM = null; return; }
+  // ✅ [2026-12-25] 완제품 + 솔루엠 양식 등록: 입력표를 양식의 측정 줄 그대로 (단자별 줄·DC-BIAS 2개·치수 10개 포함)
+  const tpTpl = String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' && (document.getElementById('qc-type') || {}).value === '출하검사' && oqcTplOf(code);
+  if (tpTpl && !(IQM && IQM.code === code && IQM.tpl)) { box.style.display = 'block'; box.innerHTML = '<div style="padding:10px;color:#64748b">⏳ 솔루엠 출하 성적서 양식 읽는 중…</div>'; oqcRowsLoad(code); return; }
+  if (tpTpl && IQM.err) { box.style.display = 'block'; box.innerHTML = `<div style="padding:10px;color:#b91c1c">양식을 읽지 못했습니다: ${hqE(IQM.err)} <button type="button" onclick="IQM=null;qcMeasRender('${hqE(code)}',null)">다시</button></div>`; return; }
+  if (tpTpl && !IQM.rows.some(r => r.extra)) IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
+  if (!IQM || IQM.code !== code) IQM = {code, rows: (crit || []).map(c => ({...iqmKind(c), item: c.item, spec: c.spec || '', sampling: c.sampling || '', method: c.method || '', vals: [], ok: null, note: ''}))};
   const inp = 'width:0;flex:1 1 0;min-width:46px;padding:7px 2px;font-size:15px;text-align:center;border:1px solid #cbd5e1;border-radius:6px';
   box.style.display = 'block'; const isOQ = (document.getElementById('qc-type') || {}).value === '출하검사';
   box.innerHTML = `<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:8px 10px">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:14px">📏 측정값 입력 <span style="font-weight:400;color:#64748b;font-size:12px">/ Nhập giá trị đo — 저장하면 ${isOQ ? '반제품 검사' : '수입검사'} 성적서(PDF)가 자동으로 만들어져 첨부됩니다</span></b><span style="flex:1"></span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:14px">📏 측정값 입력 <span style="font-weight:400;color:#64748b;font-size:12px">/ Nhập giá trị đo — ${IQM.tpl ? '솔루엠 출하 성적서 양식의 줄 그대로입니다' : `저장하면 ${isOQ ? '반제품 검사' : '수입검사'} 성적서(PDF)가 자동으로 만들어져 첨부됩니다`}</span></b><span style="flex:1"></span>
       <button type="button" onclick="iqmAllOk()" style="padding:6px 10px;border-radius:7px;border:1px solid #16a34a;background:#fff;color:#166534;font-weight:700;cursor:pointer">✔ 육안 항목 전부 OK</button>
-      <button type="button" onclick="iqmPreview()" style="padding:6px 10px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">🖨 성적서 미리보기</button></div>
+      ${IQM.tpl ? '' : `<button type="button" onclick="iqmPreview()" style="padding:6px 10px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">🖨 성적서 미리보기</button>`}</div>
     ${isOQ && String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' ? oqcTplBox(code) : ''}
     <div style="display:${isOQ ? 'none' : 'flex'};gap:6px;align-items:center;margin-bottom:6px;font-size:13px"><b>업체명 / Nhà cung cấp</b><input id="qm-maker" value="${hqE((() => { try { return localStorage.getItem('iqm_maker|' + code) || ''; } catch (e) { return ''; } })() || (qcGradeRec(code) || {}).maker || '')}" oninput="try{localStorage.setItem('iqm_maker|${hqE(code)}',this.value)}catch(e){}" placeholder="예: Merigo, 일렉트로엠" style="flex:1;max-width:320px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px"></div>
     <div style="overflow:auto"><table style="width:100%;min-width:900px;border-collapse:collapse;font-size:12.5px;background:#fff;table-layout:fixed"><colgroup><col style="width:120px"><col style="width:230px"><col><col style="width:58px"></colgroup>
@@ -5552,7 +5557,7 @@ function qcMeasRender(code, crit){
       ${IQM.rows.map((r, i) => `<tr><td style="padding:5px;border:1px solid #e2e8f0;font-weight:700;white-space:nowrap">${hqE(r.item)}<div style="font-weight:400;color:#94a3b8;font-size:11px">${hqE(r.sampling)}</div></td>
         <td style="padding:5px 7px;border:1px solid #e2e8f0;font-size:12.5px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere">${hqE(r.spec)}</td>
         <td style="padding:5px;border:1px solid #e2e8f0">${r.k === 'ok' ? `<div style="display:flex;gap:6px;align-items:center">${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 14px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}<input placeholder="비고" value="${hqE(r.note)}" oninput="IQM.rows[${i}].note=this.value" style="flex:1;min-width:80px;padding:5px 6px;font-size:12.5px;border:1px solid #cbd5e1;border-radius:6px"></div>`
-          : `<div style="display:flex;flex-wrap:${r.n > 12 ? 'wrap' : 'nowrap'};gap:4px;align-items:center">${Array.from({length: r.n}, (_, j) => `<input id="qm-v-${i}-${j}" inputmode="decimal" placeholder="${j + 1}" value="${r.vals[j] ?? ''}" oninput="iqmSetVal(${i},${j},this.value)" onkeydown="iqmKey(event,${i},${j})" style="${inp}">`).join('')}${r.k === 'val' ? `${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 10px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}` : ''}</div>`}</td>
+          : `<div style="display:flex;flex-wrap:${r.n > 12 ? 'wrap' : 'nowrap'};gap:4px;align-items:center">${Array.from({length: r.n}, (_, j) => `<input id="qm-v-${i}-${j}" inputmode="decimal" placeholder="${j + 1}" value="${r.vals[j] ?? ''}" oninput="iqmSetVal(${i},${j},this.value)" onkeydown="iqmKey(event,${i},${j})" title="${(r.opt || []).includes(j) ? '회색 칸 — 양식에서 선택 시료 (비워도 됨)' : ''}" style="${inp}${(r.opt || []).includes(j) ? ';background:#E5E7EB' : ''}">`).join('')}${r.k === 'val' ? `${['OK','NG'].map(v => `<button type="button" onclick="iqmSetOk(${i},'${v}')" id="qm-ok-${i}-${v}" style="padding:5px 10px;border-radius:7px;font-weight:700;cursor:pointer;border:1px solid ${v === 'OK' ? '#16a34a' : '#dc2626'};background:${r.ok === v ? (v === 'OK' ? '#16a34a' : '#dc2626') : '#fff'};color:${r.ok === v ? '#fff' : (v === 'OK' ? '#166534' : '#b91c1c')}">${v}</button>`).join('')}` : ''}</div>`}</td>
         <td id="qm-j-${i}" style="padding:5px;border:1px solid #e2e8f0;text-align:center;font-weight:800"></td></tr>`).join('')}
     </tbody></table></div><div id="qm-sum" style="margin-top:6px;font-size:13px"></div></div>`;
   iqmUpdate();
@@ -5567,11 +5572,12 @@ function iqmKey(e, i, j){
 function iqmValOk(r, v){ if (v === '' || v == null || isNaN(+v)) return null; v = +v; return !((r.lo != null && v < r.lo) || (r.hi != null && v > r.hi)); }
 function iqmRowJudge(r){
   if (r.k === 'ok') return r.ok;
-  const vs = Array.from({length: r.n}, (_, j) => r.vals[j]), filled = vs.filter(v => v !== '' && v != null && !isNaN(+v));
-  if (r.k === 'val') return filled.length === r.n ? r.ok : null;
-  if (filled.length < r.n) return null; return vs.every(v => iqmValOk(r, v)) ? 'OK' : 'NG'; }
+  const opt = r.opt || [], vs = Array.from({length: r.n}, (_, j) => r.vals[j]), has = v => v !== '' && v != null && !isNaN(+v);
+  const need = vs.every((v, j) => opt.includes(j) || has(v)), filled = vs.filter(has);   // 회색(선택) 칸은 비워도 된다
+  if (r.k === 'val') return need ? r.ok : null;
+  if (!need) return null; return filled.every(v => iqmValOk(r, v)) ? 'OK' : 'NG'; }
 function iqmSetVal(i, j, v){ const r = IQM.rows[i]; r.vals[j] = String(v).trim().replace(',', '.'); const el = document.getElementById(`qm-v-${i}-${j}`);
-  if (el && r.k === 'num') { const ok = iqmValOk(r, r.vals[j]); el.style.background = ok === false ? '#FEE2E2' : ok ? '#F0FDF4' : '#fff'; el.style.borderColor = ok === false ? '#dc2626' : '#cbd5e1'; }
+  if (el && r.k === 'num') { const ok = iqmValOk(r, r.vals[j]); el.style.background = ok === false ? '#FEE2E2' : ok ? '#F0FDF4' : (r.opt || []).includes(j) ? '#E5E7EB' : '#fff'; el.style.borderColor = ok === false ? '#dc2626' : '#cbd5e1'; }
   iqmUpdate(); }
 function iqmSetOk(i, v){ IQM.rows[i].ok = IQM.rows[i].ok === v ? null : v; ['OK','NG'].forEach(x => { const b = document.getElementById(`qm-ok-${i}-${x}`); if (!b) return; const on = IQM.rows[i].ok === x;
   b.style.background = on ? (x === 'OK' ? '#16a34a' : '#dc2626') : '#fff'; b.style.color = on ? '#fff' : (x === 'OK' ? '#166534' : '#b91c1c'); }); iqmUpdate(); }
@@ -5673,8 +5679,12 @@ const oqcTplOf = code => (MATCFG || []).find(x => x.id === 'oqctpl|' + code && x
 function oqcTplBox(code){
   const t = oqcTplOf(code);
   return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:12.5px;flex-wrap:wrap"><b>📄 솔루엠 출하 성적서 양식</b>
-    ${t ? `<a href="${hqE(t.url)}" target="_blank" style="color:#185FA5">${hqE(t.name || '양식')}</a> <span style="color:#64748b">— 저장하면 이 양식에 값을 채워 출하 성적서로 첨부합니다</span>` : '<span style="color:#b91c1c">등록된 양식이 없습니다 — 엑셀 양식을 올려 주세요 (없으면 PDF로 만듭니다)</span>'}
-    ${['viewer', 'hq'].includes(USER_ROLE) ? '' : `<label style="padding:4px 10px;border:1px solid #185FA5;border-radius:6px;color:#185FA5;font-weight:700;cursor:pointer">${t ? '양식 바꾸기' : '양식 올리기'}<input type="file" accept=".xlsx" style="display:none" onchange="oqcTplUpload('${hqE(code)}', this)"></label>`}</div>`;
+    ${t ? `<a href="${hqE(t.url)}" target="_blank" style="color:#185FA5">${hqE(t.name || '양식')}</a>` : '<span style="color:#b91c1c">등록된 양식이 없습니다 — 엑셀 양식을 올려 주세요</span>'}
+    ${['viewer', 'hq'].includes(USER_ROLE) ? '' : `<label style="padding:4px 10px;border:1px solid #185FA5;border-radius:6px;color:#185FA5;font-weight:700;cursor:pointer">${t ? '양식 바꾸기' : '양식 올리기'}<input type="file" accept=".xlsx" style="display:none" onchange="oqcTplUpload('${hqE(code)}', this)"></label>`}</div>
+    ${t ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;flex-wrap:wrap;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:7px;padding:6px 8px">
+      <b>RECEIPT NO (S/N)</b><input id="oqc-sn" value="${hqE(oqcSnRange())}" placeholder="0001 ~ 0192" style="width:150px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px">
+      <button type="button" onclick="oqcPrint(this)" style="padding:6px 12px;border-radius:7px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">🖨 출하 성적서 PDF 만들기 (인쇄·서명용)</button>
+      <span style="color:#475569;font-size:12px">① 값 입력 → ② PDF 인쇄 → ③ 서명 → ④ 스캔본을 아래 「출하검사 성적서」 첨부에 올리고 저장</span></div>` : ''}`;
 }
 async function oqcTplUpload(code, el){
   const f = el.files && el.files[0]; if (!f) return;
@@ -5686,25 +5696,17 @@ async function oqcTplUpload(code, el){
     MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qcGradeBox(); alert('✅ 출하 성적서 양식을 등록했습니다: ' + f.name);
   } catch (e) { alert('양식 등록 실패: ' + e.message); }
 }
-// 특성검사기 파일 → 인덕턴스(LCR1) 1~10번, 내전압·절연·레이어쇼트 OK/NG (S/N 순 앞 10개). DCR은 단위 확인 전이라 직접 입력
-function oqcFillTester(){
-  const T = window._QCT; if (!T || !IQM || String((qcSelectedItem || {}).cat || '').toUpperCase() !== 'TP') return;
-  const pick = re => { const k = Object.keys(T.data[0] || {}).find(x => re.test(String(x).trim())); return k; };
-  const top = n => T.data.slice(0, n), okAll = n => top(n).every(r => /^OK$/i.test(String(r[T.kRes]).trim()));
-  IQM.rows.forEach(r => {
-    if (/인덕턴스/.test(r.item)) { const k = pick(/^LCR1$/i); if (k) top(r.n).forEach((d, j) => { const v = parseFloat(String(d[k]).replace(/,/g, '')); if (isFinite(v)) r.vals[j] = String(+v.toPrecision(4)); }); }
-    if (/내전압|절연저항|레이어/.test(r.item) && r.k === 'ok') r.ok = okAll(10) ? 'OK' : 'NG';
-  });
-  qcMeasRender(IQM.code, null);
-}
+// ── 양식 읽기: 솔루엠 양식의 측정 줄(항목·단자·규격·샘플 10칸·판정 칸)을 그대로 입력표로 만든다 ──
+//   예전 첨부(양식 인쇄 → 손으로 기입 → 서명 → 스캔)와 같은 칸에 같은 값이 들어가게 한다
 let _jsz = null;
 function oqcLoadZip(){ return _jsz || (_jsz = new Promise((ok, no) => { if (window.JSZip) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; sc.onload = () => ok(); sc.onerror = () => { _jsz = null; no(new Error('엑셀 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
-async function oqcFill(code, h){
+const _oqcB64 = {};
+async function oqcParse(code){
   const t = oqcTplOf(code); if (!t) throw new Error('양식이 없습니다');
   const m = /\/d\/([^/?]+)/.exec(t.url) || /[?&]id=([^&]+)/.exec(t.url); if (!m) throw new Error('양식 링크를 읽을 수 없습니다');
   await oqcLoadZip();
-  const f = await apiNet('getQCFile', {id: m[1]}); if (!f || !f.ok) throw new Error((f && f.error) || '양식을 내려받지 못했습니다 (서버 배포 확인)');
-  const zip = await JSZip.loadAsync(f.b64, {base64: true}), P = new DOMParser(), S = new XMLSerializer(), NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  if (!_oqcB64[t.url]) { const f = await apiNet('getQCFile', {id: m[1]}); if (!f || !f.ok) throw new Error((f && f.error) || '양식을 내려받지 못했습니다 (서버 배포 확인)'); _oqcB64[t.url] = f.b64; }
+  const zip = await JSZip.loadAsync(_oqcB64[t.url], {base64: true}), P = new DOMParser(), NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const wbx = P.parseFromString(await zip.file('xl/workbook.xml').async('string'), 'application/xml'), sh0 = wbx.getElementsByTagNameNS(NS, 'sheet')[0];
   const rid = sh0.getAttribute('r:id') || sh0.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
   const rels = P.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'), 'application/xml');
@@ -5713,41 +5715,124 @@ async function oqcFill(code, h){
   const doc = P.parseFromString(await zip.file(path).async('string'), 'application/xml'), sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
   const ci = c => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0), cn = n => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
   const pr = ref => { const mm = /^([A-Z]+)(\d+)$/.exec(ref); return {c: ci(mm[1]), r: +mm[2]}; };
-  const txt = {}; [...sd.getElementsByTagNameNS(NS, 'c')].forEach(c => { const ty = c.getAttribute('t'), v = c.getElementsByTagNameNS(NS, 'v')[0];
-    let x = ty === 's' && v ? ss[+v.textContent] : ty === 'inlineStr' ? [...c.getElementsByTagNameNS(NS, 't')].map(y => y.textContent).join('') : v ? v.textContent : ''; if (x !== '' && x != null) txt[c.getAttribute('r')] = String(x).replace(/\u00a0/g, ' ').trim(); });
+  const txt = {}; [...sd.getElementsByTagNameNS(NS, 'c')].forEach(c => { const ty = c.getAttribute('t'), v = c.getElementsByTagNameNS(NS, 'v')[0], f = c.getElementsByTagNameNS(NS, 'f')[0];
+    if (f) return; let x = ty === 's' && v ? ss[+v.textContent] : ty === 'inlineStr' ? [...c.getElementsByTagNameNS(NS, 't')].map(y => y.textContent).join('') : v ? v.textContent : ''; if (x !== '' && x != null) txt[c.getAttribute('r')] = String(x).replace(/\u00a0/g, ' ').trim(); });
   const merges = [...doc.getElementsByTagNameNS(NS, 'mergeCell')].map(x => { const [a, b] = x.getAttribute('ref').split(':'); const A = pr(a), B = pr(b || a); return {c1: A.c, r1: A.r, c2: B.c, r2: B.r}; });
-  const mEnd = ref => { const p = pr(ref), mg = merges.find(x => p.c >= x.c1 && p.c <= x.c2 && p.r >= x.r1 && p.r <= x.r2); return mg ? mg.c2 : p.c; };
+  const mOf = (c, r) => merges.find(x => c >= x.c1 && c <= x.c2 && r >= x.r1 && r <= x.r2);
+  const at = (c, r) => { const mg = mOf(c, r); return mg ? (mg.r1 === r || true ? txt[cn(mg.c1) + mg.r1] : '') : txt[cn(c) + r]; };
   const find = re => Object.keys(txt).filter(k => re.test(txt[k])).sort((a, b) => pr(a).r - pr(b).r || pr(a).c - pr(b).c)[0];
+  const pinK = find(/^PIN N[0O]\.?$/i); if (!pinK) throw new Error('양식에서 "PIN NO." 줄을 찾지 못했습니다');
+  const hr = pr(pinK).r, sc = []; Object.keys(txt).forEach(k => { const p = pr(k); if (p.r === hr && /^\d+$/.test(txt[k]) && +txt[k] >= 1 && +txt[k] <= 10) sc[+txt[k] - 1] = p.c; });
+  if (sc.filter(Boolean).length < 10) throw new Error('양식에서 시료 1~10번 칸을 찾지 못했습니다');
+  const jK = Object.keys(txt).find(k => pr(k).r === hr && /^JUDG/i.test(txt[k])), jc = jK ? pr(jK).c : sc[9] + 1;
+  const mk = find(/^Marking$/i), end = mk ? pr(mk).r : hr + 30, ITEM = /^(INDUCTANCE|LE[A]?KAGE|D\.?C\.?R|HI-?POT|INSULATION|LAYER|DC-?BIAS|DIMENSION)/i;
+  const num = x => +String(x).replace(/(\d),(\d)/g, '$1.$2');
+  const lim = sp => { const s = String(sp || '').replace(/(\d),(\d)/g, '$1.$2'); let m;
+    if ((m = /(-?\d+(?:\.\d+)?)\s*~\s*(-?\d+(?:\.\d+)?)/.exec(s))) return {lo: +m[1], hi: +m[2]};
+    if ((m = /MAX\s*(\d+(?:\.\d+)?)/i.exec(s)) || (m = /(\d+(?:\.\d+)?)\s*[^\d\s~()]*\s*MAX/i.exec(s))) return {lo: null, hi: +m[1]};
+    if ((m = /MIN\s*(\d+(?:\.\d+)?)/i.exec(s)) || (m = /(\d+(?:\.\d+)?)\s*[^\d\s~()]*\s*MIN/i.exec(s))) return {lo: +m[1], hi: null};
+    if ((m = /(\d+(?:\.\d+)?)\s*[a-zA-Z]*\s*±\s*(\d+(?:\.\d+)?)/.exec(s))) return {lo: +(+m[1] - +m[2]).toFixed(4), hi: +(+m[1] + +m[2]).toFixed(4)};
+    return null; };
+  // 회색 칸(양식에서 선택 시료) — 비워 둬도 되는 칸
+  let xfFill = [], fillSolid = [];
+  try { const st = P.parseFromString(await zip.file('xl/styles.xml').async('string'), 'application/xml');
+    fillSolid = [...st.getElementsByTagNameNS(NS, 'fill')].map(f => { const pf = f.getElementsByTagNameNS(NS, 'patternFill')[0]; return !!(pf && pf.getAttribute('patternType') === 'solid'); });
+    const cx = st.getElementsByTagNameNS(NS, 'cellXfs')[0]; xfFill = cx ? [...cx.getElementsByTagNameNS(NS, 'xf')].map(x => +x.getAttribute('fillId') || 0) : []; } catch (e) {}
+  const cellEl = {}; [...sd.getElementsByTagNameNS(NS, 'c')].forEach(c => { cellEl[c.getAttribute('r')] = c; });
+  const fid = (c, r) => { const e = cellEl[cn(c) + r]; return e ? xfFill[+e.getAttribute('s') || 0] || 0 : 0; }, shaded = (c, r) => !!fillSolid[fid(c, r)] && fid(c, r) !== fid(sc[0], r);
+  const lines = [];
+  for (let r = hr + 1; r < end; r++) {
+    const mR = mOf(sc[0], r); if (mR && mR.r1 < r) continue;   // 위 줄과 합쳐진 칸
+    const nb = mOf(2, r), r1 = nb ? nb.r1 : r, r2 = nb ? nb.r2 : r;   // NO 칸으로 묶인 항목 범위
+    const cs = []; for (let y = r1; y <= r2; y++) { const t = at(3, y); if (t && !cs.includes(t)) cs.push(t); }
+    const item = cs.find(t => ITEM.test(t)); if (!item) continue;
+    const own = at(3, r), rest = cs.filter(t => t !== item);
+    let spec = (own && own !== item ? own : rest.join(' / ')) || '';
+    const lt = []; for (let c = 4; c < sc[0]; c++) { const t = txt[cn(c) + r]; if (t && !lt.includes(t)) lt.push(t); }
+    const pin = lt.filter(t => /^\d+$/.test(t)).join('-'), side = lt.filter(t => !/^\d+$/.test(t) && !/^[SF]$/.test(t));
+    if (/^DIMENSION/i.test(item) && side.length) spec = side.join(' ');
+    const amp = /^DC-?BIAS/i.test(item) ? (/(\d+)\s*A\b/i.exec(item.replace(/\n/g, ' ')) || /(\d+)\s*A\b/i.exec(spec) || [])[1] : '';
+    const label = item.split('\n')[0].replace(/\s*\(at .*$/i, '').trim() + (amp ? ` ${amp}A` : '') + (pin ? ` (${pin})` : '') + (side.length && !/^DIMENSION/i.test(item) ? ' · ' + side.join(' ').replace(/\s*\n\s*/g, ' ') : '');
+    const okType = /^(HI-?POT|INSULATION|LAYER)/i.test(item), L = okType ? null : lim(spec) || lim(item);
+    lines.push({row: r, item: label, spec: (item.includes('\n') && !/^DIMENSION/i.test(item) ? item.split('\n').slice(1).join(' ') + ' ' : '') + spec, k: okType ? 'ok' : L ? 'num' : 'val', lo: L ? L.lo : null, hi: L ? L.hi : null, n: okType ? 0 : 10, sampling: '시료 10', method: '', vals: [], ok: null, note: '', key: item.split(/[\s(]/)[0].toUpperCase(), opt: okType ? [] : sc.map((c, j) => shaded(c, r) ? j : -1).filter(j => j >= 0)});
+  }
+  const remK = find(/^REMARKS$/i), lastRow = remK ? ((mOf(pr(remK).c, pr(remK).r) || {}).r2 || pr(remK).r) + 1 : end + 6;
+  return {t, zip, path, doc, NS, txt, merges, cn, pr, mOf, find, hr, end, sc, jc, lines, range: 'B1:' + cn(jc + 1) + lastRow};
+}
+async function oqcRowsLoad(code){
+  if (IQM && IQM.code === code && IQM.tpl) return;
+  if (oqcRowsLoad._busy === code) return; oqcRowsLoad._busy = code;
+  try { const P = await oqcParse(code); IQM = {code, tpl: true, rows: P.lines.map(x => ({...x}))}; }
+  catch (e) { IQM = {code, tpl: true, err: e.message, rows: []}; }
+  finally { oqcRowsLoad._busy = null; }
+  qcMeasRender(code, null);
+}
+// 특성검사기 파일 → 인덕턴스(LCR1, 단자 2줄이면 LCR2) 1~10번, 내전압·절연·레이어쇼트 OK/NG (S/N 순 앞 10개). DCR은 손 기입값과 단위가 달라 직접 입력
+function oqcFillTester(){
+  const T = window._QCT; if (!T || !IQM || !IQM.tpl || String((qcSelectedItem || {}).cat || '').toUpperCase() !== 'TP') return;
+  const keys = Object.keys(T.data[0] || {}), col = re => keys.find(x => re.test(String(x).trim()));
+  const top = T.data.slice(0, 10), okAll = top.length >= 10 && top.every(r => /^OK$/i.test(String(r[T.kRes]).trim()));
+  let li = 0;
+  IQM.rows.forEach(r => {
+    if (r.key === 'INDUCTANCE') { li++; const k = col(new RegExp('^LCR' + li + '$', 'i')); if (k) top.forEach((d, j) => { const v = parseFloat(String(d[k]).replace(/,/g, '')); if (isFinite(v)) r.vals[j] = String(+v.toPrecision(4)); }); }
+    if (r.k === 'ok') r.ok = okAll ? 'OK' : (top.length >= 10 ? 'NG' : r.ok);
+  });
+  qcMeasRender(IQM.code, null);
+}
+function oqcSnRange(){ const q = parseInt(String((document.getElementById('qc-total-qty') || {}).value || '').replace(/[^\d]/g, ''), 10); return q ? '0001 ~ ' + String(q).padStart(4, '0') : ''; }
+async function oqcFill(code, h){
+  const P = await oqcParse(code), {doc, NS, txt, cn, pr, mOf, find, sc, jc} = P, S = new XMLSerializer(), sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
   const setCell = (ref, val) => { const p = pr(ref); let row = [...sd.getElementsByTagNameNS(NS, 'row')].find(x => +x.getAttribute('r') === p.r);
     if (!row) { row = doc.createElementNS(NS, 'row'); row.setAttribute('r', p.r); const nx = [...sd.getElementsByTagNameNS(NS, 'row')].find(x => +x.getAttribute('r') > p.r); sd.insertBefore(row, nx || null); }
     let c = [...row.getElementsByTagNameNS(NS, 'c')].find(x => x.getAttribute('r') === ref);
     if (!c) { c = doc.createElementNS(NS, 'c'); c.setAttribute('r', ref); const nx = [...row.getElementsByTagNameNS(NS, 'c')].find(x => pr(x.getAttribute('r')).c > p.c); row.insertBefore(c, nx || null); }
     while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t');
-    const num = typeof val === 'number' || (/^-?\d+(\.\d+)?$/.test(String(val)) && String(val).length < 15);
-    if (num) { const v = doc.createElementNS(NS, 'v'); v.textContent = String(+val); c.appendChild(v); }
-    else { c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NS, 'is'), t2 = doc.createElementNS(NS, 't'); t2.setAttribute('xml:space', 'preserve'); t2.textContent = String(val ?? ''); is.appendChild(t2); c.appendChild(is); } };
-  const right = (re, val) => { const k = find(re); if (k && val != null && val !== '') setCell(cn(mEnd(k) + 1) + pr(k).r, val); };
-  right(/^DATA$/i, h.date); right(/^INSPECTOR$/i, h.inspector); right(/^QUANTITY$/i, +String(h.qty).replace(/[^\d.]/g, '') || h.qty); right(/^LOT NO$/i, h.lot); right(/^RECEIPT NO$/i, h.inv);
-  const pinK = find(/^PIN N[0O]\.?$/i); if (!pinK) throw new Error('양식에서 "PIN NO." 줄을 찾지 못했습니다');
-  const hr = pr(pinK).r, sc = {}; Object.keys(txt).forEach(k => { const p = pr(k); if (p.r === hr && /^\d+$/.test(txt[k])) sc[+txt[k]] = p.c; });
-  const jK = Object.keys(txt).find(k => pr(k).r === hr && /^JUDG/i.test(txt[k])), jc = jK ? pr(jK).c : null;
-  const KEY = [[/^INDUCTANCE/i, /인덕턴스/], [/^D\.?C\.?R/i, /직류저항/], [/^HI-?POT/i, /내전압/], [/^INSULATION/i, /절연저항/], [/^LAYER SHORT/i, /레이어/], [/^DC-?BIAS/i, /DC-?BIAS/i]];
-  'ABCDEFGHIJKLMN'.split('').forEach(L => KEY.push([new RegExp('^DIMENSION ' + L + '$', 'i'), new RegExp('^치수 ' + L + '$')]));
-  const st = iqmStat(); let elecNG = false;
-  KEY.forEach(([reX, reR]) => { const k = Object.keys(txt).find(x => reX.test(txt[x]) && pr(x).r > hr); const i = IQM.rows.findIndex(r => reR.test(r.item)); if (!k || i < 0) return;
-    const r = IQM.rows[i], row = pr(k).r, j = st.js[i];
-    for (let s0 = 1; s0 <= 10; s0++) { if (!sc[s0]) continue; const ref = cn(sc[s0]) + row;
-      if (r.k === 'ok') setCell(ref, r.ok || ''); else if (s0 <= r.n && r.vals[s0 - 1] !== '' && r.vals[s0 - 1] != null) setCell(ref, +r.vals[s0 - 1]); }
-    if (jc) setCell(cn(jc) + row, j === 'NG' ? 'FAIL' : 'PASS'); if (j === 'NG' && !/^DIMENSION/i.test(txt[k])) elecNG = true; });
-  const look = IQM.rows.filter(r => /외관|라벨|마킹/.test(r.item)), extNG = look.some((r, x) => iqmRowJudge(r) === 'NG') || IQM.rows.some(r => /^치수/.test(r.item) && iqmRowJudge(r) === 'NG');
-  const eK = find(/^ELECTRICAL$/i), xK = find(/^EXTERNAL$/i), resK = find(/^RESULT$/i), judK = Object.keys(txt).filter(k => /^JUDGMENT$/i.test(txt[k])).sort((a, b) => pr(a).r - pr(b).r)[0];
+    if (val === '' || val == null) return;
+    if (typeof val === 'number') { const v = doc.createElementNS(NS, 'v'); v.textContent = String(val); c.appendChild(v); }
+    else { c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NS, 'is'), t2 = doc.createElementNS(NS, 't'); t2.setAttribute('xml:space', 'preserve'); t2.textContent = String(val); is.appendChild(t2); c.appendChild(is); } };
+  const right = (re, val) => { const k = find(re); if (!k) return; const p = pr(k), mg = mOf(p.c, p.r); setCell(cn((mg ? mg.c2 : p.c) + 1) + p.r, val); };
+  const d = String(h.date || ''), dmy = d.length >= 10 ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d;
+  right(/^DATA$/i, dmy); right(/^QUANTITY$/i, h.qty); right(/^LOT NO$/i, h.lot); right(/^RECEIPT NO$/i, h.sn || '');
+  right(/^INSPECTOR$/i, ''); right(/^INCOMING DATE$/i, ''); right(/^INCOMING INSPECTOR$/i, '');   // 예전 첨부처럼 비움 (양식에 남은 옛 값 지우기)
+  for (let r = P.hr + 1; r < P.end; r++) { sc.forEach(c => { const mg = mOf(c, r); if (!mg || (mg.r1 === r && mg.c1 === c)) setCell(cn(c) + r, ''); }); const mj = mOf(jc, r); if (!mj || (mj.r1 === r && mj.c1 === jc)) setCell(cn(jc) + r, ''); }
+  // 측정 줄: 양식에 남아 있던 값까지 전부 지우고 이번에 입력한 값만 쓴다
+  const rowsByRow = {}; IQM.rows.forEach(r => { rowsByRow[r.row] = r; });
+  let elecNG = false, dimNG = false;
+  P.lines.forEach(L => { const r = rowsByRow[L.row] || {k: L.k, vals: [], ok: null, n: L.n};
+    const j = iqmRowJudge(r);
+    for (let s0 = 0; s0 < 10; s0++) { const ref = cn(sc[s0]) + L.row;
+      if (r.k === 'ok') setCell(ref, r.ok || ''); else { const v = r.vals[s0]; setCell(ref, v === '' || v == null || isNaN(+v) ? '' : +v); } }
+    setCell(cn(jc) + L.row, j === 'NG' ? 'Fail' : j === 'OK' ? 'Pass' : '');
+    if (j === 'NG') { if (/^DIMENSION/i.test(L.key)) dimNG = true; else elecNG = true; } });
+  const extNG = dimNG || IQM.rows.some(r => r.extra && iqmRowJudge(r) === 'NG');
+  const eK = find(/^ELECTRICAL$/i), xK = find(/^EXTERNAL$/i), resK = Object.keys(txt).filter(k => /^RESULT$/i.test(txt[k]) && eK && pr(k).r < pr(eK).r).sort((a, b) => pr(b).r - pr(a).r)[0];
+  const judK = Object.keys(txt).filter(k => /^JUDGMENT$/i.test(txt[k]) && eK && pr(k).r < pr(eK).r)[0];
   if (eK && resK) setCell(cn(pr(resK).c) + pr(eK).r, elecNG ? 'NG' : 'OK'); if (xK && resK) setCell(cn(pr(resK).c) + pr(xK).r, extNG ? 'NG' : 'OK');
-  if (eK && judK && pr(judK).r < hr) setCell(cn(pr(judK).c) + pr(eK).r, (elecNG || extNG || h.result !== '합격') ? 'FAIL' : 'PASS');
-  zip.file(path, S.serializeToString(doc));
-  const b64 = await zip.generateAsync({type: 'base64', compression: 'DEFLATE'});
-  const d6 = String(h.date || '').replace(/-/g, '').slice(2), q = String(h.qty || '').replace(/[^\d]/g, '');
-  const name = String(t.name || ('OQC_' + code + '.xlsx')).replace(/\s*\(양식\)/, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6 || 'date');
-  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name};
+  if (eK && judK) setCell(cn(pr(judK).c) + pr(eK).r, (elecNG || extNG || h.result !== '합격') ? 'Fail' : 'Pass');
+  P.zip.file(P.path, S.serializeToString(doc));
+  const b64 = await P.zip.generateAsync({type: 'base64', compression: 'DEFLATE'});
+  const mm = /OQC Data_([^_]+)_(.+?)_수량/.exec(P.t.name || ''), q = String(h.qty || '').replace(/[^\d]/g, '');
+  const name = `Out going Coil _${mm ? mm[1] : code} ${mm ? mm[2] : ''}  qty ${q || 0}EA _${h.lot || ''}`;
+  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range};
+}
+// 엑셀 → PDF (서버에서 구글 시트로 바꿔 A4 한 장으로). 인쇄·서명용
+async function oqcPdf(){
+  const x = await oqcFill(IQM.code, oqcHead());
+  const r = await apiAuto('oqcXlsxToPdf', {base64: x.base64, range: x.range});
+  if (!r || !r.ok) throw new Error((r && r.error) || 'PDF 변환 실패 (서버 배포 확인)');
+  return {base64: r.b64, mimeType: 'application/pdf', name: x.base + '.pdf'};
+}
+function oqcHead(){ const h = iqmHead(); h.sn = ((document.getElementById('oqc-sn') || {}).value || '').trim(); h.qty = `${(document.getElementById('qc-total-qty') || {}).value || ''} EA`; return h; }
+async function oqcPrint(btn){
+  if (!IQM || !IQM.tpl) return; const st = iqmStat();
+  if (st.left && !confirm(`아직 입력하지 않은 줄이 ${st.left}개 있습니다. 그래도 만들까요?`)) return;
+  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:14px sans-serif">⏳ 출하 성적서 PDF 만드는 중…</p>');
+  const t0 = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
+  try { const p = await oqcPdf(); IQM._pdf = p;
+    const bin = atob(p.base64), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+    const url = URL.createObjectURL(new Blob([u8], {type: 'application/pdf'})); if (w) w.location.href = url; else window.open(url, '_blank'); }
+  catch (e) { if (w) w.close(); alert('출하 성적서를 만들지 못했습니다: ' + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
 }
 function qcDrwOf(code){ return (MATCFG || []).find(x => x.id === 'drw|' + code); }
 function qcDrvImg(url, w){ const m = /\/d\/([^/?]+)/.exec(url || '') || /[?&]id=([^&]+)/.exec(url || ''); return m ? `https://lh3.googleusercontent.com/d/${m[1]}=w${w || 1600}` : url; }
@@ -6014,9 +6099,12 @@ async function submitQC() {
       if (st.left) { errEl.textContent = `⚠️ 측정값 입력이 끝나지 않았습니다 — 남은 항목 ${st.left}개 / Còn ${st.left} mục chưa nhập`; errEl.style.display='block'; return; }
       const result0 = document.getElementById('qc-result').value;
       if (st.ng && result0 === '합격') { errEl.textContent = `⚠️ NG 항목이 ${st.ng}개 있는데 판정이 합격입니다. 판정을 확인하세요.`; errEl.style.display='block'; return; }
-      if (oqcTplOf(IQM.code)) {   // ✅ [2026-12-25] 완제품: 저장된 솔루엠 출하 성적서 엑셀 양식에 값을 채워 두 번째 첨부(출하 성적서)로
-        try { const x = await oqcFill(IQM.code, iqmHead()); attachment2 = x; }
-        catch (e) { if (!confirm('출하 성적서(엑셀)를 만들지 못했습니다: ' + e.message + '\n\n성적서 없이 검사 기록만 저장할까요?')) return; }
+      if (IQM.tpl) {   // ✅ [2026-12-25] 완제품: 서명한 스캔본을 올렸으면 그것을, 아니면 서명 전 PDF를 출하 성적서로 (나중에 수정에서 서명본으로 교체)
+        if (!attachment2) {
+          if (!confirm('서명한 출하 성적서 스캔본이 첨부되지 않았습니다.\n\n서명 전 PDF를 첨부하고 저장할까요? (나중에 수정에서 서명본으로 바꿀 수 있습니다)\n취소를 누르면 저장하지 않습니다.')) return;
+          try { attachment2 = IQM._pdf || await oqcPdf(); }
+          catch (e) { if (!confirm('출하 성적서 PDF를 만들지 못했습니다: ' + e.message + '\n\n성적서 없이 검사 기록만 저장할까요?')) return; }
+        }
       } else {
       try { const pdf = await iqmPdf(); if (!attachment) attachment = pdf; else if (!attachment2) attachment2 = pdf; }
       catch (e) { if (!confirm('성적서 PDF를 만들지 못했습니다: ' + e.message + '\n\n성적서 없이 검사 기록만 저장할까요?')) return; }
