@@ -2594,6 +2594,7 @@ function setIOTab(t){
   if (t === 'lbl') { if (!(QC || []).length) loadQC().then(renderLblList); renderLblList(); setTimeout(() => { const i = document.getElementById('lbl-q'); if (i) i.focus(); }, 50); }
 }
 // 🔖 라벨 인쇄 목록: 수입검사 합격 기록 (품질검사 탭의 🔖와 같은 라벨)
+function lblDone(r){ try { return !!localStorage.getItem('lblPrinted|' + r.id); } catch (e) { return false; } }
 function renderLblList(){
   const el = document.getElementById('lbl-list'); if (!el) return;
   const q = ((document.getElementById('lbl-q') || {}).value || '').toLowerCase().trim(), days = +((document.getElementById('lbl-days') || {}).value || 30);
@@ -2607,10 +2608,11 @@ function renderLblList(){
     && (!q || [r.code, r.name, r.lot].some(v => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => String(b.inspDate || '').localeCompare(String(a.inspDate || '')))
     .filter((r, i, all) => all.findIndex(x => x.code === r.code && String(x.lot || '') === String(r.lot || '')) === i)   // 같은 LOT은 최근 검사 한 줄만
+    .sort((a, b) => (lblDone(a) ? 1 : 0) - (lblDone(b) ? 1 : 0))   // 아직 인쇄 안 한 LOT을 맨 위로
     .slice(0, 200);
   el.innerHTML = rows.length ? `<div class="tw"><table><thead><tr><th>검사일 / Ngày KT</th><th>품명 / Tên</th><th>코드 / Mã</th><th>LOT</th><th style="text-align:right">검사 수량 / SL KT</th><th style="text-align:right">현재 재고 / Tồn</th><th></th></tr></thead><tbody>${
     rows.map(r => `<tr><td style="white-space:nowrap">${esc(String(r.inspDate || '').slice(0, 10))}</td><td>${esc(r.name)}</td><td style="font-family:monospace;font-size:12px">${esc(r.code)}</td>
-      <td style="font-family:monospace;font-size:12px;color:#1d4ed8;font-weight:700">${esc(r.lot || '-')}</td><td style="text-align:right">${r.totalQty ? Number(r.totalQty).toLocaleString() : '-'}</td><td style="text-align:right;font-weight:700;color:#0f766e">${remOf(r) > 0 ? (+remOf(r).toFixed(3)).toLocaleString() : '-'}</td>
+      <td style="font-family:monospace;font-size:12px;color:#1d4ed8;font-weight:700">${esc(r.lot || '-')} ${lblDone(r) ? '<span style="font-family:sans-serif;font-size:11px;color:#64748b;font-weight:600">✓ 인쇄함</span>' : '<span style="font-family:sans-serif;font-size:11px;background:#FEF3C7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:800">🆕 미인쇄</span>'}</td><td style="text-align:right">${r.totalQty ? Number(r.totalQty).toLocaleString() : '-'}</td><td style="text-align:right;font-weight:700;color:#0f766e">${remOf(r) > 0 ? (+remOf(r).toFixed(3)).toLocaleString() : '-'}</td>
       <td><button onclick="printQCLotQR(${r.id})" style="padding:6px 14px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap">🔖 라벨 인쇄</button></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">${(QC || []).length ? '조건에 맞는 합격 LOT가 없습니다 / Không có LOT phù hợp' : '⏳ 불러오는 중… / Đang tải…'}</div>`;
 }
@@ -6085,9 +6087,6 @@ async function submitQC() {
           : '⚠️ 검사 기록은 저장했지만 LOT 지정(재고 조정)이 실패했습니다: ' + ((r1 && r1.error) || (r2 && r2.error) || '응답 없음'));
       } else alert(`✅ 수입검사 기록만 저장했습니다 (재고 변경 없음).${noLot === 0 ? '\n\nLOT 없는 재고가 없어 LOT 지정은 하지 않았습니다.' : ''}`);
     } else if (qcSkipInbound) alert('✅ 출하검사 기록만 저장했습니다 (재고는 변경하지 않음).');
-    // 🔖 [2026-12-25] 수입검사 합격 저장 직후 바로 라벨 인쇄 (라벨 인쇄 탭에서 찾지 않아도 됨)
-    if (QC_SITE !== 'HQ' && isNew && inspType === '수입검사' && result === '합격' && res && res.id && (QC || []).some(q => q.id === res.id)
-      && confirm('🔖 이 LOT 라벨을 지금 인쇄할까요? / In nhãn LOT này ngay?\n\n' + (body.code || '') + ' · ' + (body.lot || ''))) printQCLotQR(res.id);
   } finally {
     guard.release();
   }
@@ -9063,6 +9062,7 @@ function qrAscii(v){ return String(v || '').replace(/[×✕]/g, 'x').replace(/±
 async function printQCLotQR(id) {
   const r = (QC || []).find(q => q.id === id);
   if (!r) return;
+  try { localStorage.setItem('lblPrinted|' + id, String(Date.now())); } catch (e) {}   // 🔖 [2026-12-25] 이 PC에서 인쇄한 LOT 표시
   try { await mesLoadQrGenLib(); } catch (e) { alert('QR 코드 생성 기능을 불러오지 못했습니다. 인터넷 연결을 확인해주세요.'); return; }
 
   const holder = document.createElement('div');
