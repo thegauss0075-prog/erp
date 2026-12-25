@@ -5811,8 +5811,9 @@ async function oqcFill(code, h){
   if (eK && judK) setCell(cn(pr(judK).c) + pr(eK).r, (elecNG || extNG || h.result !== '합격') ? 'Fail' : 'Pass');
   P.zip.file(P.path, S.serializeToString(doc));
   const b64 = await P.zip.generateAsync({type: 'base64', compression: 'DEFLATE'});
-  const mm = /OQC Data_([^_]+)_(.+?)_수량/.exec(P.t.name || ''), q = String(h.qty || '').replace(/[^\d]/g, '');
-  const name = `Out going Coil _${mm ? mm[1] : code} ${mm ? mm[2] : ''}  qty ${q || 0}EA _${h.lot || ''}`;
+  // 파일 이름 = 올린 양식 파일 이름에서 「수량」→ 수량EA, 「출하일」→ 출하일(YYMMDD), 「 (양식)」 삭제
+  const q = String(h.qty || '').replace(/[^\d]/g, ''), d6 = String(h.date || '').replace(/-/g, '').slice(2, 8);
+  const name = String(P.t.name || ('OQC Data_' + code + '_수량_출하일')).replace(/\.xlsx$/i, '').replace(/\s*\(양식\)/g, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6).trim();
   return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range};
 }
 // 엑셀 → PDF (서버에서 구글 시트로 바꿔 A4 한 장으로). 인쇄·서명용
