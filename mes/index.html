@@ -736,10 +736,13 @@ const LOT_SLOTS = {MOLD: [{code: 'NPL32/PCDU', label: 'A제', vi: 'Chất A'}, {
          {code: 'NPL41/PCDU', label: '케이스', vi: 'Vỏ (Case)', re: /CASE|HOUSING|하우징|케이스/i}]};   // ✅ [2026-11-17] 케이스 조립: 반제품·보빈·케이스 LOT 필수
 // 슬롯 판정: 코드가 같거나, 라벨 QR의 품명(| 뒤)이 그 슬롯의 이름과 맞으면 그 슬롯 (케이스처럼 코드를 모를 때)
 const slotCodeN = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpperCase();
-const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.re && x.re.test(nm))); };
+const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.codes && x.codes.some(c => slotCodeN(c) === slotCodeN(l.code))) || (x.re && x.re.test(nm))); };
 // ✅ [2026-12-11] 모델별 필수 자재 칸 — 3.2KW OUT L 코아 조립: 반제품·코어·BASE·NOMEX (BOM 기준) 다 찍어야 시작
 const LOT_SLOTS_M = {ML27A040118A: {CORE: [{code: 'ML27A040118A-BTP', label: '반제품 (권선품)', vi: 'Bán thành phẩm'},
-  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i}]}};   // ✅ [2026-12-23] BASE·NOMEX 필수 스캔 삭제 (수입검사 이력·라벨 없음 — 법인장 지시)
+  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i}],
+  // ✅ [2026-12-25] 에폭시 토출(1·2차): 에폭시 LOT 필수 — SW170HF·SW860HF 둘 다 사용 (법인장 지시)
+  EPCU: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i}],
+  EPCU2: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i}]}};   // ✅ [2026-12-23] BASE·NOMEX 필수 스캔 삭제 (수입검사 이력·라벨 없음 — 법인장 지시)
 const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo), m = modelKey(w); return !w || m === 'PCDU' ? (LOT_SLOTS[S.proc] || []) : ((LOT_SLOTS_M[m] || {})[S.proc] || []); };   // MOLD·CASE 칸은 PCDU 전용, 다른 모델은 LOT_SLOTS_M
 function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
