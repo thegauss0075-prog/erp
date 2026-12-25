@@ -739,11 +739,14 @@ const slotCodeN = c => String(c || '').replace(/\s+(BTP|TP)$/i, '').trim().toUpp
 const slotHit = (x, v) => { const l = parseLot(v), nm = String(v || '').split('|')[1] || ''; return !!l.code && ((x.code && slotCodeN(l.code) === slotCodeN(x.code)) || (x.codes && x.codes.some(c => slotCodeN(c) === slotCodeN(l.code))) || (x.re && x.re.test(nm))); };
 // ✅ [2026-12-11] 모델별 필수 자재 칸 — 3.2KW OUT L 코아 조립: 반제품·코어·BASE·NOMEX (BOM 기준) 다 찍어야 시작
 const LOT_SLOTS_M = {ML27A040118A: {CORE: [{code: 'ML27A040118A-BTP', label: '반제품 (권선품)', vi: 'Bán thành phẩm'},
-  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i}],
+  {code: 'NPL14/L-03', label: 'CORE', vi: 'Lõi (Core)', re: /CORE|코어|H3222/i},
+  // ✅ [2026-12-25] 12/26부터 BASE·NOMEX 다시 필수 (수입검사·라벨 준비됨 — 법인장 지시)
+  {code: 'NPL23/L-04', label: 'BASE', vi: 'Đế (Base)', re: /BASE|PM9630|208/i, from: '2026-12-26'},
+  {code: 'NPL02/L-05', label: 'NOMEX', vi: 'Giấy Nomex', re: /NOMEX/i, from: '2026-12-26'}],
   // ✅ [2026-12-25] 에폭시 토출(1·2차): 에폭시 LOT 필수 — SW170HF·SW860HF 둘 다 사용 (법인장 지시)
-  EPCU: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i}],
-  EPCU2: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i}]}};   // ✅ [2026-12-23] BASE·NOMEX 필수 스캔 삭제 (수입검사 이력·라벨 없음 — 법인장 지시)
-const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo), m = modelKey(w); return !w || m === 'PCDU' ? (LOT_SLOTS[S.proc] || []) : ((LOT_SLOTS_M[m] || {})[S.proc] || []); };   // MOLD·CASE 칸은 PCDU 전용, 다른 모델은 LOT_SLOTS_M
+  EPCU: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i, from: '2026-12-26'}],
+  EPCU2: [{codes: ['NPL10/VTKR-04', 'NPL11/VTKR-05'], label: '에폭시 (SW170HF / SW860HF)', vi: 'Keo epoxy', re: /SW\s*-?\s*(170|860)\s*HF/i, from: '2026-12-26'}]}};   // ✅ [2026-12-23] BASE·NOMEX 필수 스캔 삭제 (수입검사 이력·라벨 없음 — 법인장 지시)
+const slotsFor = () => { const w = M.wo.find(x => x.wo_id === S.wo), m = modelKey(w), t = ymd(new Date()); return (!w || m === 'PCDU' ? (LOT_SLOTS[S.proc] || []) : ((LOT_SLOTS_M[m] || {})[S.proc] || [])).filter(x => !x.from || t >= x.from); };   // from: 그 날짜부터 필수   // MOLD·CASE 칸은 PCDU 전용, 다른 모델은 LOT_SLOTS_M
 function startDlg(w){
   const ms = machsFor(w), req = lotReq(w);
   // 작업자도 이 창에서 고른다 (태블릿 1대를 여러 명이 쓸 때 이름이 섞이지 않게). 호기마다 마지막 작업자를 기억.
