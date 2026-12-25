@@ -18432,14 +18432,23 @@ function woCapRollsHTML(r, mode){
   (r.mats || []).filter(m => /COIL|WIRE|와이어/i.test(String(m.b.materialName || '')) || /^kg$/i.test(String(m.b.materialUnit || ''))).forEach(m => {
     let lots = [];
     try { const t = woMatLotTypes(m.b.materialCat); lots = (computeActiveLots(m.b.materialCode, t.inType, t.outType, m.b.materialCat).activeLots || []).filter(l => l.remain > 1e-9); } catch (e) {}
-    if (!lots.length || !(m.per > 0)) return;
+    // ✅ [2026-12-25] 현장 재공(작업지시 없이 현장으로 나간 자재)도 함께 보여 준다 — 실제 남은 양은 ✎로 입력(이 PC에 기억)
+    const wip = woFloorWIPPool(m.b.materialCode).map(p => { let a = null; try { a = localStorage.getItem('floorWip|' + m.b.materialCode + '|' + p.lot); } catch (e) {} return {...p, act: a == null ? null : +a}; });
+    if ((!lots.length && !wip.length) || !(m.per > 0)) return;
     let cum = 0;
     const rows = lots.slice(0, 12).map(l => { const c = Math.floor(l.remain / m.per + 1e-9); cum += c;
       return `<tr><td style="font-family:monospace">${esc(l.lot === '__nolot__' ? 'LOT 미지정' : l.lot)}</td><td style="text-align:right">${n(l.remain)} ${esc(m.b.materialUnit || '')}</td><td style="text-align:right">≈ ${c.toLocaleString()}개</td>
         <td style="text-align:right"><a href="#" title="이 롤까지 쓰는 계획수량으로 입력" onclick="event.preventDefault();const i=document.getElementById('${qid}');i.value=${cum};woCapHint('${mode}')" style="color:#185FA5;font-weight:700">${cum.toLocaleString()}</a></td></tr>`; }).join('');
+    const wipRows = wip.map(p => { const q = p.act != null ? p.act : p.q, c = Math.floor(q / m.per + 1e-9); cum += c;
+      return `<tr style="background:#F0FDFA"><td style="font-family:monospace">🏭 재공 ${esc(p.lot || 'LOT 없음')}</td>
+        <td style="text-align:right">${p.act != null ? `<b>${n(p.act)}</b>` : `<span title="작업지시 없이 현장으로 출고된 기록 합계 — 실제 남은 양은 ✎로 입력">${n(p.q)}?</span>`} ${esc(m.b.materialUnit || '')}
+          <a href="#" title="현장에 실제로 남은 양 입력" onclick="event.preventDefault();const v=prompt('현장 재공 실제 남은 양 (${esc(m.b.materialUnit || '')})\\n출고 기록: ${n(p.q)}',${p.act != null ? p.act : "''"});if(v!==null){try{v===''?localStorage.removeItem('floorWip|${esc(m.b.materialCode)}|${esc(p.lot)}'):localStorage.setItem('floorWip|${esc(m.b.materialCode)}|${esc(p.lot)}',String(parseFloat(String(v).replace(',','.'))||0))}catch(e){};woCapHint('${mode}')}" style="color:#0f766e;text-decoration:none">✎</a></td>
+        <td style="text-align:right">≈ ${c.toLocaleString()}개</td>
+        <td style="text-align:right"><a href="#" title="재공까지 쓰는 계획수량으로 입력" onclick="event.preventDefault();const i=document.getElementById('${qid}');i.value=${cum};woCapHint('${mode}')" style="color:#185FA5;font-weight:700">${cum.toLocaleString()}</a></td></tr>`; }).join('');
     out += `<div style="margin-top:4px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:5px 7px">
       <div style="font-weight:700;color:#334155">🧵 ${esc(m.b.materialName || m.b.materialCode)} — 롤(LOT)별 생산 가능 <span style="font-weight:500;color:#64748b">(1개당 ${(+m.per).toLocaleString(undefined, {maximumFractionDigits: 6})} ${esc(m.b.materialUnit || '')} · 오래된 롤부터)</span></div>
-      <table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:2px"><tr style="color:#64748b"><td>LOT</td><td style="text-align:right">재고</td><td style="text-align:right">롤당</td><td style="text-align:right">누적 (클릭=입력)</td></tr>${rows}</table>
+      <table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-top:2px"><tr style="color:#64748b"><td>LOT</td><td style="text-align:right">재고</td><td style="text-align:right">롤당</td><td style="text-align:right">누적 (클릭=입력)</td></tr>${rows}${wipRows}</table>
+      ${wip.length ? `<div style="color:#0f766e;font-size:11px;margin-top:2px">🏭 재공은 이미 재고에서 빠진 자재입니다 — 작업지시를 만든 뒤 자재 투입 화면의 <b>🏭 현장 재공 투입</b>으로 연결하세요.</div>` : ''}
       ${lots.length > 12 ? `<div style="color:#8A95A3">…외 ${lots.length - 12}롤</div>` : ''}</div>`;
   });
   return out;
