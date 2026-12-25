@@ -5334,7 +5334,9 @@ async function acSearchQCWO() {
   //    MES 반제품처럼 진행 중에 실적이 먼저 들어온 지시서도 남은 수량만큼 검사할 수 있게 한다.
   const inspSum = {}, remainOf = {};
   WO.forEach(w => { const r = woQCRemain(w, qcEditTarget && qcEditTarget.id); inspSum[String(w.id)] = r.insp; remainOf[String(w.id)] = r.remain; });
-  const pool = WO.filter(w => ['완료','진행중'].includes(w.status) && remainOf[String(w.id)] > 0);
+  // ✅ [2026-12-25] 12/19 이전 옛 지시서: 예전처럼 '완료 + 출하검사 한 번도 안 함'일 때만 (옛 방식으로 완제품에 바로 연결된 반제품이 '남은 수량'으로 보이던 문제)
+  const woOld = w => !(String(w.createdAt || '').slice(0, 10) >= '2026-12-19' || +w.id >= new Date('2026-12-19T00:00:00+07:00').getTime());
+  const pool = WO.filter(w => ['완료','진행중'].includes(w.status) && remainOf[String(w.id)] > 0 && (!woOld(w) || (w.status === '완료' && !inspSum[String(w.id)])));
   const res = pool.filter(w =>
     (w.orderNo||'').toLowerCase().includes(q) ||
     (w.code||'').toLowerCase().includes(q) ||
@@ -5757,7 +5759,14 @@ async function oqcParse(code){
     lines.push({row: r, item: label, spec: (item.includes('\n') && !/^DIMENSION/i.test(item) ? item.split('\n').slice(1).join(' ') + ' ' : '') + spec, k: okType ? 'ok' : L ? 'num' : 'val', lo: L ? L.lo : null, hi: L ? L.hi : null, n: okType ? 0 : 10, sampling: '시료 10', method: '', vals: [], ok: null, note: '', key: item.split(/[\s(]/)[0].toUpperCase(), opt: okType ? [] : sc.map((c, j) => shaded(c, r) ? j : -1).filter(j => j >= 0)});
   }
   const remK = find(/^REMARKS$/i), lastRow = remK ? ((mOf(pr(remK).c, pr(remK).r) || {}).r2 || pr(remK).r) : end + 5;   // REMARKS 칸까지 (한 줄 더 넣으면 PDF가 2쪽)
-  return {t, zip, path, doc, NS, txt, merges, cn, pr, mOf, find, hr, end, sc, jc, lines, range: 'B1:' + cn(jc + 1) + lastRow};
+  // 두 번째 시트(Material list 자재리스트)도 성적서와 함께 — 시트의 사용 범위(dimension) 그대로
+  const parts = [[0, 'B1:' + cn(jc + 1) + lastRow]];
+  try { const shs = [...wbx.getElementsByTagNameNS(NS, 'sheet')];
+    for (let k = 1; k < shs.length; k++) { const st2 = shs[k].getAttribute('state'); if (st2 === 'hidden' || st2 === 'veryHidden') continue;
+      const id2 = shs[k].getAttribute('r:id') || shs[k].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      const t2 = [...rels.getElementsByTagName('Relationship')].find(x => x.getAttribute('Id') === id2).getAttribute('Target'), p2 = 'xl/' + t2.replace(/^\/?xl\//, '').replace(/^\//, '');
+      const x2 = await zip.file(p2).async('string'), dm = /<dimension ref="([A-Z]+\d+:[A-Z]+\d+)"/.exec(x2); if (dm) parts.push([k, dm[1]]); } } catch (e) {}
+  return {t, zip, path, doc, NS, txt, merges, cn, pr, mOf, find, hr, end, sc, jc, lines, range: parts[0][1], parts};
 }
 async function oqcRowsLoad(code){
   if (IQM && IQM.code === code && IQM.tpl) return;
@@ -5814,15 +5823,23 @@ async function oqcFill(code, h){
   // 파일 이름 = 올린 양식 파일 이름에서 「수량」→ 수량EA, 「출하일」→ 출하일(YYMMDD), 「 (양식)」 삭제
   const q = String(h.qty || '').replace(/[^\d]/g, ''), d6 = String(h.date || '').replace(/-/g, '').slice(2, 8);
   const name = String(P.t.name || ('OQC Data_' + code + '_수량_출하일')).replace(/\.xlsx$/i, '').replace(/\s*\(양식\)/g, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6).trim();
-  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range};
+  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range, parts: P.parts};
 }
 // 엑셀 → PDF (서버에서 구글 시트로 바꿔 A4 한 장으로). 인쇄·서명용
 async function oqcPdf(){
   const x = await oqcFill(IQM.code, oqcHead());
-  const r = await apiAuto('oqcXlsxToPdf', {base64: x.base64, range: x.range});
+  const r = await apiAuto('oqcXlsxToPdf', {base64: x.base64, range: x.range, parts: x.parts});
   if (!r || !r.ok) throw new Error((r && r.error) || 'PDF 변환 실패 (서버 배포 확인)');
-  return {base64: r.b64, mimeType: 'application/pdf', name: x.base + '.pdf'};
+  let b64 = r.b64;
+  if (r.b64s && r.b64s.length > 1) {   // 성적서 + 자재리스트를 한 PDF로
+    await oqcLoadPdfLib(); const out = await PDFLib.PDFDocument.create();
+    for (const one of r.b64s) { const src = await PDFLib.PDFDocument.load(Uint8Array.from(atob(one), c => c.charCodeAt(0))); (await out.copyPages(src, src.getPageIndices())).forEach(pg => out.addPage(pg)); }
+    b64 = await out.saveAsBase64(); }
+  else if (x.parts && x.parts.length > 1) throw new Error('자재리스트가 빠졌습니다 — Apps Script를 새 버전으로 배포해 주세요');
+  return {base64: b64, mimeType: 'application/pdf', name: x.base + '.pdf'};
 }
+let _pdflib = null;
+function oqcLoadPdfLib(){ return _pdflib || (_pdflib = new Promise((ok, no) => { if (window.PDFLib) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; sc.onload = () => ok(); sc.onerror = () => { _pdflib = null; no(new Error('PDF 합치기 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
 function oqcHead(){ const h = iqmHead(); h.sn = ((document.getElementById('oqc-sn') || {}).value || '').trim(); h.qty = `${(document.getElementById('qc-total-qty') || {}).value || ''} EA`; return h; }
 async function oqcPrint(btn){
   if (!IQM || !IQM.tpl) return; const st = iqmStat();
