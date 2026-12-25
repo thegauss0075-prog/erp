@@ -4894,7 +4894,7 @@ let _woAutoIssueRun = false;
 async function woAutoIssuePending(){
   if (_woAutoIssueRun || !isAdmin || ['viewer', 'hq'].includes(USER_ROLE) || QC_SITE === 'HQ') return;
   const since = Date.now() - 3 * 864e5;
-  const cand = (WO || []).filter(w => /자동 발행/.test(String(w.user || '')) && String(w.cat || '').toUpperCase() === 'TP' && ['대기', '진행중'].includes(w.status) && (+w.id || 0) >= since);
+  const cand = (WO || []).filter(w => /자동 발행/.test(String(w.createdBy || w.user || '')) && String(w.cat || '').toUpperCase() === 'TP' && ['대기', '진행중'].includes(w.status) && (+w.id || 0) >= since);
   if (!cand.length) return;
   _woAutoIssueRun = true;
   try {
