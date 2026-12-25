@@ -5756,7 +5756,7 @@ async function oqcParse(code){
     const okType = /^(HI-?POT|INSULATION|LAYER)/i.test(item), L = okType ? null : lim(spec) || lim(item);
     lines.push({row: r, item: label, spec: (item.includes('\n') && !/^DIMENSION/i.test(item) ? item.split('\n').slice(1).join(' ') + ' ' : '') + spec, k: okType ? 'ok' : L ? 'num' : 'val', lo: L ? L.lo : null, hi: L ? L.hi : null, n: okType ? 0 : 10, sampling: '시료 10', method: '', vals: [], ok: null, note: '', key: item.split(/[\s(]/)[0].toUpperCase(), opt: okType ? [] : sc.map((c, j) => shaded(c, r) ? j : -1).filter(j => j >= 0)});
   }
-  const remK = find(/^REMARKS$/i), lastRow = remK ? ((mOf(pr(remK).c, pr(remK).r) || {}).r2 || pr(remK).r) + 1 : end + 6;
+  const remK = find(/^REMARKS$/i), lastRow = remK ? ((mOf(pr(remK).c, pr(remK).r) || {}).r2 || pr(remK).r) : end + 5;   // REMARKS 칸까지 (한 줄 더 넣으면 PDF가 2쪽)
   return {t, zip, path, doc, NS, txt, merges, cn, pr, mOf, find, hr, end, sc, jc, lines, range: 'B1:' + cn(jc + 1) + lastRow};
 }
 async function oqcRowsLoad(code){
