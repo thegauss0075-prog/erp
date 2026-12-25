@@ -866,7 +866,9 @@ function lotMem(w){ let a = []; try { a = JSON.parse(localStorage.getItem(lotKey
   if (tst.length) { a = a.filter(v => !tst.includes(v)); try { localStorage.setItem(lotKey(w), JSON.stringify(a)); } catch (e) {} }
   const gone = a.filter(v => { const l = lotInfo(v); return (l.exp && lotDays(l.exp) < 0) || l.qc === '불합격'; });   // 기억해 둔 LOT도 유효기간이 지나면 빼고 알린다
   if (gone.length) setTimeout(() => toast(`⛔ 유효기간 지난 LOT ${gone.map(v => parseLot(v).lot).join(', ')}은(는) 뺐습니다. 새 자재를 찍으세요.`, 5000), 300);
-  return a.filter(v => !gone.includes(v)); }
+  // ✅ [2026-12-25] 이전 작업지시의 '자기 제품 LOT'(예: 어제 지시서의 TGGDNEV)은 새 작업지시로 넘기지 않는다 — LOT 섞임 방지
+  const own = String(w && w.code || ''), stale = a.filter(v => { const l = parseLot(v); return own && w.lot && String(l.code || '').split(/\s+/)[0] === own && l.lot !== w.lot; });
+  return a.filter(v => !gone.includes(v) && !stale.includes(v)); }
 function lotMemSet(w, lots, mach){ const hasR = v => !!parseLot(v).roll;
   try { localStorage.setItem(lotKey(w), JSON.stringify((lots || []).filter(v => !hasR(v)))); } catch (e) {}   // 롤 라벨(R1…)은 설비마다 따로 기억 — 다른 권선기로 옮겨 가지 않게
   if (mach) try { localStorage.setItem(lotKey(w) + '|' + mach, JSON.stringify((lots || []).filter(hasR))); } catch (e) {} }
