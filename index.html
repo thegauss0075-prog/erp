@@ -1420,6 +1420,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
         </div>
         <div id="wo-trace-mat-browse" style="max-height:220px;overflow-y:auto"></div>
         <button onclick="submitWOMatBrowse()" style="margin-top:8px;padding:6px 14px;border-radius:6px;border:1px solid #92400e;background:#92400e;color:#fff;font-size:12px;cursor:pointer;font-weight:600">📤 선택한 자재 일괄 출고</button>
+        <button onclick="woAddFloorWIP()" title="이미 현장으로 출고된(재고에서 빠진) 자재를 이 작업지시에 연결합니다 — 재고는 다시 빼지 않습니다" style="margin-top:8px;margin-left:6px;padding:6px 14px;border-radius:6px;border:1px solid #0f766e;background:#fff;color:#0f766e;font-size:12px;cursor:pointer;font-weight:700">🏭 현장 재공 투입 (재고 차감 없음)</button>
       </div>
     </div>
 
@@ -7377,6 +7378,36 @@ function getSameModelBTPWorkOrders(wo) {
 // ✅ [2026-11-13] 생산중인 반제품(BTP) 지시서를 완제품 지시서의 전공정 추적에 연결한다.
 //    반제품이 아직 재고 입고 전(재고 0)이라 출고(재고 차감)는 하지 않고, 투입 자재 기록에
 //    BTP 코드 + 지시서 LOT만 남긴다 → 추적 화면에 BTP 지시번호가 함께 표시된다.
+// ✅ [2026-12-25] 현장 재공 투입: 작업지시 없이 현장으로 출고된 자재(예: 2.6 와이어 남은 6.9kg)를 작업지시에 연결.
+//   재고는 이미 출고 때 빠졌으므로 다시 빼지 않고 투입 기록(WO_MAT)만 남긴다 → LOT 추적·소요량 비교에 잡힌다.
+//   연결 가능량 = 그 자재·LOT의 '작업지시 없는 출고' 합계 − 이미 재공으로 연결한 합계
+function woFloorWIPPool(code){
+  const noWo = t => t.code === code && t.type === 'omt' && !/작업지시|WO\d{6}/.test(String(t.note || ''));
+  const out = {}; (txLog || []).filter(noWo).forEach(t => { const k = t.lot || ''; out[k] = (out[k] || 0) + (+t.qty || 0); });
+  (WO_MAT || []).filter(m => m.code === code && /현장 재공/.test(String(m.note || m.user || ''))).forEach(m => { const k = m.lot || ''; out[k] = (out[k] || 0) - (+m.qty || 0); });
+  return Object.entries(out).filter(([, q]) => q > 1e-9).map(([lot, q]) => ({lot, q: +q.toFixed(3)}));
+}
+async function woAddFloorWIP(){
+  const t = woTraceTarget; if (!t) return;
+  const bom = (BOM || []).filter(b => b.productCode === t.code && !['BTP', 'TP'].includes(String(b.materialCat || '').toUpperCase()));
+  const def = (bom.find(b => /COIL|WIRE/i.test(b.materialName || '')) || bom[0] || {}).materialCode || '';
+  const code = (prompt(`🏭 현장 재공 투입 — ${t.orderNo} ${t.name}\n\n자재 코드를 입력하세요${bom.length ? '\nBOM: ' + bom.map(b => b.materialCode + ' ' + (b.materialName || '')).join(' / ') : ''}`, def) || '').trim();
+  if (!code) return;
+  const it = allRows().find(r => r.code === code && !['TP', 'BTP'].includes(String(r.cat || '').toUpperCase())); if (!it) { alert('자재 코드를 찾을 수 없습니다: ' + code); return; }
+  const pool = woFloorWIPPool(code);
+  const lot = (prompt(`${it.name}\n현장 출고(작업지시 없음) 기록에서 남은 양:\n${pool.length ? pool.map(p => `· LOT ${p.lot || '(없음)'} — ${p.q} ${it.unit}`).join('\n') : '· 기록 없음'}\n\n투입할 LOT`, (pool[0] || {}).lot || '') || '').trim();
+  const cap = (pool.find(p => p.lot === lot) || {}).q;
+  const v = prompt(`투입 수량 (${it.unit})${cap != null ? `\n현장 출고 기록 남은 양: ${cap} ${it.unit}` : '\n⚠️ 이 LOT의 현장 출고 기록이 없습니다'}`, ''); if (v === null) return;
+  const qty = parseFloat(String(v).replace(',', '.')); if (!(qty > 0)) { alert('수량을 입력해주세요.'); return; }
+  if (cap != null && qty > cap + 1e-9 && !confirm(`현장 출고 기록(${cap} ${it.unit})보다 많습니다. 그래도 연결할까요?`)) return;
+  if (cap == null && !confirm('이 LOT은 작업지시 없이 현장으로 출고된 기록이 없습니다.\n재고에서 빠지지 않은 자재라면 [📤 일괄 출고]로 투입하세요.\n\n그래도 재고 차감 없이 연결할까요?')) return;
+  const body = {workOrderId: t.id, orderNo: t.orderNo, productCode: t.code, code: it.code, name: it.name, cat: String(it.cat || '').toUpperCase(), unit: it.unit || '', lot, qty, note: '현장 재공 (재고 차감 없음)', token: ADMIN_TOKEN, user: (CURRENT_USER || '') + ' · 현장 재공'};
+  const res = await api('addWOMaterial', body);
+  if (!res || !res.ok) { alert('연결 실패: ' + (res && res.error || '네트워크 오류')); return; }
+  WO_MAT.push({id: res.id, ...body});
+  renderWOTraceLists(); renderWOMatBrowse();
+  alert(`✅ ${t.orderNo}에 ${it.name} LOT ${lot || '(없음)'} ${qty} ${it.unit}을 현장 재공으로 연결했습니다 (재고 변화 없음).`);
+}
 async function woLinkBTP(btpWoId) {
   const t = woTraceTarget; if (!t) return;
   const b = WO.find(w => String(w.id) === String(btpWoId)); if (!b) return;
