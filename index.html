@@ -677,7 +677,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="fh" style="color:#0f766e">🔖 자재 LOT 라벨 인쇄 / In nhãn LOT NVL <span style="font-size:12.5px;font-weight:500;color:#5D6977">— 수입검사 <b>합격</b>한 LOT만 나옵니다 / Chỉ LOT đã đạt kiểm tra đầu vào</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
         <div class="sw" style="flex:1;min-width:240px"><span class="si">🔍</span><input id="lbl-q" placeholder="코드 · 품명 · LOT / Mã · Tên · LOT" oninput="renderLblList()"></div>
-        <select id="lbl-days" onchange="renderLblList()" style="padding:8px;border:1px solid #DCE1E7;border-radius:8px"><option value="30">최근 30일</option><option value="90">최근 90일</option><option value="365">최근 1년</option><option value="0">전체 / Tất cả</option></select>
+        <label style="display:flex;gap:5px;align-items:center;font-size:13.5px;font-weight:700;color:#0f766e;cursor:pointer;white-space:nowrap"><input type="checkbox" id="lbl-stock" checked onchange="renderLblList()" style="width:auto;margin:0"> 재고 있는 LOT만 / Chỉ LOT còn tồn</label>
+        <select id="lbl-days" onchange="renderLblList()" style="padding:8px;border:1px solid #DCE1E7;border-radius:8px"><option value="30">최근 30일</option><option value="90">최근 90일</option><option value="365" selected>최근 1년</option><option value="0">전체 / Tất cả</option></select>
       </div>
       <div id="lbl-list"></div>
       <div style="font-size:12px;color:#8A95A3;margin-top:8px">검사에 불합격했거나 아직 검사하지 않은 LOT는 나오지 않습니다. 검사 등록은 🔬 품질관리 탭에서 합니다. / LOT chưa kiểm tra hoặc không đạt sẽ không hiển thị.</div>
@@ -2597,13 +2598,17 @@ function renderLblList(){
   const el = document.getElementById('lbl-list'); if (!el) return;
   const q = ((document.getElementById('lbl-q') || {}).value || '').toLowerCase().trim(), days = +((document.getElementById('lbl-days') || {}).value || 30);
   const cut = days ? Date.now() - days * 864e5 : 0, esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const rows = (QC || []).filter(r => (r.inspType === '수입검사' || (r.inspType === '출하검사' && String(r.cat || '').toUpperCase() === 'BTP')) && r.result === '합격' &&   // ✅ [2026-12-23] 반제품 출하검사 합격 LOT도 라벨 (MES 완제품 공정에서 반제품 LOT 스캔)
+  // ✅ [2026-12-25] 기본은 지금 재고가 남아 있는 LOT만 (다 쓴 LOT은 숨김) + 남은 수량 표시
+  const onlyStock = (document.getElementById('lbl-stock') || {checked: true}).checked;
+  const rem = {}; try { buildActiveLotRows().forEach(l => { if (l.lot && l.lot !== '__nolot__' && l.remain > 0) { const k = l.code + '|' + String(l.lot).toUpperCase(), k2 = l.code + '|' + qcLotBase(String(l.lot)).toUpperCase(); rem[k] = (rem[k] || 0) + l.remain; if (k2 !== k) rem[k2] = (rem[k2] || 0) + l.remain; } }); } catch (e) {}
+  const remOf = r => rem[r.code + '|' + String(r.lot || '').toUpperCase()];
+  const rows = (QC || []).filter(r => (!onlyStock || remOf(r) > 0) && (r.inspType === '수입검사' || (r.inspType === '출하검사' && String(r.cat || '').toUpperCase() === 'BTP')) && r.result === '합격' &&   // ✅ [2026-12-23] 반제품 출하검사 합격 LOT도 라벨 (MES 완제품 공정에서 반제품 LOT 스캔)
     (!cut || new Date(r.inspDate || 0).getTime() >= cut)
     && (!q || [r.code, r.name, r.lot].some(v => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => String(b.inspDate || '').localeCompare(String(a.inspDate || ''))).slice(0, 200);
-  el.innerHTML = rows.length ? `<div class="tw"><table><thead><tr><th>검사일 / Ngày KT</th><th>품명 / Tên</th><th>코드 / Mã</th><th>LOT</th><th style="text-align:right">수량 / SL</th><th></th></tr></thead><tbody>${
+  el.innerHTML = rows.length ? `<div class="tw"><table><thead><tr><th>검사일 / Ngày KT</th><th>품명 / Tên</th><th>코드 / Mã</th><th>LOT</th><th style="text-align:right">검사 수량 / SL KT</th><th style="text-align:right">현재 재고 / Tồn</th><th></th></tr></thead><tbody>${
     rows.map(r => `<tr><td style="white-space:nowrap">${esc(String(r.inspDate || '').slice(0, 10))}</td><td>${esc(r.name)}</td><td style="font-family:monospace;font-size:12px">${esc(r.code)}</td>
-      <td style="font-family:monospace;font-size:12px;color:#1d4ed8;font-weight:700">${esc(r.lot || '-')}</td><td style="text-align:right">${r.totalQty ? Number(r.totalQty).toLocaleString() : '-'}</td>
+      <td style="font-family:monospace;font-size:12px;color:#1d4ed8;font-weight:700">${esc(r.lot || '-')}</td><td style="text-align:right">${r.totalQty ? Number(r.totalQty).toLocaleString() : '-'}</td><td style="text-align:right;font-weight:700;color:#0f766e">${remOf(r) > 0 ? (+remOf(r).toFixed(3)).toLocaleString() : '-'}</td>
       <td><button onclick="printQCLotQR(${r.id})" style="padding:6px 14px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap">🔖 라벨 인쇄</button></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">${(QC || []).length ? '조건에 맞는 합격 LOT가 없습니다 / Không có LOT phù hợp' : '⏳ 불러오는 중… / Đang tải…'}</div>`;
 }
@@ -6078,6 +6083,9 @@ async function submitQC() {
           : '⚠️ 검사 기록은 저장했지만 LOT 지정(재고 조정)이 실패했습니다: ' + ((r1 && r1.error) || (r2 && r2.error) || '응답 없음'));
       } else alert(`✅ 수입검사 기록만 저장했습니다 (재고 변경 없음).${noLot === 0 ? '\n\nLOT 없는 재고가 없어 LOT 지정은 하지 않았습니다.' : ''}`);
     } else if (qcSkipInbound) alert('✅ 출하검사 기록만 저장했습니다 (재고는 변경하지 않음).');
+    // 🔖 [2026-12-25] 수입검사 합격 저장 직후 바로 라벨 인쇄 (라벨 인쇄 탭에서 찾지 않아도 됨)
+    if (QC_SITE !== 'HQ' && isNew && inspType === '수입검사' && result === '합격' && res && res.id && (QC || []).some(q => q.id === res.id)
+      && confirm('🔖 이 LOT 라벨을 지금 인쇄할까요? / In nhãn LOT này ngay?\n\n' + (body.code || '') + ' · ' + (body.lot || ''))) printQCLotQR(res.id);
   } finally {
     guard.release();
   }
