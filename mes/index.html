@@ -172,10 +172,14 @@ const PIN_KEEP_MS = 12 * 3600e3;
 function pinOKMap(){ try { return JSON.parse(LS.get('mes_pinok', '{}')) || {}; } catch (e) { return {}; } }
 async function pinLoad(){ try { const r = await sb.rpc('worker_pin_status'); if (!r.error) M.pins = new Set((r.data || []).map(x => x.worker_code)); M.pinAt = {}; (r.data || []).forEach(x => M.pinAt[x.worker_code] = x.set_at); } catch (e) {} }
 async function pickWorker(code){ if (!(await workerPin(code))) return; S.worker = code; LS.set('mes_worker', code); render(); }
+const _pinOpen = new Set();
 function workerPin(code){
   if (!code || !M.pins || !M.pins.has(code)) return Promise.resolve(true);
   const ok = pinOKMap(); if (ok[code] && ok[code] > Date.now()) return Promise.resolve(true);
-  return new Promise(res => {
+  // ✅ [2026-12-25] PIN 창이 이미 떠 있는데 저장을 또 누르면(여러 번 터치) 그 요청은 버린다 — 같은 기록이 여러 건 저장되던 문제 (예방보전 6건·패트롤 2건)
+  if (_pinOpen.has(code)) return Promise.resolve(false);
+  _pinOpen.add(code);
+  return new Promise(res0 => { const res = v => { _pinOpen.delete(code); res0(v); };
     const ov = document.createElement('div'); ov.className = 'ov'; ov.style.zIndex = 80; let pin = '', busy = false;
     const draw = (msg, bad) => { ov.innerHTML = `<div class="box" style="max-width:320px;text-align:center">
       <div style="font-size:15px;font-weight:800">🔒 ${E(workName(code))}</div><div class="muted" style="margin:2px 0 10px">PIN 4자리를 입력하세요 / Nhập mã PIN 4 số</div>
@@ -1116,7 +1120,10 @@ function pmForm(id){
     <div style="text-align:right;margin-top:10px"><button class="btn pri big" onclick="pmSave(${it.id})">💾 저장 / Lưu</button></div></div>`; };
   window.PMF = st; st.draw = () => { st.r = PMF.r; st.dt = PMF.dt; draw(); }; draw();
 }
-async function pmSave(id){
+// ✅ [2026-12-25] 저장을 여러 번 누르면 PIN 확인 뒤 한꺼번에 여러 건 저장돼 다음 예정일이 몇 주기씩 밀리던 문제 → 한 번만
+let _pmBusy = false;
+async function pmSave(id){ if (_pmBusy) return; _pmBusy = true; try { return await pmSave_(id); } finally { _pmBusy = false; } }
+async function pmSave_(id){
   const it = (M.pm || []).find(x => x.id === id), f = window.PMF || {}; if (!it) return;
   if (!f.r) { alert('결과(OK/NG)를 고르세요.\nChọn kết quả.'); return; }
   if (f.r === 'NG' && !String(f.a || '').trim()) { alert('NG면 조치 내용을 적어야 합니다.\nNG phải ghi biện pháp xử lý.'); return; }
