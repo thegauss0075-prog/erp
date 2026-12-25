@@ -3970,7 +3970,7 @@ async function renderPlan(opts){
   opts = opts || {}; const el = document.getElementById('plan-body'); if (!el) return;
   const tok = PL.tok = (PL.tok || 0) + 1;
   if (!opts.local) { if (!PL.loaded) el.innerHTML = '<div class="empty">⏳ 불러오는 중…</div>';
-    await Promise.all([loadWO().catch(() => {}), loadVNCPO(true).catch(() => {}), PL.mode === 'daily' ? loadQC().catch(() => {}) : null, plLoad().catch(e => { PL.err = String(e.message || e); })]); }
+    await Promise.all([loadWO().catch(() => {}), loadVNCPO(true).catch(() => {}), PL.mode === 'daily' ? loadQC().catch(() => {}) : null, (BOM && BOM.length) ? null : loadBOM().catch(() => {}), plLoad().catch(e => { PL.err = String(e.message || e); })]); }
   if (tok !== PL.tok) return;   // 더 늦게 시작한 그리기가 있으면 이 결과는 버린다
   if (PL.mode === 'daily') {
     // ✅ [2026-11-23] 생산일보는 MES 조회를 기다리는 동안 화면이 그대로라 "클릭이 안 된다"처럼 보였다 → 탭과 '불러오는 중'을 먼저 그린다
@@ -3989,7 +3989,10 @@ async function renderPlan(opts){
   const codes = [...new Set([...Object.keys(dem), ...plans.filter(p => days.includes(p.date) || p.date >= today).map(p => p.code)])];
   const rows = codes.map(c => { const it = itemOf(c) || {}, d = dem[c] || {rem: 0, due: ''}, stock = +it.cur || 0, fut = plans.filter(p => p.code === c && p.date >= today).reduce((a, p) => a + (+p.qty || 0), 0);
     const pr = days.reduce((a, x) => a + planOf(c, x), 0), pDone = days.filter(x => x <= today).reduce((a, x) => a + planOf(c, x), 0), aDone = days.filter(x => x <= today).reduce((a, x) => a + actOf(c, x), 0);
-    return {c, name: it.name || d.name || c, due: d.due, rem: d.rem, stock, ow: openWO(c), fut, need: Math.max(0, d.rem - stock - Math.max(fut, openWO(c))), pr, pDone, aDone}; })
+    // ✅ [2026-12-25] 보유 재고(BOM 기준)로 생산 가능 수량 — 생산 가능 수량 화면(capCalc)과 같은 계산. 병목 자재 함께 표시
+    let cap = null; try { cap = typeof capCalc === 'function' ? capCalc(c, 'TP') : null; } catch (e) {}
+    const futN = Math.max(0, fut - openWO(c));   // 오늘 이후 계획 중 아직 작업지시가 없는 수량 (발행된 지시는 자재가 이미 출고됨)
+    return {c, name: it.name || d.name || c, due: d.due, rem: d.rem, stock, ow: openWO(c), fut, futN, cap, need: Math.max(0, d.rem - stock - Math.max(fut, openWO(c))), pr, pDone, aDone}; })
     .sort((a, b) => (b.need > 0) - (a.need > 0) || b.rem - a.rem || a.name.localeCompare(b.name));
   const n = v => v ? (+v).toLocaleString() : '';
   const dl = ['월','화','수','목','금','토','일'], md = d => d.slice(5).replace('-', '/');
@@ -4019,21 +4022,31 @@ async function renderPlan(opts){
       ${kpi('미계획 품목', short.length + '개', short.length ? '미계획 수량 ' + n(short.reduce((a, r) => a + r.need, 0)) : '모든 PO 잔량 계획 완료', short.length ? '#B91C1C' : '#15803D')}</div>
     <div class="pl-legend"><span><i style="background:#EEF2FF;border:1px solid #C7D2FE"></i>계획 칸에 수량 입력 → Enter 또는 다른 칸 클릭 시 저장${plCan() ? '' : ' (입력은 관리자 로그인 필요)'}</span><span>실적: <b class="ok">계획 달성</b> · <b class="part">일부 달성</b> · <b class="miss">0 미달성</b></span><span title="PO 잔량 − 재고 − max(오늘 이후 계획, 진행 중 작업지시)">미계획 = PO 잔량 − 재고 − 계획·작업지시</span></div>
     <div class="pl-tw"><table class="pl-t"><thead>
-      <tr class="grp"><th class="stk" colspan="1" style="text-align:left">품목</th><th colspan="4" style="text-align:center">주문·재고 현황</th><th colspan="7" style="text-align:center">1주차 · ${wk(0)}</th><th colspan="7" class="wk" style="text-align:center">2주차 · ${wk(1)}</th><th colspan="2" style="text-align:center">기간 합계</th></tr>
-      <tr><th class="stk" style="min-width:180px;text-align:left">품명 / 품목코드</th><th class="num">PO 잔량</th><th class="num">재고<div class="pl-sub" style="font-weight:400">진행 지시</div></th><th style="text-align:center">미계획</th><th style="text-align:center">구분</th>${head}<th class="num">기간 합계</th><th></th></tr></thead><tbody>
+      <tr class="grp"><th class="stk" colspan="1" style="text-align:left">품목</th><th colspan="5" style="text-align:center">주문·재고 현황</th><th colspan="7" style="text-align:center">1주차 · ${wk(0)}</th><th colspan="7" class="wk" style="text-align:center">2주차 · ${wk(1)}</th><th colspan="2" style="text-align:center">기간 합계</th></tr>
+      <tr><th class="stk" style="min-width:180px;text-align:left">품명 / 품목코드</th><th class="num">PO 잔량</th><th class="num">재고<div class="pl-sub" style="font-weight:400">진행 지시</div></th><th class="num" title="지금 자재 재고(BOM 기준)로 더 만들 수 있는 수량 · 반제품 재고와 반제품 자재 포함">생산 가능<div class="pl-sub" style="font-weight:400">보유 자재 기준</div></th><th style="text-align:center">미계획</th><th style="text-align:center">구분</th>${head}<th class="num">기간 합계</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr class="pl-pr"><td class="stk" rowspan="2"><div style="font-weight:600;color:var(--ink)">${hqE(r.name)}</div><div class="pl-sub" style="font-family:ui-monospace,monospace">${hqE(r.c)}</div></td>
       <td class="num" rowspan="2">${n(r.rem) || '–'}</td>
       <td class="num" rowspan="2">${n(r.stock) || '–'}${r.ow ? `<div class="pl-sub" style="color:var(--acc)">지시 ${n(r.ow)}</div>` : ''}</td>
+      <td class="num" rowspan="2">${plCapCell(r)}</td>
       <td style="text-align:center" rowspan="2">${r.need ? `<span class="pl-pill bad">${n(r.need)}</span>` : '<span class="pl-pill good">충족</span>'}</td>
       <td class="pl-lab">계획</td>${days.map((d, i) => pCell(r, d, i)).join('')}
       <td class="num" style="color:var(--acc);font-weight:700">${n(r.pr) || '–'}</td>
       <td rowspan="2">${plCan() && r.fut > r.ow ? `<button class="pl-act" onclick="plWO('${hqE(r.c)}')" title="오늘 이후 계획 중 작업지시가 없는 수량으로 작업지시를 발행합니다">작업지시 발행</button>` : ''}</td></tr>
       <tr class="pl-ar"><td class="pl-lab">실적</td>${days.map((d, i) => aCell(r, d, i)).join('')}
-      <td class="num"><span class="${r.pDone ? (r.aDone >= r.pDone ? 'ok' : 'part') : ''}">${n(r.aDone) || '–'}</span>${r.pDone ? `<div class="pl-sub">계획 ${n(r.pDone)} 중</div>` : ''}</td></tr>`).join('') || `<tr><td colspan="${days.length + 7}" class="empty">고객 PO 잔량과 생산계획이 없습니다.</td></tr>`}
+      <td class="num"><span class="${r.pDone ? (r.aDone >= r.pDone ? 'ok' : 'part') : ''}">${n(r.aDone) || '–'}</span>${r.pDone ? `<div class="pl-sub">계획 ${n(r.pDone)} 중</div>` : ''}</td></tr>`).join('') || `<tr><td colspan="${days.length + 8}" class="empty">고객 PO 잔량과 생산계획이 없습니다.</td></tr>`}
     </tbody><tfoot>
-      <tr><td class="stk">합계</td><td></td><td></td><td></td><td class="pl-lab">계획</td>${days.map((d, i) => `<td class="${cls(d, i)}" style="text-align:center;color:var(--acc)">${n(totP(d))}</td>`).join('')}<td class="num" style="color:var(--acc)">${n(pr2)}</td><td></td></tr>
-      <tr><td class="stk"></td><td></td><td></td><td></td><td class="pl-lab">실적</td>${days.map((d, i) => { const p = totP(d), a = totA(d); return `<td class="${cls(d, i)}" style="text-align:center"><span class="${a ? (a >= p ? 'ok' : 'part') : ''}">${n(a)}</span></td>`; }).join('')}<td class="num">${n(sA)}</td><td></td></tr>
+      <tr><td class="stk">합계</td><td></td><td></td><td></td><td></td><td class="pl-lab">계획</td>${days.map((d, i) => `<td class="${cls(d, i)}" style="text-align:center;color:var(--acc)">${n(totP(d))}</td>`).join('')}<td class="num" style="color:var(--acc)">${n(pr2)}</td><td></td></tr>
+      <tr><td class="stk"></td><td></td><td></td><td></td><td></td><td class="pl-lab">실적</td>${days.map((d, i) => { const p = totP(d), a = totA(d); return `<td class="${cls(d, i)}" style="text-align:center"><span class="${a ? (a >= p ? 'ok' : 'part') : ''}">${n(a)}</span></td>`; }).join('')}<td class="num">${n(sA)}</td><td></td></tr>
     </tfoot></table></div></div>`;
+}
+// 생산계획 '생산 가능' 칸: 보유 자재로 만들 수 있는 수량 + 병목 자재, 오늘 이후 계획(작업지시 미발행분)보다 적으면 부족 수량
+function plCapCell(r){
+  const c = r.cap; if (!c) return '<span class="pl-sub" title="BOM이 없어 계산할 수 없습니다">BOM 없음</span>';
+  const n = v => (+v || 0).toLocaleString(), short = Math.max(0, r.futN - c.can);
+  const neck = (c.neck || []).map(m => m.b.materialName || m.b.materialCode).filter(Boolean).slice(0, 2).join(', ');
+  return `<span style="cursor:pointer;font-weight:700;color:${c.can > 0 ? (short ? '#B45309' : '#15803D') : '#B91C1C'}" onclick="openCapacity()" title="병목 자재: ${hqE(neck)}\n클릭하면 자재별 상세">${n(c.can)}</span>`
+    + (neck ? `<div class="pl-sub" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto" title="병목 자재 (가장 먼저 떨어지는 자재)">${hqE(neck)}</div>` : '')
+    + (short ? `<div class="pl-sub" style="color:#B91C1C;font-weight:600" title="오늘 이후 계획 중 작업지시가 없는 ${n(r.futN)}개 대비">계획 대비 ${n(short)} 부족</div>` : '');
 }
 function plCss(){
   return `<style>
