@@ -691,7 +691,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="fh in">📥 자재 입고 등록 / Nhập kho Nguyên Vật Liệu</div>
       <div class="fr ac-wrap" style="margin-bottom:12px">
         <label>품목 검색 (코드·품명) / Tìm kiếm NVL</label>
-        <input id="in-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearch('in')" onkeydown="acKey(event,'in')">
+        <input id="in-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearch('in')" onkeydown="acKey(event,'in')">
         <div class="ac-drop" id="in-drop"></div>
       </div>
       <div class="form-grid">
@@ -735,7 +735,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="fh out-mat">📤 자재 출고 등록 / Xuất kho Nguyên Vật Liệu</div>
       <div class="fr ac-wrap" style="margin-bottom:12px">
         <label>품목 검색 (코드·품명) / Tìm kiếm NVL</label>
-        <input id="omt-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearch('omt')" onkeydown="acKey(event,'omt')">
+        <input id="omt-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearch('omt')" onkeydown="acKey(event,'omt')">
         <div class="ac-drop" id="omt-drop"></div>
       </div>
       <div class="form-grid">
@@ -782,7 +782,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div class="fh" style="color:#3730a3">📦 완제품 입고 등록 / Nhập kho Thành Phẩm</div>
       <div class="fr ac-wrap" style="margin-bottom:12px">
         <label>품목 검색 (완제품·반제품) / Tìm kiếm TP</label>
-        <input id="tp-in-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearch('tp-in')" onkeydown="acKey(event,'tp-in')">
+        <input id="tp-in-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearch('tp-in')" onkeydown="acKey(event,'tp-in')">
         <div class="ac-drop" id="tp-in-drop"></div>
       </div>
       <div class="form-grid">
@@ -813,7 +813,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <div style="background:#FEF3C7;color:#92400E;border-radius:8px;padding:8px 12px;font-size:12.5px;margin:-4px 0 12px">솔루엠·본사로 출고되는 <b>정식 출고</b>는 <a href="javascript:void 0" onclick="go('ship')" style="font-weight:700">🚚 출고 탭 → 출고 예정</a>에서 등록하세요. 이 화면은 NG 창고 이동·반제품 출고·급한 샘플용입니다 (이중 출고 주의).<br><span style="color:#B45309">Xuất chính thức cho Solum / HQ: dùng tab 🚚 Xuất hàng → Kế hoạch xuất. Màn hình này dùng cho chuyển NG, xuất BTP, mẫu gấp.</span></div>
       <div class="fr ac-wrap" style="margin-bottom:12px">
         <label>품목 검색 (완제품·반제품) / Tìm kiếm TP</label>
-        <input id="otp-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearch('otp')" onkeydown="acKey(event,'otp')">
+        <input id="otp-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearch('otp')" onkeydown="acKey(event,'otp')">
         <div class="ac-drop" id="otp-drop"></div>
       </div>
       <div class="form-grid">
@@ -888,7 +888,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
           <label style="margin:0;font-size:12px;color:#666;font-weight:600">② 품목 검색 (코드·품명) / Tìm kiếm</label>
           <button type="button" onclick="openAddNGItem()" style="padding:4px 12px;border-radius:6px;border:1px solid #991b1b;background:#fff1f2;color:#991b1b;font-size:12px;cursor:pointer;font-weight:700;white-space:nowrap">➕ 신규 품목 추가</button>
         </div>
-        <input id="ngi-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearchNG('ngi')" onkeydown="acKeyNG(event,'ngi')">
+        <input id="ngi-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearchNG('ngi')" onkeydown="acKeyNG(event,'ngi')">
         <div class="ac-drop" id="ngi-drop"></div>
       </div>
 
@@ -937,7 +937,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <!-- 품목 검색 -->
       <div class="fr ac-wrap" style="margin-bottom:12px">
         <label>② 품목 검색 (코드·품명) / Tìm kiếm</label>
-        <input id="ngo-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearchNG('ngo')" onkeydown="acKeyNG(event,'ngo')">
+        <input id="ngo-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearchNG('ngo')" onkeydown="acKeyNG(event,'ngo')">
         <div class="ac-drop" id="ngo-drop"></div>
       </div>
 
@@ -1071,7 +1071,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <div class="ov-fr">
       <label>품목 검색 (완제품·반제품) *</label>
       <div class="ac-wrap">
-        <input id="wo-item-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearchWO()" onkeydown="acKeyWO(event)">
+        <input id="wo-item-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearchWO()" onkeydown="acKeyWO(event)">
         <div id="wo-item-drop" class="ac-drop"></div>
       </div>
     </div>
@@ -1080,7 +1080,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <div class="ov-fr" id="wo-maker-row" style="display:none;background:#fffbeb;border-radius:8px;padding:8px 10px;border-left:3px solid #b45309">
       <label style="font-weight:700;color:#92400e">⚠️ CORE 제조사 * (기본값 없음 — 반드시 직접 선택해야 합니다)</label>
       <select id="wo-maker" onchange="updateWOLotPreview()">
-        <option value="">-- 제조사를 선택하세요 --</option>
+        <option value="">-- 제조사를 선택하세요 / Chọn nhà sản xuất --</option>
         <option value="C">CHANGSUNG</option>
         <option value="P">POCO</option>
         <option value="E">ELECTRO M</option>
@@ -1200,37 +1200,37 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
 <!-- 품질검사 추가/수정 모달 -->
 <div class="ov-bg" id="qc-add-ov">
   <div class="ov-box" style="max-height:90vh;overflow-y:auto;max-width:640px">
-    <h3 id="qc-add-title">➕ 품질검사 기록 추가</h3>
+    <h3 id="qc-add-title">➕ 품질검사 기록 추가 / Thêm kết quả kiểm tra</h3>
     <div class="ov-fr">
-      <label>검사유형 *</label>
+      <label>검사유형 * / Loại kiểm tra</label>
       <select id="qc-type" onchange="onQCTypeChange()">
-        <option value="수입검사">수입검사 (원자재 입고 시)</option>
-        <option value="공정검사">공정검사 (생산 중)</option>
-        <option value="출하검사">출하검사 (출고 전)</option>
+        <option value="수입검사">수입검사 (원자재 입고 시) / Kiểm tra đầu vào</option>
+        <option value="공정검사">공정검사 (생산 중) / Kiểm tra công đoạn</option>
+        <option value="출하검사">출하검사 (출고 전) / Kiểm tra xuất hàng</option>
       </select>
     </div>
     <div class="ov-fr" id="qc-item-search-wrap">
-      <label>품목 검색 *</label>
+      <label>품목 검색 * / Tìm vật tư·sản phẩm</label>
       <div class="ac-wrap">
-        <input id="qc-item-q" placeholder="코드 또는 품명 입력..." autocomplete="off" oninput="acSearchQC()" onkeydown="acKeyQC(event)">
+        <input id="qc-item-q" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off" oninput="acSearchQC()" onkeydown="acKeyQC(event)">
         <div id="qc-item-drop" class="ac-drop"></div>
       </div>
     </div>
     <div class="ov-fr" id="qc-wo-search-wrap" style="display:none;background:#f0fdf4;border-radius:8px;padding:8px 10px;border-left:3px solid #166534">
-      <label>완료된 작업지시 검색 * — 선택하면 품목·LOT·수량이 자동으로 입력됩니다</label>
+      <label>완료된 작업지시 검색 * — 선택하면 품목·LOT·수량이 자동으로 입력됩니다<br><span style="color:#64748b">Tìm lệnh sản xuất đã xong — chọn để tự điền sản phẩm·LOT·số lượng</span></label>
       <div class="ac-wrap">
-        <input id="qc-wo-search-q" placeholder="지시번호·코드·품명 입력..." autocomplete="off" oninput="acSearchQCWO()" onkeydown="acKeyQCWO(event)">
+        <input id="qc-wo-search-q" placeholder="지시번호·코드·품명 입력... / Số lệnh·mã·tên" autocomplete="off" oninput="acSearchQCWO()" onkeydown="acKeyQCWO(event)">
         <div id="qc-wo-search-drop" class="ac-drop"></div>
       </div>
     </div>
-    <div class="ov-fr"><label>품목코드</label><input id="qc-code" readonly style="background:#f5f6f8;color:#888"></div>
-    <div class="ov-fr"><label>품명</label><input id="qc-name" readonly style="background:#f5f6f8;color:#888"></div>
+    <div class="ov-fr"><label>품목코드 / Mã</label><input id="qc-code" readonly style="background:#f5f6f8;color:#888"></div>
+    <div class="ov-fr"><label>품명 / Tên</label><input id="qc-name" readonly style="background:#f5f6f8;color:#888"></div>
     <div id="qc-grade-box" style="display:none;margin:-2px 0 10px"></div>
     <div id="qc-meas-box" style="display:none;margin:-2px 0 10px"></div>
     <div class="ov-fr" id="qc-core-maker-wrap" style="display:none;background:#fffbeb;border-radius:8px;padding:8px 10px;border-left:3px solid #b45309">
-      <label style="font-weight:700;color:#92400e">CORE 제조사 * — 분류용 (LOT은 이 제조사가 보낸 실제 LOT을 직접 입력하세요)</label>
+      <label style="font-weight:700;color:#92400e">CORE 제조사 * — 분류용 (LOT은 이 제조사가 보낸 실제 LOT을 직접 입력하세요)<br><span style="font-weight:500">Nhà sản xuất CORE — nhập đúng LOT thực tế của nhà sản xuất</span></label>
       <select id="qc-core-maker">
-        <option value="">-- 제조사를 선택하세요 --</option>
+        <option value="">-- 제조사를 선택하세요 / Chọn nhà sản xuất --</option>
         <option value="C">CHANGSUNG</option>
         <option value="P">POCO</option>
         <option value="E">ELECTRO M</option>
@@ -1242,32 +1242,32 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
       <input id="qc-lot" placeholder="예: TGGOCPV">
     </div>
     <div class="ov-fr" id="qc-wo-link-wrap">
-      <label>연결할 작업지시 (선택)</label>
-      <select id="qc-wo"><option value="">연결 안 함</option></select>
+      <label>연결할 작업지시 (선택) / Liên kết lệnh sản xuất</label>
+      <select id="qc-wo"><option value="">연결 안 함 / Không liên kết</option></select>
     </div>
     <div class="ov-fr" id="qc-total-wrap" style="display:none;background:#eff6ff;border-radius:8px;padding:8px 10px;border-left:3px solid #1d4ed8">
       <label id="qc-total-label">총 입고수량 * (합격 시 이 수량만큼 자동으로 입고 처리되어 재고가 늘어납니다)</label>
       <input id="qc-total-qty" type="number" placeholder="0">
       <div id="qc-rolls-wrap" style="display:none;margin-top:8px">
         <label>🧵 롤별 중량 (와이어 · 롤 단위 입고) — 쉼표로 구분, 예: 101.2, 100.8, 102.0 <span style="color:#64748b">/ Khối lượng từng cuộn</span></label>
-        <input id="qc-rolls" placeholder="비워 두면 LOT 전체로 1건 입고" oninput="qcRollsInput()">
+        <input id="qc-rolls" placeholder="비워 두면 LOT 전체로 1건 입고 / Để trống = nhập 1 lần cả LOT" oninput="qcRollsInput()">
         <div id="qc-rolls-info" style="font-size:12px;color:#1d4ed8;margin-top:3px"></div>
       </div>
       <label id="qc-exist-wrap" style="display:none;margin-top:8px;font-size:12.5px;color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;padding:6px 8px;cursor:pointer">
         <input type="checkbox" id="qc-exist" style="vertical-align:middle"> 📦 <b>이미 창고에 있는 재고</b> (라벨·LOT 등록용) — 재고는 늘리지 않고, <b>LOT 없는 재고</b>를 이 LOT으로 바꿉니다 <span style="color:#64748b">/ Hàng đã có trong kho — không nhập thêm</span></label>
     </div>
     <div class="ov-fr" id="qc-expiry-wrap" style="display:none"><label>⏳ 유효기간 (에폭시·솔더·접착제 등 기한 있는 자재만 · 라벨에 인쇄되고 MES에서 기한 지난 LOT은 투입이 막힙니다)</label><input id="qc-expiry" type="date"></div>
-    <div class="ov-fr"><label>샘플수량 * (검사용 — 재고에는 반영되지 않습니다)</label><input id="qc-sample" type="number" placeholder="0"></div>
-    <div class="ov-fr"><label>불량수량 *</label><input id="qc-defect" type="number" placeholder="0" oninput="suggestQCResult()"></div>
+    <div class="ov-fr"><label>샘플수량 * (검사용 — 재고에는 반영되지 않습니다) / Số mẫu (không tính vào tồn kho)</label><input id="qc-sample" type="number" placeholder="0"></div>
+    <div class="ov-fr"><label>불량수량 * / Số lượng lỗi</label><input id="qc-defect" type="number" placeholder="0" oninput="suggestQCResult()"></div>
     <div class="ov-fr">
-      <label>판정 *</label>
+      <label>판정 * / Kết quả</label>
       <select id="qc-result">
-        <option value="합격">합격</option>
-        <option value="조건부합격">조건부합격</option>
-        <option value="불합격">불합격</option>
+        <option value="합격">합격 / Đạt</option>
+        <option value="조건부합격">조건부합격 / Đạt có điều kiện</option>
+        <option value="불합격">불합격 / Không đạt</option>
       </select>
     </div>
-    <div class="ov-fr"><label>검사자 (선택)</label><input id="qc-inspector" placeholder="선택사항"></div>
+    <div class="ov-fr"><label>검사자 (선택) / Người kiểm tra</label><input id="qc-inspector" placeholder="선택사항 / Không bắt buộc"></div>
     <div class="ov-fr">
       <label id="qc-attachment-label">첨부파일 (선택) — 특성 데이터, 검사성적서 등</label>
       <input id="qc-attachment" type="file" onchange="updateQCAttachCountLabel();qcTesterAuto(this.files[0])">
@@ -1278,7 +1278,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
          출하검사 성적서를 함께 첨부해야 하는 경우를 위한 칸. 수입검사는 여전히
          첨부 1개 그대로(onQCTypeChange에서 출하검사일 때만 보여줌). -->
     <div class="ov-fr" id="qc-attachment2-wrap" style="display:none">
-      <label id="qc-attachment2-label">출하검사 성적서 (선택)</label>
+      <label id="qc-attachment2-label">출하검사 성적서 (선택) / Báo cáo kiểm tra xuất hàng (bản đã ký)</label>
       <input id="qc-attachment2" type="file" onchange="updateQCAttachCountLabel()">
       <div id="qc-attachment2-current" style="font-size:11px;color:#1d4ed8;margin-top:4px"></div>
     </div>
@@ -1286,11 +1286,11 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
          안에서 바로 확인. updateQCAttachCountLabel()이 갱신한다. -->
     <div id="qc-attach-count-label" style="font-size:12px;color:#555;font-weight:600;margin:-6px 0 10px 2px"></div>
     <div class="ov-fr" id="qc-hq-extra" style="display:none"><label id="qc-sup-label">🏢 공급사 · 발주번호 (본사 수입검사)</label><div style="display:flex;gap:6px"><input id="qc-supplier" list="qc-sup-list" placeholder="공급사" style="flex:1"><input id="qc-pono" list="qc-po-list" placeholder="발주번호 (PO-…)" style="flex:1"></div><datalist id="qc-sup-list"></datalist><datalist id="qc-po-list"></datalist></div>
-    <div class="ov-fr"><label>비고 (선택)</label><input id="qc-note" placeholder="선택사항"></div>
+    <div class="ov-fr"><label>비고 (선택) / Ghi chú</label><input id="qc-note" placeholder="선택사항 / Không bắt buộc"></div>
     <div id="qc-add-err" style="color:#b91c1c;font-size:12px;margin-top:6px;display:none"></div>
     <div class="ov-actions">
-      <button class="ov-cancel" onclick="closeOv('qc-add-ov')">취소</button>
-      <button class="ov-save" onclick="submitQC()">✔ 저장</button>
+      <button class="ov-cancel" onclick="closeOv('qc-add-ov')">취소 / Hủy</button>
+      <button class="ov-save" onclick="submitQC()">✔ 저장 / Lưu</button>
     </div>
   </div>
 </div>
@@ -5393,7 +5393,7 @@ let QC_SITE = '';
 function qcSiteUI(){
   const hq = QC_SITE === 'HQ', ex = document.getElementById('qc-hq-extra'), inc = (document.getElementById('qc-type') || {}).value === '수입검사';
   if (ex) ex.style.display = (hq || inc) ? '' : 'none';
-  const sl0 = document.getElementById('qc-sup-label'); if (sl0) sl0.textContent = hq ? '🏢 공급사 · 발주번호 (본사 수입검사)' : '인보이스 번호';
+  const sl0 = document.getElementById('qc-sup-label'); if (sl0) sl0.textContent = hq ? '🏢 공급사 · 발주번호 (본사 수입검사)' : '인보이스 번호 / Số invoice';
   const su0 = document.getElementById('qc-supplier'); if (su0) su0.style.display = hq ? '' : 'none'; // 법인: 제조사(CORE 제조사 선택)로 충분 — 공급사 중복 입력 없음
   const po0 = document.getElementById('qc-pono'); if (po0) { po0.placeholder = hq ? '발주번호 (PO-…)' : '인보이스 번호 (Invoice No.)'; if (hq) { po0.setAttribute('list', 'qc-po-list'); po0.onfocus = null; po0.onchange = null; } else { po0.setAttribute('list', 'qc-inv-dl'); po0.onfocus = qcInvDL; po0.onchange = qcInvPick; qcInvDL(); } }
   if (hq || inc) {
@@ -5413,7 +5413,7 @@ async function openAddQC(presetType, site) {
   qcEditTarget = null;
   qcSelectedItem = null;
   qcSelectedWorkOrder = null;
-  document.getElementById('qc-add-title').textContent = '➕ 품질검사 기록 추가';
+  document.getElementById('qc-add-title').textContent = '➕ 품질검사 기록 추가 / Thêm kết quả kiểm tra';
   // ✅ 현장입력 탭에서 "공정검사 등록"으로 들어올 때는 검사유형을 공정검사로 미리
   //    맞춰서 열어준다. 인자가 없으면(기존 데스크탑 "➕ 검사 기록 추가" 버튼) 그대로
   //    수입검사가 기본값이라 기존 동작은 바뀌지 않는다.
@@ -5460,9 +5460,9 @@ function onQCTypeChange() {
   { const ew = document.getElementById('qc-exist-wrap'), ec = document.getElementById('qc-exist'); if (ew) ew.style.display = type === '수입검사' ? 'block' : 'none'; if (ec && type !== '수입검사') ec.checked = false; }
   const label = document.getElementById('qc-total-label');
   if (type === '출하검사') {
-    label.textContent = '총 입고수량 * (출하검사 합격 시 이 수량만큼 자동으로 완제품 입고 처리되어 재고가 늘어납니다)';
+    label.textContent = '총 입고수량 * (출하검사 합격 시 이 수량만큼 자동으로 완제품 입고 처리되어 재고가 늘어납니다) / Tổng SL nhập — đạt thì tự nhập kho thành phẩm';
   } else {
-    label.textContent = '총 입고수량 * (수입검사 합격 시 이 수량만큼 자동으로 자재입고 처리되어 재고가 늘어납니다)';
+    label.textContent = '총 입고수량 * (수입검사 합격 시 이 수량만큼 자동으로 자재입고 처리되어 재고가 늘어납니다) / Tổng SL nhập — đạt thì tự nhập kho vật tư';
   }
 
   const isShip = type === '출하검사';
@@ -5472,7 +5472,7 @@ function onQCTypeChange() {
   document.getElementById('qc-lot-gen-btn').style.display = isShip ? 'none' : 'inline-block';
   document.getElementById('qc-lot').readOnly = isShip;
   document.getElementById('qc-lot').style.background = isShip ? '#f5f6f8' : '#fff';
-  document.getElementById('qc-lot-label').firstChild.textContent = isShip ? '작업지시의 LOT (자동 채워짐) ' : 'LOT (선택) ';
+  document.getElementById('qc-lot-label').firstChild.textContent = isShip ? '작업지시의 LOT (자동 채워짐) / LOT của lệnh (tự điền) ' : 'LOT (선택) / LOT ';
   // ✅ [사용자 요청] 출하검사는 특성 데이터 + 출하검사 성적서, 총 2개까지 첨부 가능.
   //    수입검사/공정검사는 기존처럼 1개만 유지.
   document.getElementById('qc-attachment2-wrap').style.display = isShip ? 'block' : 'none';
@@ -5483,7 +5483,7 @@ function onQCTypeChange() {
 }
 // ✅ [2026-12-04] 수입검사 등급(A·B·C) — 품목별 등급은 matcfg 저장소에 id 'grade|품목코드'로 둔다 (롤 출고 설정 code|cat과 겹치지 않음)
 //   A: 본사 수입검사기준서 항목 전수 실시, 기준서 샘플 수 이상 · B: 성적서(COA)·LOT·유효기간·외관·수량 확인 · C: 품명·수량 확인
-const QC_GRADE_TXT = {A: '치수·외관·기능 측정(기준서 샘플링) + 공급자 성적서 확인', B: '공급자 성적서(COA)·LOT·유효기간·외관·수량 확인', C: '품명·수량 확인 (수입검사 제외 자재)'};
+const QC_GRADE_TXT = {A: '치수·외관·기능 측정(기준서 샘플링) + 공급자 성적서 확인 / Đo kích thước·ngoại quan·chức năng + xác nhận COA', B: '공급자 성적서(COA)·LOT·유효기간·외관·수량 확인 / Xác nhận COA·LOT·hạn dùng·ngoại quan·số lượng', C: '품명·수량 확인 (수입검사 제외 자재) / Xác nhận tên·số lượng (miễn kiểm tra)'};
 // B등급 세부 구분 (grade 기록의 bsub): coa=LOT별 성적서 필수 · appr=승인 자재 일치 확인 · pack=외관·수량
 const QC_BSUB = {coa: ['LOT별 성적서(COA) 필수', 'LOT별 성적서(COA)를 첨부하고 LOT·유효기간을 확인함'], appr: ['승인 자재 일치 확인 (제조사·품번·UL·LOT·유효기간)', '라벨의 제조사·품번·UL 표시가 승인 자재와 같고 LOT·유효기간을 확인함'], pack: ['외관·수량 확인', '외관(파손·오염·변형)과 수량을 확인함']};
 function qcGradeTxt(r){ return r && r.grade === 'B' && QC_BSUB[r.bsub] ? QC_BSUB[r.bsub][0] : QC_GRADE_TXT[(r || {}).grade] || ''; }
@@ -5499,10 +5499,10 @@ async function qcGradeBox(){
   if (type === '출하검사' && qcSelectedItem) { await qcGradeEnsure(); if (!qcSelectedItem) return; const code = qcSelectedItem.code, crit = qcCritOf(code, '출하검사'), dw = qcDrwOf(code) || {};
     box.style.display = 'block';
     box.innerHTML = `<div style="background:#EFF6FF;border-left:4px solid #185FA5;border-radius:8px;padding:8px 10px;font-size:12.5px">
-      <div><b style="color:#185FA5;font-size:14px">출하검사 기준</b> · ${crit.length ? `검사 항목 ${crit.length}개 (외관·치수·전기적 특성)` : '<span style="color:#b91c1c">이 제품의 출하검사 기준이 등록되지 않았습니다</span>'}</div>
+      <div><b style="color:#185FA5;font-size:14px">출하검사 기준 / Tiêu chuẩn kiểm tra xuất hàng</b> · ${crit.length ? `검사 항목 ${crit.length}개 (외관·치수·전기적 특성) / ${crit.length} hạng mục` : '<span style="color:#b91c1c">이 제품의 출하검사 기준이 등록되지 않았습니다 / Chưa có tiêu chuẩn</span>'}</div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${dw.drw ? `<img src="${qcDrvImg(dw.drw, 400)}" onclick="qcStdView(null,null,'출하검사')" style="width:150px;max-height:90px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in" alt="도면">` : ''}
-      <button type="button" onclick="qcStdView(null,null,'출하검사')" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 출하검사 기준·도면·사진 크게 보기</button></div>
-      ${crit.length ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600"><input type="checkbox" id="qc-grade-ok" style="width:auto;margin:0"> 기준서의 외관·치수·전기적 특성 항목을 모두 검사함</label>` : ''}</div>`;
+      <button type="button" onclick="qcStdView(null,null,'출하검사')" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 출하검사 기준·도면·사진 크게 보기 / Xem tiêu chuẩn·bản vẽ·ảnh</button></div>
+      ${crit.length ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600"><input type="checkbox" id="qc-grade-ok" style="width:auto;margin:0"> 기준서의 외관·치수·전기적 특성 항목을 모두 검사함 / Đã kiểm tra đủ ngoại quan·kích thước·đặc tính điện</label>` : ''}</div>`;
     // ✅ [2026-12-25] 반제품(자체 생산) 출하검사도 측정값 바로 입력 → 성적서 자동 첨부 (완제품은 특성검사기 파일로)
     qcMeasRender(!qcEditTarget && ['BTP', 'TP'].includes(String(qcSelectedItem.cat || '').toUpperCase()) ? code : null, crit);   // ✅ [2026-12-25] 완제품도 (솔루엠 출하 성적서 양식에 채움)
     return; }
@@ -5511,16 +5511,16 @@ async function qcGradeBox(){
   const code = qcSelectedItem.code, g = qcGradeOf(code), crit = qcCritOf(code), n = qcNeedN(code), dw = qcDrwOf(code), gr = qcGradeRec(code) || {};
   const col = {A: ['#FEE2E2', '#b91c1c'], B: ['#FEF3C7', '#92400e'], C: ['#F1F5F9', '#475569']}[g] || ['#FFF7ED', '#c2410c'];
   const sel = isMaster ? ` <select onchange="qcGradeSet(this.value)" style="width:auto;padding:2px 6px;font-size:12px;margin-left:6px" title="등급 변경 (법인장·마스터)"><option value="">등급 변경…</option>${['A','B','C'].map(x => `<option>${x}</option>`).join('')}</select>` : '';
-  const chk = g === 'A' ? '기준서 검사 항목을 모두 검사했고 공급자 성적서를 확인함' : g === 'B' ? (QC_BSUB[gr.bsub] || [, '공급자 성적서(COA)·LOT·유효기간·외관·수량을 확인함'])[1] : g === 'C' ? '품명·수량을 확인함' : '';
-  const extra = g !== 'B' ? '' : (gr.bsub === 'coa' ? `<div style="margin-top:4px;color:#92400e">📎 아래 <b>첨부파일</b>에 이 LOT의 성적서를 올려야 저장됩니다${gr.sg ? ' — 성적서가 없으면 비중 실측값을 입력하세요' : ''}.</div>${gr.sg ? `<div style="margin-top:4px">비중 실측값 (성적서 없을 때) <input id="qc-b-sg" type="number" step="0.001" placeholder="예: 0.812" style="width:110px;padding:3px 6px"> ${gr.sgSpec ? '기준 ' + hqE(gr.sgSpec) : ''}</div>` : ''}`
-    : gr.bsub === 'appr' ? `${gr.maker ? `<div style="margin-top:4px;color:#334155">승인 자재: <b>${hqE(gr.maker)}</b></div>` : ''}${gr.thick ? `<div style="margin-top:4px">두께 실측 (버니어캘리퍼스, 3장 평균 mm) <input id="qc-b-thick" type="number" step="0.01" style="width:100px;padding:3px 6px"> 기준 <b>${hqE(gr.thick)} mm</b></div>` : ''}` : '');
+  const chk = g === 'A' ? '기준서 검사 항목을 모두 검사했고 공급자 성적서를 확인함 / Đã kiểm tra đủ hạng mục và xác nhận COA' : g === 'B' ? (QC_BSUB[gr.bsub] || [, '공급자 성적서(COA)·LOT·유효기간·외관·수량을 확인함'])[1] + ' / Đã xác nhận COA·LOT·hạn dùng·ngoại quan·số lượng' : g === 'C' ? '품명·수량을 확인함 / Đã xác nhận tên·số lượng' : '';
+  const extra = g !== 'B' ? '' : (gr.bsub === 'coa' ? `<div style="margin-top:4px;color:#92400e">📎 아래 <b>첨부파일</b>에 이 LOT의 성적서를 올려야 저장됩니다 / Phải đính kèm COA của LOT này mới lưu được${gr.sg ? ' — 성적서가 없으면 비중 실측값을 입력하세요' : ''}.</div>${gr.sg ? `<div style="margin-top:4px">비중 실측값 (성적서 없을 때) / Tỷ trọng đo (khi không có COA) <input id="qc-b-sg" type="number" step="0.001" placeholder="예: 0.812" style="width:110px;padding:3px 6px"> ${gr.sgSpec ? '기준 ' + hqE(gr.sgSpec) : ''}</div>` : ''}`
+    : gr.bsub === 'appr' ? `${gr.maker ? `<div style="margin-top:4px;color:#334155">승인 자재: <b>${hqE(gr.maker)}</b></div>` : ''}${gr.thick ? `<div style="margin-top:4px">두께 실측 (버니어캘리퍼스, 3장 평균 mm) / Đo độ dày (thước cặp, TB 3 tấm) <input id="qc-b-thick" type="number" step="0.01" style="width:100px;padding:3px 6px"> 기준 <b>${hqE(gr.thick)} mm</b></div>` : ''}` : '');
   box.style.display = 'block';
   box.innerHTML = `<div style="background:${col[0]};border-left:4px solid ${col[1]};border-radius:8px;padding:8px 10px;font-size:12.5px">
-    <div><b style="color:${col[1]};font-size:14px">${g ? g + '등급' : '등급 미지정'}</b> · ${g ? qcGradeTxt(gr) : '수입검사 등급표에 없는 품목입니다 — 품질팀에 등급 지정을 요청하세요'}${sel}</div>${extra}
-    ${g === 'A' ? (crit.length ? `<div style="margin-top:4px;color:#334155">검사 항목 ${crit.length}개 · 최소 샘플 <b>${n || '-'}</b>개 (c=0: 불량 1개라도 불합격)</div>
+    <div><b style="color:${col[1]};font-size:14px">${g ? g + '등급 / Cấp ' + g : '등급 미지정 / Chưa phân cấp'}</b> · ${g ? qcGradeTxt(gr) : '수입검사 등급표에 없는 품목입니다 — 품질팀에 등급 지정을 요청하세요 / Chưa có trong bảng phân cấp — đề nghị QC phân cấp'}${sel}</div>${extra}
+    ${g === 'A' ? (crit.length ? `<div style="margin-top:4px;color:#334155">검사 항목 ${crit.length}개 · 최소 샘플 <b>${n || '-'}</b>개 (c=0: 불량 1개라도 불합격) / ${crit.length} hạng mục · mẫu tối thiểu ${n || '-'} (c=0: 1 lỗi là không đạt)</div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${dw && dw.drw ? `<img src="${qcDrvImg(dw.drw, 400)}" onclick="qcStdView()" style="width:150px;max-height:90px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in" alt="도면">` : ''}
-      <button type="button" onclick="qcStdView()" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 검사 기준·도면 크게 보기</button></div>`
-      : '<div style="margin-top:4px;color:#b91c1c">이 품목의 수입검사 기준이 아직 등록되지 않았습니다 (품질관리 → 고객사별 검사 기준).</div>') : ''}
+      <button type="button" onclick="qcStdView()" style="padding:10px 14px;border-radius:8px;border:none;background:#185FA5;color:#fff;font-weight:700;font-size:14px;cursor:pointer">📐 검사 기준·도면 크게 보기 / Xem tiêu chuẩn·bản vẽ</button></div>`
+      : '<div style="margin-top:4px;color:#b91c1c">이 품목의 수입검사 기준이 아직 등록되지 않았습니다 (품질관리 → 고객사별 검사 기준). / Chưa có tiêu chuẩn kiểm tra đầu vào.</div>') : ''}
     ${chk ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600"><input type="checkbox" id="qc-grade-ok" style="width:auto;margin:0"> ${chk}</label>` : ''}</div>`;
   qcMeasRender(qcEditTarget ? null : code, crit);
 }
@@ -5554,8 +5554,8 @@ function qcMeasRender(code, crit){
   box.style.display = 'block'; const isOQ = (document.getElementById('qc-type') || {}).value === '출하검사';
   box.innerHTML = `<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:8px 10px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:14px">📏 측정값 입력 <span style="font-weight:400;color:#64748b;font-size:12px">/ Nhập giá trị đo — ${IQM.tpl ? '솔루엠 출하 성적서 양식의 줄 그대로입니다 · Theo đúng các dòng của mẫu Solum' : `저장하면 ${isOQ ? '반제품 검사' : '수입검사'} 성적서(PDF)가 자동으로 만들어져 첨부됩니다`}</span></b><span style="flex:1"></span>
-      <button type="button" onclick="iqmAllOk()" style="padding:6px 10px;border-radius:7px;border:1px solid #16a34a;background:#fff;color:#166534;font-weight:700;cursor:pointer">✔ 육안 항목 전부 OK</button>
-      ${IQM.tpl ? '' : `<button type="button" onclick="iqmPreview()" style="padding:6px 10px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">🖨 성적서 미리보기</button>`}</div>
+      <button type="button" onclick="iqmAllOk()" style="padding:6px 10px;border-radius:7px;border:1px solid #16a34a;background:#fff;color:#166534;font-weight:700;cursor:pointer">✔ 육안 항목 전부 OK / Tất cả mục ngoại quan OK</button>
+      ${IQM.tpl ? '' : `<button type="button" onclick="iqmPreview()" style="padding:6px 10px;border-radius:7px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:700;cursor:pointer">🖨 성적서 미리보기 / Xem trước báo cáo</button>`}</div>
     ${isOQ && String((qcSelectedItem || {}).cat || '').toUpperCase() === 'TP' ? oqcTplBox(code) : ''}
     <div style="display:${isOQ ? 'none' : 'flex'};gap:6px;align-items:center;margin-bottom:6px;font-size:13px"><b>업체명 / Nhà cung cấp</b><input id="qm-maker" value="${hqE((() => { try { return localStorage.getItem('iqm_maker|' + code) || ''; } catch (e) { return ''; } })() || (qcGradeRec(code) || {}).maker || '')}" oninput="try{localStorage.setItem('iqm_maker|${hqE(code)}',this.value)}catch(e){}" placeholder="예: Merigo, 일렉트로엠" style="flex:1;max-width:320px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px"></div>
     ${IQM.tpl ? '<div style="display:flex;gap:10px;align-items:flex-start">' : ''}<div style="overflow:auto;flex:1;min-width:0"><table style="width:100%;min-width:${IQM.tpl ? 700 : 900}px;border-collapse:collapse;font-size:12.5px;background:#fff;table-layout:fixed"><colgroup><col style="width:${IQM.tpl ? 112 : 120}px"><col style="width:${IQM.tpl ? 165 : 230}px"><col><col style="width:${IQM.tpl ? 48 : 58}px"></colgroup>
@@ -5978,7 +5978,7 @@ function updateQCAttachCountLabel() {
       || !!document.getElementById('qc-attachment2-current').textContent.trim();
     if (hasAttach2) count++;
   }
-  el.textContent = count > 0 ? `📎 첨부파일 ${count}/${max}개 첨부됨` : `📎 첨부된 파일 없음 (0/${max}개)`;
+  el.textContent = count > 0 ? `📎 첨부파일 ${count}/${max}개 첨부됨 / Đã đính kèm ${count}/${max}` : `📎 첨부된 파일 없음 (0/${max}개) / Chưa có tệp (0/${max})`;
 }
 
 // ✅ [사용자 요청으로 변경] 예전엔 수입검사(원자재KR)/출하검사(완제품)일 때 첨부파일을
@@ -5989,11 +5989,11 @@ function updateQCAttachmentLabel() {
   const type = document.getElementById('qc-type').value;
   const attachLabel = document.getElementById('qc-attachment-label');
   if (type === '수입검사') {
-    attachLabel.textContent = '첨부파일 (선택) — 검사 성적서';
+    attachLabel.textContent = '첨부파일 (선택) — 검사 성적서 / Tệp đính kèm — báo cáo kiểm tra (COA)';
   } else if (type === '출하검사') {
-    attachLabel.textContent = '첨부파일 (선택) — 특성 데이터';
+    attachLabel.textContent = '첨부파일 (선택) — 특성 데이터 / Tệp đính kèm — dữ liệu máy đo đặc tính';
   } else {
-    attachLabel.textContent = '첨부파일 (선택) — 특성 데이터, 검사성적서 등';
+    attachLabel.textContent = '첨부파일 (선택) — 특성 데이터, 검사성적서 등 / Tệp đính kèm — dữ liệu đặc tính, báo cáo…';
   }
 }
 
@@ -6005,7 +6005,7 @@ async function openEditQC(id) {
   qcEditTarget = r;
   qcSelectedItem = {code:r.code, name:r.name, cat:r.cat};
   qcSelectedWorkOrder = null;
-  document.getElementById('qc-add-title').textContent = '✏️ 품질검사 기록 수정';
+  document.getElementById('qc-add-title').textContent = '✏️ 품질검사 기록 수정 / Sửa kết quả kiểm tra';
   ['qc-sample', 'qc-defect'].forEach(id => { const e = document.getElementById(id); if (e) { e.readOnly = false; e.title = ''; e.style.background = ''; } });
   QC_SITE = r.site === 'HQ' ? 'HQ' : '';
   document.getElementById('qc-supplier').value = r.supplier || ((/\[공급사: ([^\]]*)\]/.exec(r.note || '') || [])[1] || ''); document.getElementById('qc-pono').value = r.site === 'HQ' ? (r.poNo || '') : (r.invoiceNo || (/\[인보이스: ([^\]]*)\]/.exec(r.note || '') || [])[1] || '');
@@ -6130,7 +6130,7 @@ async function submitQC() {
     await qcGradeEnsure(); qcGrade = qcGradeOf(qcSelectedItem.code);
     const ok = (document.getElementById('qc-grade-ok') || {}).checked;
     const gr = qcGradeRec(qcSelectedItem.code) || {};
-    if (qcGrade && !ok) { errEl.textContent = `⚠️ ${qcGrade}등급 확인란에 체크해주세요 — ${qcGradeTxt(gr)}`; errEl.style.display='block'; return; }
+    if (qcGrade && !ok) { errEl.textContent = `⚠️ ${qcGrade}등급 확인란에 체크해주세요 / Hãy tích ô xác nhận cấp ${qcGrade} — ${qcGradeTxt(gr)}`; errEl.style.display='block'; return; }
     if (qcGrade === 'B' && gr.bsub === 'coa') { const hasF = document.getElementById('qc-attachment').files.length > 0 || !!document.getElementById('qc-attachment-current').textContent.trim(); const sg = gr.sg ? (document.getElementById('qc-b-sg') || {}).value : '';
       if (!hasF && !sg) { errEl.textContent = gr.sg ? '⚠️ 성적서를 첨부하거나 비중 실측값을 입력해주세요.' : '⚠️ 이 자재는 LOT별 성적서(COA) 첨부가 필수입니다.'; errEl.style.display='block'; return; }
       if (sg) qcBExtra = `[비중 실측 ${sg}] `; }
@@ -6139,7 +6139,7 @@ async function submitQC() {
     if (qcGrade === 'B' && gr.bsub !== 'pack' && !document.getElementById('qc-lot').value.trim()) { errEl.textContent = '⚠️ B등급 자재는 공급사 LOT을 입력해야 합니다.'; errEl.style.display='block'; return; }
     if (!qcGrade && !confirm('이 품목은 수입검사 등급이 지정되지 않았습니다. 그대로 저장할까요?')) return;
   }
-  if (inspType === '출하검사' && document.getElementById('qc-grade-ok') && !document.getElementById('qc-grade-ok').checked) { errEl.textContent = '⚠️ 출하검사 기준 확인란에 체크해주세요 — 외관·치수·전기적 특성을 모두 검사해야 합니다.'; errEl.style.display='block'; return; }
+  if (inspType === '출하검사' && document.getElementById('qc-grade-ok') && !document.getElementById('qc-grade-ok').checked) { errEl.textContent = '⚠️ 출하검사 기준 확인란에 체크해주세요 — 외관·치수·전기적 특성을 모두 검사해야 합니다. / Hãy tích ô xác nhận tiêu chuẩn — phải kiểm tra đủ ngoại quan·kích thước·đặc tính điện.'; errEl.style.display='block'; return; }
   // ✅ 첨부파일 읽기 (선택사항)
   let attachment = null;
   const fileEl = document.getElementById('qc-attachment');
@@ -6170,7 +6170,7 @@ async function submitQC() {
     if (any) {
       if (st.left) { errEl.textContent = `⚠️ 측정값 입력이 끝나지 않았습니다 — 남은 항목 ${st.left}개 / Còn ${st.left} mục chưa nhập`; errEl.style.display='block'; return; }
       const result0 = document.getElementById('qc-result').value;
-      if (st.ng && result0 === '합격') { errEl.textContent = `⚠️ NG 항목이 ${st.ng}개 있는데 판정이 합격입니다. 판정을 확인하세요.`; errEl.style.display='block'; return; }
+      if (st.ng && result0 === '합격') { errEl.textContent = `⚠️ NG 항목이 ${st.ng}개 있는데 판정이 합격입니다. 판정을 확인하세요. / Có ${st.ng} mục NG nhưng kết quả là Đạt — hãy kiểm tra lại.`; errEl.style.display='block'; return; }
       if (IQM.tpl) {   // ✅ [2026-12-25] 완제품: 서명한 스캔본을 올렸으면 그것을, 아니면 서명 전 PDF를 출하 성적서로 (나중에 수정에서 서명본으로 교체)
         if (!attachment2) {
           if (!confirm('서명한 출하 성적서 스캔본이 첨부되지 않았습니다.\n\n서명 전 PDF를 첨부하고 저장할까요? (나중에 수정에서 서명본으로 바꿀 수 있습니다)\n취소를 누르면 저장하지 않습니다.\n\nChưa đính kèm bản scan đã ký.\nĐính kèm PDF chưa ký và lưu? (Sau này có thể sửa, thay bằng bản đã ký)\nBấm Hủy để không lưu.')) return;
@@ -14881,7 +14881,7 @@ else location.reload();
     <!-- 재고 품목 검색 -->
     <div class="ov-fr ac-wrap" style="margin-bottom:14px">
       <label>재고 품목 검색 (선택 시 자동입력) / Tìm kiếm từ tồn kho</label>
-      <input id="ng-item-search" placeholder="코드 또는 품명 입력..." autocomplete="off"
+      <input id="ng-item-search" placeholder="코드 또는 품명 입력... / Nhập mã hoặc tên" autocomplete="off"
         oninput="ngItemSearch()" onkeydown="ngItemSearchKey(event)"
         style="width:100%;font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid #dde;background:#fff">
       <div class="ac-drop" id="ng-item-drop"></div>
