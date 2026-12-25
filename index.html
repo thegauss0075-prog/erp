@@ -4848,7 +4848,9 @@ async function woAutoIssue(wo, opt){
   if (!(BOM && BOM.length)) await loadBOM();
   if (MATCFG === null) await loadMatCfg();
   await loadWOMaterials();
-  const items = (BOM || []).filter(b => b.productCode === wo.code && effectiveBOMCat(b) === 'TP' && +b.qtyPerUnit > 0);
+  // 에폭시(ADHESIVE)는 자동 출고에서 뺀다 — 한 통(4kg) 단위로 따로 출고, LOT은 MES에서 스캔 (2026-12-25)
+  const isEpoxy = b => /ADHESIVE|EPOXY|에폭시/i.test(String(b.materialName || '') + ' ' + String(b.materialCode || ''));
+  const items = (BOM || []).filter(b => b.productCode === wo.code && effectiveBOMCat(b) === 'TP' && +b.qtyPerUnit > 0 && !isEpoxy(b));
   if (!items.length) return {skip: 'BOM 없음'};
   const plan = +wo.planQty || 0, lines = [], short = [];
   items.forEach(b => {
@@ -4885,7 +4887,7 @@ function woAutoIssueMsg(r){
   if (r.skip) return `\n\n📤 자재 자동 출고: ${r.skip} — 전공정 추적에서 직접 출고해 주세요.`;
   const n = v => (+v).toLocaleString(undefined, {maximumFractionDigits: 3}), by = {};
   (r.rows || []).forEach(x => { const k = x.name; by[k] = by[k] || {q: 0, unit: x.unit, lots: []}; by[k].q += x.qty; by[k].lots.push(x.lot === '__nolot__' ? 'LOT 미지정' : x.lot); });
-  return '\n\n📤 자재 자동 출고 (BOM × 계획수량, 오래된 LOT부터)\n' + (Object.entries(by).map(([k, o]) => `• ${k}: ${n(o.q)} ${o.unit} (${o.lots.join(', ')})`).join('\n') || '• 출고할 자재 없음 (이미 투입됨)')
+  return '\n\n📤 자재 자동 출고 (BOM × 계획수량, 오래된 LOT부터 · 에폭시 제외)\n' + (Object.entries(by).map(([k, o]) => `• ${k}: ${n(o.q)} ${o.unit} (${o.lots.join(', ')})`).join('\n') || '• 출고할 자재 없음 (이미 투입됨)')
     + ((r.short || []).length ? '\n\n⚠️ 재고 부족 — 있는 만큼만 출고했습니다:\n' + r.short.map(x => `• ${x.name}: 필요 ${n(x.need)} / 재고 ${n(x.have)}`).join('\n') : '')
     + ((r.failures || []).length ? '\n\n⚠️ 처리 실패: ' + r.failures.join(', ') : '');
 }
