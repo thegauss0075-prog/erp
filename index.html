@@ -3998,9 +3998,13 @@ async function renderPlan(opts){
   const dl = ['월','화','수','목','금','토','일'], md = d => d.slice(5).replace('-', '/');
   const cls = (d, i) => [i % 7 >= 5 ? 'we' : '', d === today ? 'today' : '', i === 7 ? 'wk' : ''].join(' ');
   const head = days.map((d, i) => `<th class="${cls(d, i)}" style="min-width:64px;text-align:center">${md(d)}<div class="pl-sub" style="font-weight:400">${dl[i % 7]}</div></th>`).join('');
-  const pCell = (r, d, i) => { const p = planOf(r.c, d);
+  // ✅ [2026-12-25] 계획을 넣으면 생산 가능 수량에서 차례로 차감 — 오늘부터 날짜순 누적 (진행 중 작업지시 수량은 자재가 이미 출고돼 먼저 상쇄)
+  const capLeft = (r, d) => { if (!r.cap || d < today) return null; let cum = -r.ow; plans.filter(p => p.code === r.c && p.date >= today && p.date <= d).forEach(p => cum += +p.qty || 0); return r.cap.can - Math.max(0, cum); };
+  PL.capRow = {}; rows.forEach(r => { if (r.cap) PL.capRow[r.c] = {can: r.cap.can, ow: r.ow}; });
+  const pCell = (r, d, i) => { const p = planOf(r.c, d), left = p ? capLeft(r, d) : null, over = left != null && left < 0;
     const inp = plCan() ? `<input class="pl-in${p ? ' has' : ''}" type="text" inputmode="numeric" autocomplete="off" data-c="${hqE(r.c)}" data-d="${d}" value="${p || ''}" onfocus="this.select()" onkeydown="plKey(event,this)" onchange="plSet(this)">` : `<span class="pl-in${p ? ' has' : ''}" style="display:inline-block;line-height:26px">${n(p)}</span>`;
-    return `<td class="${cls(d, i)}" style="text-align:center">${inp}</td>`; };
+    const sub = left == null ? '<div class="pl-cl"></div>' : `<div class="pl-sub pl-cl" style="font-size:10.5px;font-weight:600;color:${over ? '#B91C1C' : '#6B7280'}" title="${over ? '보유 자재로 ' + n(-left) + '개 부족' : '이 계획까지 차감 후 남는 생산 가능 수량'}">${over ? '부족 ' + n(-left) : '잔 ' + n(left)}</div>`;
+    return `<td class="${cls(d, i)}" style="text-align:center${over ? ';box-shadow:inset 0 0 0 1px #FCA5A5' : ''}">${inp}${sub}</td>`; };
   const aCell = (r, d, i) => { const p = planOf(r.c, d), a = actOf(r.c, d), past = d < today;
     const st = !p ? (a ? 'ok' : '') : a >= p ? 'ok' : a ? 'part' : past ? 'miss' : '';
     return `<td class="${cls(d, i)} pl-act-c" style="text-align:center"><span class="${st}">${a ? n(a) : (p && past ? '0' : '')}</span></td>`; };
@@ -4046,7 +4050,7 @@ function plCapCell(r){
   const neck = (c.neck || []).map(m => m.b.materialName || m.b.materialCode).filter(Boolean).slice(0, 2).join(', ');
   return `<span style="cursor:pointer;font-weight:700;color:${c.can > 0 ? (short ? '#B45309' : '#15803D') : '#B91C1C'}" onclick="openCapacity()" title="병목 자재: ${hqE(neck)}\n클릭하면 자재별 상세">${n(c.can)}</span>`
     + (neck ? `<div class="pl-sub" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto" title="병목 자재 (가장 먼저 떨어지는 자재)">${hqE(neck)}</div>` : '')
-    + (short ? `<div class="pl-sub" style="color:#B91C1C;font-weight:600" title="오늘 이후 계획 중 작업지시가 없는 ${n(r.futN)}개 대비">계획 대비 ${n(short)} 부족</div>` : '');
+    + (r.futN ? (short ? `<div class="pl-sub" style="color:#B91C1C;font-weight:600" title="오늘 이후 계획 중 작업지시가 없는 ${n(r.futN)}개 차감">계획 차감 후 ${n(short)} 부족</div>` : `<div class="pl-sub" style="color:#15803D;font-weight:600" title="오늘 이후 계획 중 작업지시가 없는 ${n(r.futN)}개 차감">계획 차감 후 ${n(c.can - r.futN)} 남음</div>`) : '');
 }
 function plCss(){
   return `<style>
@@ -4248,7 +4252,20 @@ async function plSet(inp){
   PL.pending = (PL.pending || 0) + 1;
   const ok = await qmPut('pplan', {...(cur || {}), id, code, name: it.name || (cur && cur.name) || '', date, qty}).catch(() => false);
   PL.pending--; inp.classList.remove('saving'); inp.classList.add(ok ? 'saved' : 'err');
-  if (ok) PL.dirty = true; plIdleRender();
+  if (ok) { PL.dirty = true; plCapLive(code); } plIdleRender();
+}
+// 계획 저장 직후 그 품목 줄의 '잔 / 부족' 표시를 바로 다시 계산 (입력 중이라 표 전체를 다시 그리지 않아도)
+function plCapLive(code){
+  const cr = (PL.capRow || {})[code]; if (!cr) return;
+  const today = plYmd(new Date()), n = v => (+v || 0).toLocaleString(), ps = (HQS.pplan || []).filter(p => p.code === code && +p.qty > 0 && p.date >= today);
+  document.querySelectorAll(`#plan-body input.pl-in[data-c="${CSS.escape(code)}"]`).forEach(inp => {
+    const d = inp.dataset.d, td = inp.parentElement, sub = td && td.querySelector('.pl-cl'); if (!sub) return;
+    const p = +((ps.find(x => x.date === d) || {}).qty || 0);
+    if (!p || d < today) { sub.textContent = ''; td.style.boxShadow = ''; return; }
+    const left = cr.can - Math.max(0, ps.filter(x => x.date <= d).reduce((a, x) => a + (+x.qty || 0), 0) - cr.ow), over = left < 0;
+    sub.className = 'pl-sub pl-cl'; sub.style.cssText = `font-size:10.5px;font-weight:600;color:${over ? '#B91C1C' : '#6B7280'}`;
+    sub.textContent = over ? '부족 ' + n(-left) : '잔 ' + n(left); td.style.boxShadow = over ? 'inset 0 0 0 1px #FCA5A5' : '';
+  });
 }
 function plKey(e, inp){
   const k = e.key, L = String(inp.value).length, all = sel => sel === 0 && inp.selectionEnd === L;
