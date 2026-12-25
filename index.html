@@ -3908,7 +3908,7 @@ async function loadVNCPO(force){
 function woCPOLines(){
   if (!(HQ.cpo || []).length) return [];
   let rows; try { rows = hqCPORows(); } catch (e) { return []; }
-  const today = new Date().toISOString().slice(0, 10), out = [];
+  const today = bdToday(), out = [];
   rows.filter(r => ['확정','출하중'].includes(r.st)).forEach(r => r.ls.forEach((l, i) => { if (l.rem > 0) out.push({r, l, i, due: l.replyDue || l.due || '', late: (l.replyDue || l.due) && (l.replyDue || l.due) < today}); }));
   return out.sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')));
 }
@@ -7394,7 +7394,9 @@ function woFloorWIPPool(code){
   const t = (txLog || []).filter(t => t.code === code && t.type === 'omt' && !/작업지시|WO\d{6}/.test(String(t.note || ''))).sort((a, b) => String(b.dt || '').localeCompare(String(a.dt || '')))[0];
   return [{lot: (t && t.lot) || '', q: +q.toFixed(3)}];
 }
-async function woAddFloorWIP(){
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function woAddFloorWIP(...a){ return txOnce('woAddFloorWIP|' + JSON.stringify(a), () => woAddFloorWIP__(...a)); }
+async function woAddFloorWIP__() {
   const t = woTraceTarget; if (!t) return;
   const bom = (BOM || []).filter(b => b.productCode === t.code && !['BTP', 'TP'].includes(String(b.materialCat || '').toUpperCase()));
   const def = (bom.find(b => /COIL|WIRE/i.test(b.materialName || '')) || bom[0] || {}).materialCode || '';
@@ -7423,7 +7425,9 @@ async function woAddFloorWIP(){
   renderWOTraceLists(); renderWOMatBrowse();
   alert(`✅ ${t.orderNo}에 ${it.name} LOT ${lot || '(없음)'} ${qty} ${it.unit}을 현장 재공으로 연결했습니다 (현재고 변화 없음).${wipMsg}`);
 }
-async function woLinkBTP(btpWoId) {
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function woLinkBTP(...a){ return txOnce('woLinkBTP|' + JSON.stringify(a), () => woLinkBTP__(...a)); }
+async function woLinkBTP__(btpWoId) {
   const t = woTraceTarget; if (!t) return;
   const b = WO.find(w => String(w.id) === String(btpWoId)); if (!b) return;
   // ✅ 기본값 = 완제품 계획수량 × BOM 소요량(반제품/완제품 1개) − 이미 연결된 수량
@@ -7898,7 +7902,7 @@ async function openWOProcess(id) {
   document.getElementById('wp-process-name-custom').value = '';
   document.getElementById('wp-process-name-custom').style.display = 'none';
   renderWPProcessGuide();
-  document.getElementById('wp-date').value = new Date().toISOString().slice(0,10);
+  document.getElementById('wp-date').value = bdToday();
   document.getElementById('wp-worker').value = '';
   document.getElementById('wp-start').value = '';
   document.getElementById('wp-end').value = '';
@@ -8010,7 +8014,9 @@ function toggleProcessParams(logId) {
   renderProcessLogList();
 }
 
-async function addProcessParamUI(logId) {
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function addProcessParamUI(...a){ return txOnce('addProcessParamUI|' + JSON.stringify(a), () => addProcessParamUI__(...a)); }
+async function addProcessParamUI__(logId) {
   const nameEl = document.getElementById(`wpp-name-${logId}`);
   const valueEl = document.getElementById(`wpp-value-${logId}`);
   const specEl = document.getElementById(`wpp-spec-${logId}`);
@@ -9358,7 +9364,9 @@ function ngAllRows(){
     v.push({type: /COIL|WIRE|LITZ/i.test(r.name || '') ? 'copper' : 'mat', code: r.code, name: r.name, unit: r.unit || '', prev: 0, inng: 0, cur: 0, model: r.model || '기타 / Khác', _virtual: true}); }));
   return [...(DB.ng || []), ...v];
 }
-async function ngVirtAdd(code){
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function ngVirtAdd(...a){ return txOnce('ngVirtAdd|' + JSON.stringify(a), () => ngVirtAdd__(...a)); }
+async function ngVirtAdd__(code) {
   const r = ngAllRows().find(x => x.code === code && x._virtual); if (!r) return;
   if (!confirm(`${r.code} ${r.name}\n을(를) ${r.type === 'copper' ? '동선 NG' : '원자재 NG'} 품목으로 등록할까요? (재고 0으로 시작)`)) return;
   const res = await api('addNGItem', {type: r.type, code: r.code, name: r.name, unit: r.unit, model: r.model, token: ADMIN_TOKEN});
@@ -9641,7 +9649,9 @@ function showCPng(dir){
 }
 function hideCPng(dir){const cp=document.getElementById('cp-'+dir);if(cp)cp.style.display='none';}
 
-async function doSubmitNG(dir){
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function doSubmitNG(...a){ return txOnce('doSubmitNG|' + JSON.stringify(a), () => doSubmitNG__(...a)); }
+async function doSubmitNG__(dir) {
   hideCPng(dir);
   const code=document.getElementById(dir+'-code').value.trim();
   const name=document.getElementById(dir+'-name').value.trim();
@@ -14051,7 +14061,9 @@ function updateNGItemCode() {
 }
 
 // 불량 신규 품목 저장 + 즉시 입고 폼으로 이동
-async function submitNGItem() {
+// ✅ [2026-12-25] 두 번 눌러 중복 저장되지 않게 (txOnce)
+async function submitNGItem(...a){ return txOnce('submitNGItem|' + JSON.stringify(a), () => submitNGItem__(...a)); }
+async function submitNGItem__() {
   const errEl  = document.getElementById('ng-item-err');
   const type   = document.getElementById('ng-item-type').value;
   const code   = document.getElementById('ng-item-code').value.trim();
@@ -22333,7 +22345,7 @@ function attLeave(emp, y){
   // [2026-12-12 합의] 이월 연차는 3월 말까지만 사용 — 1~3월 사용분이 이월에서 먼저 빠지고, 남은 이월은 4월 1일 소멸 (2027년 이월분부터 적용)
   let expired = 0, expPending = 0;
   if (+y >= ATT_CARRY_FROM && carry > 0) { const left = Math.max(0, carry - used.slice(0, ATT_CARRY_UNTIL).reduce((a, b) => a + b, 0));
-    if (new Date().toISOString().slice(0, 10) > y + '-' + String(ATT_CARRY_UNTIL).padStart(2, '0') + '-31') expired = left; else expPending = left; }
+    if (bdToday() > y + '-' + String(ATT_CARRY_UNTIL).padStart(2, '0') + '-31') expired = left; else expPending = left; }
   return {carry, carryAuto: !manual && prevHas, acc, used, src, tA, tU, expired, expPending, rest: carry + tA - tU - expired};
 }
 // ── 식수: 주간 = 그날 주간 근무(8h·반차 포함) 인원, 주간잔업 = 주간 잔업 있는 인원, 야간 = V1, 야간잔업 = 야간 잔업 있는 인원 (+ 손님) — 수정값이 있으면 수정값
@@ -22509,7 +22521,7 @@ function attMealHtml(){
   const all = t.d + t.dO + t.n + t.nO + t.g, wd = M.filter(r => r.v.d).length;
   const kpis = `<div class="att-kpis">${attKpi(all, '이달 식수', 'Tổng suất ăn')}${attKpi(t.d, '주간', 'Ca ngày')}${attKpi(t.dO + t.nO, '잔업', 'Tăng ca')}${attKpi(t.n, '야간', 'Ca đêm')}${attKpi(wd ? Math.round(t.d / wd * 10) / 10 : 0, '하루 평균', 'TB / ngày')}</div>`;
   const rows = M.map(r => { const ty = attDayType(ym, r.d), sum = r.v.d + r.v.dO + r.v.n + r.v.nO + r.v.g;
-    if (!ed && !sum && (ty !== 'n' || attYmd(ym, r.d) > new Date().toISOString().slice(0, 10))) return '';   // 보기: 식사가 없는 휴일·앞날은 숨김
+    if (!ed && !sum && (ty !== 'n' || attYmd(ym, r.d) > bdToday())) return '';   // 보기: 식사가 없는 휴일·앞날은 숨김
     const cell = k => { if (!ed) return `<td class="${r.v[k] ? '' : 'zero'}">${r.v[k] || '–'}</td>`; const ovr = r.ov[k] != null && r.ov[k] !== '';
       return `<td><input class="att-in" style="${ovr ? 'background:#FEF3C7' : ''}" value="${ovr ? r.ov[k] : ''}" placeholder="${k === 'g' ? '' : r.auto[k]}" title="${ovr ? '수정값 · auto ' + r.auto[k] : '자동 / Tự động'}" onchange="attMealSet(${r.d},'${k}',this.value)"></td>`; };
     return `<tr class="${ty !== 'n' ? 'off' : ''}"><td style="${ty !== 'n' ? 'color:#DC2626' : ''}">${r.d}</td><td class="zero" style="${ty !== 'n' ? 'color:#DC2626' : ''}">${ty === 'le' ? 'Lễ' : attDowTxt(attDow(ym, r.d))}</td>${ks.map(([k]) => cell(k)).join('')}<td style="font-weight:700">${sum || '–'}</td></tr>`; }).join('');
@@ -22615,7 +22627,7 @@ function attHolToggle(d){
   renderAtt({local: true}); try { hqToast(`${on ? '🎌 ' + d + '일 공휴일 지정 — 빈칸 ' + k + '명 H' : d + '일 공휴일 해제'} · 💾 저장을 눌러 주세요 · Nhớ bấm Lưu`); } catch (e) {}
 }
 function attFillX(){
-  const ym = ATT.ym, n = attDays(ym), today = new Date().toISOString().slice(0, 10); let k = 0;
+  const ym = ATT.ym, n = attDays(ym), today = bdToday(); let k = 0;
   attEmpsIn(ym).forEach(e => { let r = null;
     for (let d = 1; d <= n; d++) { const day = attYmd(ym, d); if (day > today || attDayType(ym, d) !== 'n') continue;
       if ((e.join && day < e.join) || (e.quit && day > e.quit)) continue;
@@ -22660,7 +22672,7 @@ function attEmpOk(isOld){
   if (!isOld && attCur('e|' + code)) { err.textContent = '같은 사번이 이미 있습니다 · Mã NV đã tồn tại.'; return; }
   const base = attCur('e|' + code) || {id: 'e|' + code, kind: 'emp', code, lv: {}};
   const e = attTouch(base); Object.assign(e, {name: v('name'), dept: v('dept'), pos: v('pos'), title: v('title'), ord: +v('ord') || '', join: v('join'), official: v('official'), quit: v('quit'), active: document.getElementById('atte-active').checked});
-  if (e.quit && e.active && e.quit < new Date().toISOString().slice(0, 10)) e.active = false;
+  if (e.quit && e.active && e.quit < bdToday()) e.active = false;
   hqClose('att-emp'); renderAtt({local: true});
 }
 async function attMesImport(){
@@ -22708,7 +22720,7 @@ async function attImport(file){
   if (!confirm(`${file.name}\n\n${y}년 ${m}월 근태: ${nAtt}명${exist ? ` (이미 ERP에 있는 ${exist}명은 엑셀 값으로 바뀝니다)` : ''}\n직원 정보: ${codes.length}명${lv ? `\n${lvY}년 연차 현황(이월·월별 발생·사용): ${Object.keys(leave).length}명` : ''}\n\n가져온 뒤 화면에서 확인하고 💾 저장을 눌러야 저장됩니다. 진행할까요?\nSau khi nhập, kiểm tra trên màn hình rồi bấm 💾 Lưu. Tiếp tục?`)) return;
   codes.forEach(c => { const x = emp[c], old = attCur('e|' + c) || {id: 'e|' + c, kind: 'emp', code: c, lv: {}, active: true}, e = attTouch(old);
     ['name', 'dept', 'pos', 'title', 'join', 'official'].forEach(k => { if (x[k]) e[k] = x[k]; }); if (x.ord && !e.ord) e.ord = x.ord;
-    const q = quitDay(c); if (q) { e.quit = q; if (q <= new Date().toISOString().slice(0, 10)) e.active = false; }
+    const q = quitDay(c); if (q) { e.quit = q; if (q <= bdToday()) e.active = false; }
     else if (tot && !inMonth.has(c) && !e.quit && !attGet('a|' + ym + '|' + c)) e.active = false;   // 휴가현황에만 있고 이 달 근태표에 없는 사람 = 이미 퇴사
     if (leave[c]) { e.lv = e.lv || {}; e.lv[lvY] = leave[c]; }
     const r = rows[c]; if (r && (Object.keys(r.d).length || Object.keys(r.od).length || Object.keys(r.on).length)) { const a = attTouch(attRow(ym, c)); a.d = r.d; a.od = r.od; a.on = r.on; } });
@@ -22827,7 +22839,7 @@ async function attPayExport(){
 const ATT_CARRY_FROM = 2027, ATT_CARRY_UNTIL = 3;   // 이월 연차 사용 기한: 그해 3월 말 (2026년 이월분은 엑셀 기록 그대로)
 const ATT_UNPAID = new Set(['Ro', 'O', 'BH', 'TS', 'CL', 'Quit']);
 function attNoIns(ym, e){
-  const n = attDays(ym), r = attRowCur(ym, e.code), today = new Date().toISOString().slice(0, 10); let wd = 0, unpaid = 0, est = false;
+  const n = attDays(ym), r = attRowCur(ym, e.code), today = bdToday(); let wd = 0, unpaid = 0, est = false;
   for (let d = 1; d <= n; d++) { if (attDayType(ym, d) !== 'n') continue; const day = attYmd(ym, d); wd++;
     const c = String((r.d || {})[d] || '');
     if ((e.join && day < e.join) || (e.quit && day >= e.quit) || ATT_UNPAID.has(c)) { unpaid++; continue; }
@@ -23118,7 +23130,7 @@ function fundBk(f, v, id){ if (!['master', 'edit'].includes(secRole())) return; 
   else if (f === 'addAcc') { const bank = prompt('은행 이름 · Tên ngân hàng:', ''); if (!bank) return; const cur = /usd/i.test(prompt('통화 VND 또는 USD · Loại tiền:', 'VND') || '') ? 'USD' : 'VND'; b.acc.push({id: fundId(), bank: bank.trim(), cur}); }
   else if (f === 'pay') { b.pay = v; b.paySet = 1; }
   else if (f === 'add') { const A = b.acc, U = A.find(a => a.cur === 'USD'), V = A.find(a => a.cur === 'VND');
-    b.tx.push({id: fundId(), kind: v, date: new Date().toISOString().slice(0, 10), from: v === 'conv' ? (U || {}).id : ['xfer', 'out'].includes(v) ? (V || {}).id : '', to: v === 'conv' ? (V || {}).id : v === 'hq' ? (U || {}).id : ['xfer', 'in'].includes(v) ? (V || {}).id : '', amt: '', vnd: '', note: ''}); }
+    b.tx.push({id: fundId(), kind: v, date: bdToday(), from: v === 'conv' ? (U || {}).id : ['xfer', 'out'].includes(v) ? (V || {}).id : '', to: v === 'conv' ? (V || {}).id : v === 'hq' ? (U || {}).id : ['xfer', 'in'].includes(v) ? (V || {}).id : '', amt: '', vnd: '', note: ''}); }
   fundMark(); }
 function fundBankHtml(p, t){
   const c = fundBankCalc(p, FUND.prevClose), ed = ['master', 'edit'].includes(secRole()), rate = +p.rate || 0, A = c.acc, T = ((p.bank && p.bank.tx) || []).slice().sort((a, x) => String(a.date).localeCompare(String(x.date)));

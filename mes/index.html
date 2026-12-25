@@ -930,7 +930,10 @@ function fdRender(){
 }
 function fdKey(k){ const f = FD, cur = String(f[f.f] || ''); f[f.f] = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : (cur === '0' ? '' : cur) + k; if (k === 'C' || k === '⌫' || +f.ng === 0) {} fdRender(); }
 function fdLot(v){ v = String(v||'').trim(); const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !FD.lots.includes(v) && lotOk(v)) { FD.lots = rollReplace(FD.lots, v); FD.lots.push(v); } fdRender(); setTimeout(() => $('fd-lot') && $('fd-lot').focus(), 30); }
-async function fdSave(){
+// ✅ [2026-12-25] 실적 저장 두 번 누름 방지 (PIN 없는 작업자 포함)
+let _fdBusy = false;
+async function fdSave(){ if (_fdBusy) return; _fdBusy = true; try { return await fdSave__(); } finally { _fdBusy = false; } }
+async function fdSave__(){
   const f = FD, u = unitOf(f.wo), rawG = +f.good || 0, rawN = +f.ng || 0, good = rawG / u.per, ng = rawN / u.per;
   if (!good && !ng && !(f.id && !f.partial && partOf(f.id).n)) { alert('양품 또는 불량 수량을 넣어주세요.'); return; }
   if (u.per > 1 && rawG % u.per && !confirm(`양품 ${N(rawG)}${u.name}은 ${N(u.per)}${u.name}씩 맞지 않습니다 (단품 ${N(good)}개).\n그래도 저장할까요?`)) return;
@@ -1386,9 +1389,10 @@ function patrolDlg(pc){
       if (!ok && !note) { redraw(); alert('NG 항목이 있으면 특이사항(조치 내용)을 적어주세요.'); return; }
       if (done.has(st.slot) && !confirm(`오늘 ${st.slot}물 패트롤 기록이 이미 있습니다. 하나 더 남길까요?`)) return;
       const row = {check_date: ymd(new Date()), slot: st.slot, process_code: pc, wo_no: st.wo || null, lot: st.lot, worker_code: st.insp, results: items.map((it, i) => ({item: it.item, standard: it.standard || '', ok: st.r[i].ok, value: st.r[i].value || ''})), all_ok: ok, note: note || null, device: S.device};
-      if (!(await workerPin(row.worker_code))) return;
+      if (ov._busy) return; ov._busy = true;   // ✅ [2026-12-25] 두 번 눌러 중복 저장 방지
+      try { if (!(await workerPin(row.worker_code))) return;
       LS.set('mes_pat_insp', st.insp);
-      const r = await sb.from('patrol_checks').insert(row); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
+      const r = await sb.from('patrol_checks').insert(row); if (r.error) { alert('저장 실패: ' + r.error.message); return; } } finally { ov._busy = false; }
       ov.remove(); await loadLive(); render();
       toast(ok ? `🔍 ${st.slot}물 패트롤 — 이상 없음` : `⛔ ${st.slot}물 패트롤 NG — 해당 LOT 사용 중지, 관리자에게 알리세요`);
     } };
@@ -1473,8 +1477,9 @@ function checkDlg(codes, opt){
       if (!st.every(x => x.ok) && !note) { alert('NG 항목이 있으면 특이사항(조치 내용)을 적어주세요.'); $('ck-note').focus(); return; }
       const rows = ms.map(m => { const ix = items.map((it, i) => i).filter(i => items[i]._m === m.code); if (!ix.length) return null; const ok = ix.every(i => st[i].ok);
         return {machine_code: m.code, check_date: ymd(new Date()), worker_code: CW, results: ix.map(i => ({item: items[i].item, standard: items[i].standard || '', ok: st[i].ok, value: st[i].value || ''})), all_ok: ok, note: note || null, device: S.device}; }).filter(Boolean);
-      for (const wk of [...new Set(rows.map(x => x.worker_code).filter(Boolean))]) if (!(await workerPin(wk))) return;
-      const r = await sb.from('machine_checks').insert(rows); if (r.error) { alert('저장 실패: ' + r.error.message); return; }
+      if (ov._busy) return; ov._busy = true;   // ✅ [2026-12-25] 두 번 눌러 중복 저장 방지
+      try { for (const wk of [...new Set(rows.map(x => x.worker_code).filter(Boolean))]) if (!(await workerPin(wk))) return;
+      const r = await sb.from('machine_checks').insert(rows); if (r.error) { alert('저장 실패: ' + r.error.message); return; } } finally { ov._busy = false; }
       ov.remove(); await loadLive(); render();
       const ng = rows.filter(x => !x.all_ok);
       toast(ng.length ? `📋 점검 저장 — NG 있음 (${ng.map(x => machName(x.machine_code)).join(', ')})` : `📋 점검 완료 — 이상 없음${multi ? ' (' + rows.length + '대)' : ''}`);
