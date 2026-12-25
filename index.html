@@ -5633,8 +5633,13 @@ let _h2p = null;
 function iqmLoadPdf(){ return _h2p || (_h2p = new Promise((ok, no) => { if (window.html2pdf) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = () => ok(); sc.onerror = () => { _h2p = null; no(new Error('PDF 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
 async function iqmPdf(){
   await iqmLoadPdf();
-  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
-  try { const blob = await html2pdf().set({margin: [8, 10, 8, 10], filename: 'x.pdf', image: {type: 'jpeg', quality: 0.95}, html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild).outputPdf('blob');
+  const el = document.createElement('div'); el.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
+  // 화면이 스크롤된 상태에서도 위·아래가 잘리지 않게 scrollX/Y=0으로 그리고, A4 한 장에 맞춰 축소해서 넣는다
+  try { const wk = html2pdf().set({html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 1200}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild);
+    const cv = await wk.toCanvas().get('canvas'), J = (await wk.toPdf().get('pdf')).constructor, doc = new J({unit: 'mm', format: 'a4', orientation: 'portrait'});
+    const mw = 190, mh = 277, r = Math.min(mw / cv.width, mh / cv.height), w = cv.width * r, h = cv.height * r;
+    doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - w) / 2, 10, w, h);
+    const blob = doc.output('blob');
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
     const h = iqmHead(); return {base64: b64, mimeType: 'application/pdf', name: `수입검사성적서_${String(h.code).replace(/[\/\\]/g, '-')}_${(h.lot || 'NOLOT').replace(/[\/\\]/g, '-')}_${h.date.replace(/-/g, '')}.pdf`};
   } finally { el.remove(); }
