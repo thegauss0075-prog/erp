@@ -1742,16 +1742,17 @@ async function loadReport(){
     el.innerHTML = rows.length ? html : '<p class="muted">이 기간에 완료된 작업 기록이 없습니다.</p>';
     return;
   } else if (RP.tab === 'mh') {
-    // ✅ [2026-12-12] 인시 생산성 = 완성 양품(최종 공정) ÷ 근무시간(ERP 근태: 출근 8h·반일 4h + 잔업, MES 작업자만)
+    // ✅ [2026-12-12] 인시 생산성 = 완성 양품(완제품 최종 공정, 반제품 제외) ÷ 근무시간(ERP 근태: 출근 8h·반일 4h + 잔업, MES 작업자만)
     if (Date.now() - ATTX.at > 5 * 60000) await attFetch().catch(() => {});
     const r = await sb.from('prod_records').select('*').eq('status','done').gte('created_at', fromIso).lte('created_at', toIso).limit(20000);
-    const g = {}; (r.data || []).filter(x => isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const d = ymd(x.created_at), o = g[d] = g[d] || {}; o[x.item_name] = (o[x.item_name] || 0) + (+x.good_qty || 0); });
+    const isBtpRec = x => /-BTP$/i.test(String(x.item_code || '')) || String((woOf(x.wo_id) || {}).cat || '').toUpperCase() === 'BTP';   // ✅ [2026-12-26] 반제품의 마지막 공정은 완성품이 아님 — 완제품만 센다
+    const g = {}; (r.data || []).filter(x => !isBtpRec(x) && isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const d = ymd(x.created_at), o = g[d] = g[d] || {}; o[x.item_name] = (o[x.item_name] || 0) + (+x.good_qty || 0); });
     const ws = M.work.filter(w => w.active !== false); let noAtt = 0;
     for (let d = new Date(RP.from + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) { const day = ymd(d), it = g[day] || {}, good = Object.values(it).reduce((a, b) => a + b, 0);
       const hs = ws.map(w => attHours(w.code, day)), has = hs.some(h => h !== null), h = hs.reduce((a, b) => a + (b || 0), 0), ppl = hs.filter(x => x > 0).length;
       if (!has && !good) continue; if (!has) noAtt++;
       rows.push([day, has ? ppl : '-', has ? h : '-', good, Object.entries(it).map(([k, v]) => k + ' ' + N(v)).join(' · '), has && h ? N(good / h) : '-']); }
-    cols = ['일자','출근 인원','근무시간 (잔업 포함, h)','완성 양품','품목별','인시당 양품'];
+    cols = ['일자','출근 인원','근무시간 (잔업 포함, h)','완성 양품 (완제품)','품목별','인시당 양품'];
     if (noAtt) toast('ERP 근태가 없는 날은 근무시간이 비어 있습니다 (ERP 근태 탭에서 입력)');
   } else if (RP.tab === 'pm') {
     const y = RP.from.slice(0, 4), [r, it] = await Promise.all([sb.from('pm_records').select('*').gte('done_on', y + '-01-01').lte('done_on', y + '-12-31').order('done_on').limit(20000), sb.from('pm_items').select('*').order('machine_code').order('seq')]);
