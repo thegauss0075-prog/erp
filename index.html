@@ -9669,8 +9669,8 @@ async function printQCLotQR(id) {
   w.document.close();
 }
 
-// ✅ [2026-12-26] 수량 소수 둘째 자리까지 버림 표시 (0.0163 → 0.01) — 반올림하지 않음 (법인장 지시)
-function qtyT2(v){ const n = +v || 0, a = Math.trunc(Math.abs(n) * 100 + 1e-9) / 100; return (n < 0 ? '-' : '') + a.toFixed(2); }
+// ✅ [2026-12-26] 수량 소수 셋째 자리까지 버림 표시 (0.0163 → 0.016) — 반올림하지 않음 (법인장 지시)
+function qtyT2(v){ const n = +v || 0, a = Math.trunc(Math.abs(n) * 1000 + 1e-9) / 1000; return (n < 0 ? '-' : '') + a.toLocaleString(undefined, {maximumFractionDigits: 3}); }   // 셋째 자리까지 버림 (0.0163 → 0.016)
 function renderHist(){
   const q=(document.getElementById('hist-q').value||'').toLowerCase();
   const tp=document.getElementById('hist-tp').value;
