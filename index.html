@@ -20712,7 +20712,7 @@ function renderShipPlans(){
     const act = [];
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splConfirm('${p.id}')" style="padding:4px 10px;border-radius:6px;border:none;background:#166534;color:#fff;font-weight:600;cursor:pointer;font-size:12px">출고 확정 / Xác nhận xuất</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && invCan()) act.push(`<button onclick="invFromPlan('${p.id}')" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">${p.invNo ? '인보이스 열기' : '인보이스 작성'}</button>`);
-    if (p.dest === 'Solum Vina' && p.status !== 'cancel' && !['viewer','hq'].includes(USER_ROLE) && (p.lines || []).some(l => oqcTplOf(l.code))) act.push(`<button onclick="splOqc('${p.id}')" title="솔루엠 OQC 성적서 (출하 Lot 기준 · Guide Rev.2)" style="padding:4px 10px;border-radius:6px;border:1px solid #7c3aed;background:#fff;color:#6d28d9;font-weight:600;cursor:pointer;font-size:12px">📑 OQC 성적서</button>`);
+    if (p.dest === 'Solum Vina' && p.status !== 'cancel' && !['viewer','hq'].includes(USER_ROLE) && (!(MATCFG || []).length || (p.lines || []).some(l => oqcTplOf(l.code)))) act.push(`<button onclick="splOqc('${p.id}')" title="솔루엠 OQC 성적서 (출하 Lot 기준 · Guide Rev.2)" style="padding:4px 10px;border-radius:6px;border:1px solid #7c3aed;background:#fff;color:#6d28d9;font-weight:600;cursor:pointer;font-size:12px">📑 OQC 성적서</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splEdit('${p.id}')" title="LOT·수량 수정" class="edit-btn">✏️</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splCancel('${p.id}')" title="출고 예정 취소 / Hủy" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button>`);
     if ((p.status === 'inv' || p.status === 'done') && p.invFileId && !['viewer','hq'].includes(USER_ROLE)) act.push(`<button onclick="splDownloadInv('${p.id}')" title="${(p.invFileName||'').replace(/"/g,'')}" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">📄 인보이스 받기 / Tải Invoice</button>`);
@@ -20938,6 +20938,7 @@ function soqcLots(p, code){   // [{lot, qty, box, date}] — 박스는 출고 �
 }
 async function splOqc(id){
   const p = SPL.find(x => x.id === id); if (!p) return;
+  try { await qcGradeEnsure(); } catch (e) {}   // 양식 목록(MATCFG)을 먼저 받는다
   const cands = (p.lines || []).filter(l => oqcTplOf(l.code));
   if (!cands.length) { alert('이 출고 예정에 솔루엠 출하 성적서 양식이 등록된 품목이 없습니다.\n(품질관리 → 고객사별 검사 기준에서 양식 등록)'); return; }
   let l = cands[0];
