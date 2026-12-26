@@ -1685,7 +1685,7 @@ function tvView(){
 const RP = {from: '', to: '', tab: 'out', lot: ''};
 function reportView(){
   if (!RP.from) { RP.to = ymd(new Date()); RP.from = RP.to.slice(0,8) + '01'; }
-  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['ls','라인 정지'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['mh','인시 생산성'],['lot','LOT 추적'],['erp','ERP 반영']];
+  const tabs = [['out','공정별 생산'],['worker','작업자별'],['down','비가동'],['ls','라인 정지'],['chk','설비 점검'],['pat','공정 패트롤'],['pm','예방보전'],['asg','작업자 배치'],['mh','인시 생산성'],['eff','생산 효율'],['lot','LOT 추적'],['erp','ERP 반영']];
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${tabs.map(([k,l]) => `<button class="btn ${RP.tab === k ? 'pri' : ''}" onclick="RP.tab='${k}';render()">${l}</button>`).join('')}
       <span style="flex:1"></span>${!['lot','asg'].includes(RP.tab) ? `<input type="date" value="${RP.from}" onchange="RP.from=this.value;loadReport()" class="btn" style="padding:8px"> ~ <input type="date" value="${RP.to}" onchange="RP.to=this.value;loadReport()" class="btn" style="padding:8px">` : `<input id="rp-lot" value="${E(RP.lot)}" placeholder="LOT 번호 (완제품·자재)" onkeydown="if(event.key==='Enter'){RP.lot=parseLot(this.value).lot;loadReport()}" class="btn" style="padding:8px;min-width:240px"><button class="btn pri" onclick="RP.lot=parseLot($('rp-lot').value).lot;loadReport()">조회</button>`}
       <button class="btn" onclick="rpCSV()">⬇ CSV</button></div><div id="rp-body" class="card">⏳ 불러오는 중…</div>`;
@@ -1715,6 +1715,32 @@ async function loadReport(){
     cols = ['정지 시각','공정','설비','구분','내용','보고자','재가동 시각','정지 시간','원인','조치','확인자','상태'];
     rows = (r.data || []).map(x => [new Date(x.stopped_at).toLocaleString('ko-KR'), procName(x.process_code), x.machine_code ? machName(x.machine_code) : '공정 전체', lsKind(x.kind)[2], x.note || '', workName(x.reported_by) || '', x.resumed_at ? new Date(x.resumed_at).toLocaleString('ko-KR') : '-', dur((x.resumed_at ? new Date(x.resumed_at) : new Date()) - new Date(x.stopped_at)), x.cause || '', x.action || '', x.approved_by ? workName(x.approved_by) : '', x.status === 'stop' ? '정지 중' : '재가동']);
   } else if (RP.tab === 'asg') { await asgLoad(); el.innerHTML = asgHtml(); RPD = asgCSV(); return;
+  } else if (RP.tab === 'eff') {
+    // ✅ [2026-12-26] 생산 효율 (실적 기준) — 공정별 시간당 생산·1개당 공수·병목. 표준시간이 없어 효율(%)이 아니라 실적 생산성.
+    //    진행 시간 = 같은 공정 기록의 시작~종료를 겹치지 않게 합친 시간 · 투입 공수 = 기록마다 (시간 × 작업자 수)
+    const r = await sb.from('prod_records').select('*').eq('status','done').gte('created_at', fromIso).lte('created_at', toIso).order('created_at').limit(20000);
+    if (r.error) { el.innerHTML = `<p class="muted">생산 기록을 읽지 못했습니다: ${E(r.error.message)}</p>`; return; }
+    const base = c => String(c || '').replace(/-BTP$/i, ''), recs = (r.data || []).filter(x => x.start_at && x.end_at && new Date(x.end_at) > new Date(x.start_at));
+    const G = {}; recs.forEach(x => { const m = base(x.item_code), k = x.item_code + '|' + x.process_code; const mo = G[m] = G[m] || {name: String(x.item_name || m).replace(/\s*\(?BTP\)?\s*$/i, ''), p: {}};
+      const o = mo.p[k] = mo.p[k] || {item: x.item_code, pc: x.process_code, n: 0, good: 0, ng: 0, iv: [], manMs: 0, days: new Set()};
+      const a = new Date(x.start_at).getTime(), b = new Date(x.end_at).getTime(), ppl = 1 + (Array.isArray(x.co_workers) ? x.co_workers.filter(c => c && c.code).length : 0);
+      o.n++; o.good += +x.good_qty || 0; o.ng += +x.ng_qty || 0; o.iv.push([a, b]); o.manMs += (b - a) * ppl; o.days.add(ymd(x.start_at)); });
+    const wallOf = iv => { const v = iv.slice().sort((p, q) => p[0] - q[0]); let t = 0, s0 = null, e0 = null; v.forEach(([a, b]) => { if (s0 === null || a > e0) { if (s0 !== null) t += e0 - s0; s0 = a; e0 = b; } else e0 = Math.max(e0, b); }); if (s0 !== null) t += e0 - s0; return t; };
+    const seqOf = (item, pc) => { const rt = M.route.find(x => x.item_code === item && x.process_code === pc); return (/-BTP$/i.test(item) ? 0 : 1000) + (rt ? +rt.seq || 0 : 999); };
+    cols = ['모델','공정','구분','작업 일수','기록 건수','생산 (양품+불량)','양품','불량률','진행 시간 (h)','투입 공수 (인·h)','시간당 생산','1인 시간당 생산','1개당 공수 (초)','완제품 환산 시간당','병목'];
+    let html = `<div class="muted" style="margin-bottom:8px">실적 기준 생산성입니다 (공정별 표준시간이 없어 효율 %는 아님). <b>진행 시간</b> = 그 공정 작업의 시작~종료를 겹치지 않게 합친 시간 (휴식·대기 포함) · <b>투입 공수</b> = 작업 시간 × 작업자 수 · <b>완제품 환산</b> = 반제품 공정은 완제품 1개당 반제품 수로 나눔 · 경화로가 들어간 공정(에폭시 토출/경화)은 경화 시간이 포함됩니다.</div>`;
+    Object.entries(G).forEach(([m, mo]) => { const per = BTP_PER_TP[m] || 1;
+      const L = Object.values(mo.p).map(o => { const q = o.good + o.ng, wh = wallOf(o.iv) / 3600e3, mh = o.manMs / 3600e3, btp = /-BTP$/i.test(o.item);
+        return {...o, q, wh, mh, btp, uph: wh ? q / wh : 0, upm: mh ? q / mh : 0, sec: q ? mh * 3600 / q : 0, tp: wh ? q / wh / (btp ? per : 1) : 0, seq: seqOf(o.item, o.pc)}; }).sort((a, b) => a.seq - b.seq);
+      const bn = L.filter(o => o.tp > 0).reduce((a, o) => !a || o.tp < a.tp ? o : a, null);
+      L.forEach(o => rows.push([mo.name, procName(o.pc), o.btp ? '반제품' : '완제품', o.days.size, o.n, o.q, o.good, o.q ? (o.ng / o.q * 100).toFixed(2) + '%' : '-', +o.wh.toFixed(1), +o.mh.toFixed(1), +o.uph.toFixed(1), +o.upm.toFixed(1), Math.round(o.sec), +o.tp.toFixed(1), o === bn ? '◀ 병목' : '']));
+      html += `<h2 style="margin-top:10px">${E(mo.name)} <span class="muted" style="font-size:13px;font-weight:400">${per > 1 ? `완제품 1개 = 반제품 ${per}개` : ''}</span></h2>
+      <div style="overflow:auto"><table><thead><tr><th>공정</th><th>구분</th><th class="r">작업 일수</th><th class="r">생산</th><th class="r">불량률</th><th class="r">진행 시간</th><th class="r">투입 공수</th><th class="r">시간당 생산</th><th class="r">1인 시간당</th><th class="r">1개당 공수</th><th class="r">완제품 환산 시간당</th><th style="min-width:160px"></th></tr></thead><tbody>
+      ${L.map(o => { const mx = Math.max(...L.map(z => z.tp)) || 1; return `<tr${o === bn ? ' style="background:#FEF2F2"' : ''}><td><b>${E(procName(o.pc))}</b></td><td>${o.btp ? '반제품' : '완제품'}</td><td class="r">${o.days.size}일</td><td class="r">${N(o.q)}</td><td class="r">${o.q ? (o.ng / o.q * 100).toFixed(2) + '%' : '-'}</td><td class="r">${o.wh.toFixed(1)} h</td><td class="r">${o.mh.toFixed(1)} 인·h</td><td class="r">${N(Math.round(o.uph))} 개/h</td><td class="r">${N(Math.round(o.upm))} 개/인·h</td><td class="r">${Math.round(o.sec)} 초</td><td class="r"><b>${o.tp.toFixed(1)}</b> 개/h</td>
+        <td><div style="background:#F1F5F9;border-radius:4px;height:12px"><div style="width:${Math.round(o.tp / mx * 100)}%;height:12px;border-radius:4px;background:${o === bn ? '#dc2626' : '#3b82f6'}"></div></div>${o === bn ? '<div style="font-size:11.5px;color:#b91c1c;font-weight:700">병목 — 이 공정이 완제품 생산 속도를 정함</div>' : ''}</td></tr>`; }).join('')}</tbody></table></div>`; });
+    RPD = {cols, rows};
+    el.innerHTML = rows.length ? html : '<p class="muted">이 기간에 완료된 작업 기록이 없습니다.</p>';
+    return;
   } else if (RP.tab === 'mh') {
     // ✅ [2026-12-12] 인시 생산성 = 완성 양품(최종 공정) ÷ 근무시간(ERP 근태: 출근 8h·반일 4h + 잔업, MES 작업자만)
     if (Date.now() - ATTX.at > 5 * 60000) await attFetch().catch(() => {});
