@@ -9059,10 +9059,10 @@ function showCP(dir){
     ['품명',`<strong>${name}</strong>`],
     ['카테고리',`<span class="badge ${CB[catKey(catTxt)]||'b-tp'}">${catTxt}</span>`],
     ['단위',unit],
-    ['수량',`<strong style="font-size:16px;color:${col}">${isIn?'+':'−'}${qty%1?qty.toFixed(2):qty.toLocaleString()} ${unit}</strong>`],
+    ['수량',`<strong style="font-size:16px;color:${col}">${isIn?'+':'−'}${qty%1?qtyT2(qty):qty.toLocaleString()} ${unit}</strong>`],
   ];
   if(lotAlloc){
-    const lines = lotAlloc.map(a=>`<div>📦 <strong style="font-family:monospace">${a.lot==='__nolot__'?'LOT 미지정':a.lot}</strong> · ${a.qty%1?a.qty.toFixed(2):a.qty.toLocaleString()} ${unit}</div>`).join('');
+    const lines = lotAlloc.map(a=>`<div>📦 <strong style="font-family:monospace">${a.lot==='__nolot__'?'LOT 미지정':a.lot}</strong> · ${a.qty%1?qtyT2(a.qty):a.qty.toLocaleString()} ${unit}</div>`).join('');
     rows.push(['LOT No. (자동분배)', `<div style="line-height:1.6">${lines}</div><div style="margin-top:4px;font-size:11px;color:#b45309">⚠️ ${lotAlloc.length}개 LOT에 걸쳐 FIFO(먼저 입고된 순서)로 자동 분배되어 등록됩니다.</div>`]);
   } else if(lot && lot!=='__nolot__') {
     rows.push(['LOT No.',`<strong style="color:#1d4ed8;font-family:monospace">${lot}</strong>${lotWarn?` <span style="color:#b91c1c;font-size:12px"> ${lotWarn}</span>`:''}`]);
@@ -10061,7 +10061,7 @@ function acPickNG(dir,i){
   const existing=DB.ng.find(r=>r.code===item.code);
   const curNg=existing?existing.cur:0;
   const stockEl=document.getElementById(dir+'-stock');
-  if(stockEl) stockEl.value=(curNg>0?(curNg%1?curNg.toFixed(2):curNg.toLocaleString()):'0')+' '+item.unit;
+  if(stockEl) stockEl.value=(curNg>0?(curNg%1?qtyT2(curNg):curNg.toLocaleString()):'0')+' '+item.unit;
 
   /* 모델 정보 저장 (doSubmitNG에서 사용) */
   document.getElementById(dir+'-code').dataset.model=item.model||'';
@@ -10115,7 +10115,7 @@ function showCPng(dir){
     ['카테고리', `<span class="badge b-kr">${catTxt}</span>`],
     ...(showModel?[['모델', `<span style="color:#1d4ed8;font-weight:600">${showModel}</span>`]]:[]),
     ['단위', unit],
-    ['수량', `<strong style="font-size:16px;color:${isIn?'#991b1b':'#92400e'}">${isIn?'+':'−'}${qty%1?qty.toFixed(2):qty.toLocaleString()} ${unit}</strong>`],
+    ['수량', `<strong style="font-size:16px;color:${isIn?'#991b1b':'#92400e'}">${isIn?'+':'−'}${qty%1?qtyT2(qty):qty.toLocaleString()} ${unit}</strong>`],
   ];
   if(reason) rows.push(['출고 사유', reason]);
   if(note) rows.push(['비고', note]);
@@ -10242,7 +10242,7 @@ function initNGLogModel(){
 // 불량 품목 클릭 → 그 품목의 불량 입출고 내역 + 재고에서 불량으로 보낸 출고 이력
 function openNGHist(code){
   const it = DB.ng.find(x => x.code === code) || {code, name:code, unit:''};
-  const f = v => { v = +v || 0; return v % 1 ? v.toFixed(2) : v.toLocaleString(); };
+  const f = v => { v = Math.round((+v || 0) * 1e6) / 1e6; return v % 1 ? qtyT2(v) : v.toLocaleString(); };   // 셋째 자리까지 버림 (2026-12-26)
   const logs = ngLog.filter(l => l.code === code).slice().sort((a,b) => String(a.dt).localeCompare(String(b.dt)));
   let bal = 0;
   const rows = logs.map(l => { const inn = l.type === 'ng-in'; bal += inn ? (+l.qty||0) : -(+l.qty||0);
