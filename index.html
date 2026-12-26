@@ -5863,8 +5863,8 @@ function iqmReportHtml(h){
     ${sampl.map((x, k) => `<tr style="height:${RH}mm">${k === 0 ? `<td rowspan="${sampl.length}" style="${L}">검사수량</td>` : ''}<td style="${C}">${hqE(x[0])}</td><td style="${C}">${hqE(x[1])}</td></tr>`).join('')}
     <tr style="height:${RH}mm"><td style="${L}">${h.btp ? '생 산 일 자' : '입 고 일 자'}</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
     <tr style="height:${RH}mm"><td style="${L}">${h.btp ? '검사 대상 수량' : '입 고 수 량'}</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
-    <tr><td style="${L}">검 사 일 자</td><td colspan="2" style="${C}">${hqE(h.date)}</td><td style="${C};text-align:right;border:none;font-size:9px">단위 : mm</td></tr>
-    <tr><td style="${L}">Lot No.</td><td colspan="2" style="${C}">${hqE(h.lot)}</td><td style="border:none"></td></tr></table>`;
+    <tr style="height:${RH}mm"><td style="${L}">검 사 일 자</td><td colspan="2" style="${C}">${hqE(h.date)}</td><td style="${C};text-align:right;border:none;font-size:9px">단위 : mm</td></tr>
+    <tr style="height:${RH}mm"><td style="${L}">Lot No.</td><td colspan="2" style="${C}">${hqE(h.lot)}</td><td style="border:none"></td></tr></table>`;
   const okTable = (title, rows) => !rows.length ? '' : `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:44%"><col style="width:16%"><col style="width:26%"><col style="width:14%"></colgroup>
     ${BAR(title)}<tr><td style="${L}">검사기준</td><td style="${L}">측정기기</td><td style="${L}">검사수량 / 결과</td><td style="${L}">판정</td></tr>
     ${rows.map(r => { const lines = String(r.spec || r.item).split(/\s*\/\s*|\n/).filter(Boolean); return `<tr><td style="${B}">${rows.length > 1 || title !== '외관 검사' ? `<b>${hqE(r.item)}</b> — ` : ''}${lines.map(hqE).join('<br>')}</td><td style="${C}">${hqE(r.method || '육안검사')}</td><td style="${C}">${hqE(r.sampling)}${r.note ? `<div style="font-size:9px">${hqE(r.note)}</div>` : ''}</td><td style="${C}">${jd(r.j)}</td></tr>`; }).join('')}</table>`;
