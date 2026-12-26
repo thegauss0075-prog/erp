@@ -1344,10 +1344,14 @@ function patrolBar(pc){
   const cw = woOf(S.wo), lot = patLotMode(cw);
   const today = (M.pat || []).filter(c => c.process_code === pc && (lot ? String(c.wo_no || '') === String(cw.order_no || '') && (c.slot !== '초' || c.check_date === ymd(new Date())) : c.check_date === ymd(new Date())));
   const chip = sl => { const c = today.filter(x => x.slot === sl).slice(-1)[0];
-    return `<span style="display:inline-block;padding:5px 10px;border-radius:8px;font-weight:700;font-size:14px;${c ? (c.all_ok ? 'background:#DCFCE7;color:#166534' : 'background:#FEE2E2;color:#B91C1C') : 'background:#F1F5F9;color:#64748B'}">${sl}물 / ${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]} ${c ? (c.all_ok ? '✔ ' : '✕ ') + hm(c.created_at) : '—'}</span>`; };
+    return `<span style="display:inline-block;padding:5px 10px;border-radius:8px;font-weight:700;font-size:14px;${c ? (c.all_ok ? 'background:#DCFCE7;color:#166534' : 'background:#FEE2E2;color:#B91C1C') : 'background:#F1F5F9;color:#64748B'}">${sl}물 / ${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]} ${c ? (c.all_ok ? '✔ ' : '✕ ') + whenTxt(c) : '—'}</span>`; };
+  // ✅ [2026-12-26] 오늘이 아닌 기록은 날짜도 표시 (어제 중물 16:51이 오늘 기록처럼 보이던 문제) · 완제품은 이 LOT의 초물 이력을 함께
+  const whenTxt = c => (c.check_date && c.check_date !== ymd(new Date()) ? String(c.check_date).slice(5).replace('-', '/') + ' ' : '') + hm(c.created_at);
+  const hist = lot ? (M.pat || []).filter(c => c.process_code === pc && String(c.wo_no || '') === String(cw.order_no || '')).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))) : [];
   return `<div class="card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-color:#BFDBFE;background:#F8FBFF">
     <b>🔍 공정 패트롤 <span class="vi">Tuần tra công đoạn</span></b><span class="muted">${lot ? '초: 매일 첫 작업 시작 · 중: LOT 누적 1시간 30분 · 종: LOT 완료 후 / Đầu: mỗi ngày khi bắt đầu · giữa: LOT sau 1g30 · cuối: sau khi xong LOT' : '초·중·종 하루 3회 / Đầu·giữa·cuối ca, 3 lần/ngày'}</span>${PAT_SLOTS.map(chip).join('')}<span style="flex:1"></span>
-    <button class="btn pri" onclick="patrolDlg('${E(pc)}')">🔍 패트롤 기록 / Ghi tuần tra</button></div>`;
+    <button class="btn pri" onclick="patrolDlg('${E(pc)}')">🔍 패트롤 기록 / Ghi tuần tra</button>
+    ${hist.length ? `<div class="muted" style="flex-basis:100%;font-size:12.5px">이 LOT 패트롤 기록 / Lịch sử LOT: ${hist.map(c => `${c.slot}물 ${String(c.check_date || '').slice(5).replace('-', '/')} ${hm(c.created_at)}${c.all_ok ? '' : ' ✕'}`).join(' · ')}</div>` : ''}</div>`;
 }
 function patrolDlg(pc){
   // ✅ [2026-12-21] 패트롤은 작업자가 아니라 품질(QC) 담당자가 한다 — 검사자는 품질팀 인원 중에서 고르고 본인 PIN 확인
