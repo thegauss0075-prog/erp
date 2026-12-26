@@ -20994,7 +20994,7 @@ function soqcRender(){
           <tbody>${S.lots.map((x, i) => `<tr style="border-top:1px solid #EEF2F6"><td style="padding:4px 5px">${i + 1}</td><td style="padding:4px 5px;font-family:monospace">${hqE(x.lot)}</td><td style="padding:4px 5px">${hqE(x.date || '-')}</td><td style="padding:4px 5px;text-align:right">${x.box || '<span style="color:#b91c1c">-</span>'}</td><td style="padding:4px 5px;text-align:right">${N0(x.qty)}</td></tr>`).join('')}
           <tr style="border-top:2px solid #334155;font-weight:800"><td colspan="3" style="padding:5px">Total · INV ${hqE(S.invNo)}</td><td style="padding:5px;text-align:right">${S.lots.reduce((a, x) => a + x.box, 0)}</td><td style="padding:5px;text-align:right;color:${tot === S.qty ? '#166534' : '#b91c1c'}">${N0(tot)} ${tot === S.qty ? '= 출하 수량 ✓' : '≠ ' + N0(S.qty)}</td></tr></tbody></table></div>
         <div style="flex:1;min-width:300px;font-size:13px">
-          <div style="font-weight:800;margin-bottom:4px">② 승인 자재 확인 문구 <span style="font-size:11.5px;color:#64748b;font-weight:400">성적서 REMARKS 칸·Lot 리스트에 들어감</span></div>
+          <div style="font-weight:800;margin-bottom:4px">② 승인 자재 확인 문구 <span style="font-size:11.5px;color:#64748b;font-weight:400">성적서 REMARKS 칸에는 이 문구만 (4M 변경이 있으면 변경 내용 추가)</span></div>
           <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-style:italic">"${SOQC_STMT}"</div>
           <div style="font-weight:800;margin:10px 0 4px">⑤ 4M 변경 (Change point) <span style="font-size:11.5px;color:#64748b;font-weight:400">New Model·ECN/ECO 초도 3 Lot은 영어로 적고 모든 외박스에 First Lot 라벨</span></div>
           <input value="${hqE(S.change)}" oninput="SOQC.change=this.value" placeholder="None 또는 변경 내용 (영어)" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px">
@@ -21095,7 +21095,7 @@ async function soqcPdf(btn){
   const t0 = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
   try {
     const lotTxt = S.lots.length === 1 ? S.lots[0].lot : `${S.lots[0].lot} + ${S.lots.length - 1} lots (See Lot No. list)`;
-    const remarks = `${SOQC_STMT}  Change point: ${S.change || 'None'}  |  Shipment lot: INV ${S.invNo}, ${S.lots.length} lot(s), ${(+S.qty).toLocaleString('en-US')} EA`;
+    const chg = String(S.change || '').trim(), remarks = SOQC_STMT + (chg && !/^none$/i.test(chg) ? `  Change point (4M): ${chg}` : '');   // REMARKS = 승인 자재 확인 문구 (4M 변경이 있을 때만 변경 내용 덧붙임)
     const x = await oqcFill(S.code, {date: S.date, qty: `${(+S.qty).toLocaleString('en-US')} EA`, lot: lotTxt, sn: '', result: ck.ng ? '불합격' : '합격', remarks, fileBase: soqcBase()});
     const r = await apiAuto('oqcXlsxToPdf', {base64: x.base64, range: x.range, parts: x.parts});
     if (!r || !r.ok) throw new Error((r && r.error) || 'PDF 변환 실패 (서버 배포 확인)');
