@@ -9366,7 +9366,7 @@ function renderIOTable(){
   if(!logs.length){tbody.innerHTML=`<tr><td colspan="9"><div class="empty">등록된 입출고 내역이 없습니다 / Chưa có dữ liệu</div></td></tr>`;document.getElementById('io-pi').textContent='';return;}
   tbody.innerHTML=logs.map(t=>{
     const isIn=!!IS_IN_TYPE[t.type];
-    const qty=t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString();
+    const qty=t.qty%1?qtyT2(t.qty):t.qty.toLocaleString();   // 소수 둘째 자리까지 버림 (반올림 안 함, 2026-12-26)
     return`<tr>
       <td style="font-size:12px;color:#888">${fmtDt(t.dt)}</td>
       <td><span class="badge ${tB[t.type]||'b-in'}">${txTypeLabel(t)}</span></td>
@@ -9669,6 +9669,8 @@ async function printQCLotQR(id) {
   w.document.close();
 }
 
+// ✅ [2026-12-26] 수량 소수 둘째 자리까지 버림 표시 (0.0163 → 0.01) — 반올림하지 않음 (법인장 지시)
+function qtyT2(v){ const n = +v || 0, a = Math.trunc(Math.abs(n) * 100 + 1e-9) / 100; return (n < 0 ? '-' : '') + a.toFixed(2); }
 function renderHist(){
   const q=(document.getElementById('hist-q').value||'').toLowerCase();
   const tp=document.getElementById('hist-tp').value;
@@ -9689,7 +9691,7 @@ function renderHist(){
     const icon=iI[t.type]||'•';
     const cls=iC[t.type]||'h-in';
     const isIn=!!isInType[t.type];
-    const qty=t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString();
+    const qty=t.qty%1?qtyT2(t.qty):t.qty.toLocaleString();   // 소수 둘째 자리까지 버림 (반올림 안 함, 2026-12-26)
     const catName=CL[t.cat]||t.cat||'';
     const lotBadge = t.lot ? ` <span style="font-size:11px;color:#1d4ed8;font-family:monospace">LOT:${t.lot === '__nolot__' ? '미지정' : t.lot}</span>` : '';
     return`<div class="hitem" data-code="${t.code}"><div class="hico ${cls}">${icon}</div><div class="hbody"><div class="htitle"><span onclick="openTrace('${t.code}','${t.cat||''}')" style="cursor:pointer;font-weight:600" title="이력 추적">${t.name}</span> <code style="font-size:11px;color:#888">${t.code}</code>${t.dest?destBadge(t.dest)+sampleBadge(t):lotBadge}</div><div class="hmeta">${typeName}${catName?' · '+catName:''} · ${fmtDt(t.dt)}${t.note?' · '+t.note:''}</div></div><div class="hqty ${isIn?'hi':'ngc'}">${isIn?'+':'−'}${qty} ${t.unit||''}</div>
@@ -10299,7 +10301,7 @@ function renderNGLog(){
   tbody.innerHTML=logs.map(t=>{
     const mtype=getNGMatType(t.code);
     const mmodel=getNGModel(t.code);
-    const qty=t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString();
+    const qty=t.qty%1?qtyT2(t.qty):t.qty.toLocaleString();   // 소수 둘째 자리까지 버림 (반올림 안 함, 2026-12-26)
     // ✅ 이 불량 건을 참조로 걸어서 추가 출고된 자재가 있으면 역방향으로 보여준다
     //    (전공정 추적에서 "🔴 불량으로 인한 추가 출고"로 이 건을 골랐던 기록들).
     const linked = t.type === 'ng-in' ? WO_MAT.filter(m => String(m.ngRefId) === String(t.id)) : [];
@@ -10342,7 +10344,7 @@ function openNGEdit(id){
 function openNGDel(id){
   const t=ngLog.find(x=>x.id===id);if(!t)return;
   delTargetId='ng-'+id;
-  document.getElementById('del-info').innerHTML=`<strong>${t.type==='ng-in'?'불량 등록':'불량 처리'}</strong> · ${t.code}<br>${t.name} · <strong>${t.type==='ng-in'?'+':'−'}${t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString()} ${t.unit}</strong><br><small>${fmtDt(t.dt)}</small>`;
+  document.getElementById('del-info').innerHTML=`<strong>${t.type==='ng-in'?'불량 등록':'불량 처리'}</strong> · ${t.code}<br>${t.name} · <strong>${t.type==='ng-in'?'+':'−'}${t.qty%1?qtyT2(t.qty):t.qty.toLocaleString()} ${t.unit}</strong><br><small>${fmtDt(t.dt)}</small>`;
   document.getElementById('del-ov').classList.add('show');
 }
 
@@ -10425,7 +10427,7 @@ function initDashboard(){
     const icon=iI[t.type]||'•';
     const cls=iC[t.type]||'h-in';
     const isIn=!!isInMap[t.type];
-    const qty=t.qty%1?t.qty.toFixed(2):t.qty.toLocaleString();
+    const qty=t.qty%1?qtyT2(t.qty):t.qty.toLocaleString();   // 소수 둘째 자리까지 버림 (반올림 안 함, 2026-12-26)
     return`<div class="hitem"><div class="hico ${cls}">${icon}</div><div class="hbody"><div class="htitle">${t.name}${t.dest?destBadge(t.dest)+sampleBadge(t):''}</div><div class="hmeta">${CL[t.cat]||t.cat||''} · ${fmtDt(t.dt)}${t.note?' · '+t.note:''}</div></div><div class="hqty ${isIn?'hi':'ngc'}">${isIn?'+':'−'}${qty} ${t.unit||''}</div></div>`;
   }).join('');
 }
