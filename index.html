@@ -21038,7 +21038,7 @@ async function soqcAutoFill(){
       src.meas.push(L); continue; }
     const q = qc.find(r => /\.(xlsx|xls|csv)$/i.test(r.attachmentName || '') && /\/d\/|[?&]id=/.test(r.attachmentUrl || ''));
     if (!q) { src.none.push(L); continue; }
-    try { const id = (/\/d\/([^/?]+)/.exec(q.attachmentUrl) || /[?&]id=([^&]+)/.exec(q.attachmentUrl))[1], f = await api('getQCFile', {id}); if (!f || !f.ok) throw new Error((f && f.error) || '');
+    try { const id = (/\/d\/([^/?]+)/.exec(q.attachmentUrl) || /[?&]id=([^&]+)/.exec(q.attachmentUrl))[1]; let f = await api('getQCFile', {id}); if (!f || !f.ok) f = await api('getQCFile', {id});   /* 한 번 더 (가끔 응답이 늦음) */ if (!f || !f.ok) throw new Error((f && f.error) || '');
       const wb = XLSX.read(f.b64, {type: 'base64'}), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: '', raw: false});
       const K = rows[0] ? Object.keys(rows[0]) : [], col = re => K.find(k => re.test(String(k).trim())), kSN = col(/^(SN|S\/N|SERIAL)/i), kRes = col(/^(RESULT|판정|JUDG)/i), kL = col(/^LCR1$/i), kD = col(/^DCR1$/i);
       const data = rows.filter(r => String(r[kSN] || '').trim()).sort((a, b) => String(a[kSN]).localeCompare(String(b[kSN]))); if (!data.length) throw new Error('빈 파일');
