@@ -9716,7 +9716,7 @@ function initNGModel(){
 //  - 이번달 입고/출고 = 이번 달(베트남 시간) 불량 입출고 기록 합계
 //  - 월초 재고 = 현재고 − 이번달 입고 + 이번달 출고 − 이번달 불량재고조정
 //  - 이력과 차이 = 현재고 − (최초 등록 재고 + 전체 입고 − 전체 출고 + 전체 조정)
-function ngF(v){ v=Math.round((+v||0)*100)/100; return v ? (v%1 ? v.toFixed(2) : v.toLocaleString()) : '<span class="dim">—</span>'; }
+function ngF(v){ v=Math.round((+v||0)*1e6)/1e6; return Math.abs(v) >= 0.001 ? (v%1 ? qtyT2(v) : v.toLocaleString()) : '<span class="dim">—</span>'; }   // 셋째 자리까지 버림 (2026-12-26)
 // 📅 월별 불량 등록내역 (2026-11-04) — 한 달 동안 불량(NG) 창고로 들어온 기록만 모아 인쇄·엑셀
 let NGM = {m: null, tp: '', kind: 'in', rs: '폐기', disp: true};   // kind: in=불량 등록내역, out=폐기관리 대장(불량 처리)
 function ngmUnitSum(rows){ const u = {}; rows.forEach(r => { u[r.unit || ''] = (u[r.unit || ''] || 0) + r.qty; }); return Object.entries(u).map(([k,v]) => `${(Math.round(v*1000)/1000).toLocaleString()} ${k}`).join(' / '); }
@@ -9827,7 +9827,7 @@ function ngCalc(r){
   (ngLog||[]).forEach(l => { if (l.code !== r.code) return; const q=+l.qty||0, isIn=l.type==='ng-in', m=txTime(l)>=ms;
     if (isIn) { inA+=q; if (m) inM+=q; } else { outA+=q; if (m) outM+=q; } });
   (typeof txLog!=='undefined'?txLog:[]).forEach(x => { if (x.code !== r.code || x.cat !== 'NG' || (x.type!=='adjust' && x.type!=='sync-fix')) return; const q=+x.qty||0; adjA+=q; if (txTime(x)>=ms) adjM+=q; });
-  const cur = +r.cur||0, r2 = v => Math.round(v*100)/100;
+  const cur = +r.cur||0, r2 = v => Math.round(v*1e6)/1e6;   // 계산은 그대로, 표시(ngF)에서 셋째 자리 버림
   return { open: r2(cur - inM + outM - adjM), inM: r2(inM), outM: r2(outM), diff: r2(cur - ((+r.prev||0) + inA - outA + adjA)) };
 }
 
@@ -9871,7 +9871,7 @@ function renderNG(){
   let html=`<tr class="no-print"><td colspan="10" style="padding:6px 12px;background:#f8fafc;font-size:12.5px"><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${NGV.all ? 'checked' : ''} onchange="NGV.all=this.checked;renderNG()" style="width:auto;margin:0"> 원자재 NG 전체 표시 / Hiện tất cả NVL NG <span style="color:#888">(불량 품목 미등록 원자재 ${NGV.all ? nVirt : (ngAllRows().length - DB.ng.length)}개 포함 — 회색, 재고 0)</span></label></td></tr>`;
   Object.entries(grp).sort(([a],[b])=>a.localeCompare(b)).forEach(([m,items])=>{
     const totalNG=items.reduce((s,r)=>s+ngCalc(r).inM,0);
-    html+=`<tr style="background:#fff8f8"><td colspan="10" style="padding:8px 12px;font-weight:700;font-size:13px;color:#991b1b;border-top:2px solid #fca5a5">⚙️ ${m} <span style="font-size:11px;font-weight:400;color:#aaa;margin-left:6px">${items.length}개 품목${totalNG>0?' · 이번달 불량 등록: '+totalNG.toFixed(2).replace(/\.00$/,''):''}</span></td></tr>`;
+    html+=`<tr style="background:#fff8f8"><td colspan="10" style="padding:8px 12px;font-weight:700;font-size:13px;color:#991b1b;border-top:2px solid #fca5a5">⚙️ ${m} <span style="font-size:11px;font-weight:400;color:#aaa;margin-left:6px">${items.length}개 품목${totalNG>0?' · 이번달 불량 등록: '+qtyT2(totalNG):''}</span></td></tr>`;
     items.forEach(r=>{
       const c=ngCalc(r);
       // 관리자 버튼
@@ -9888,7 +9888,7 @@ function renderNG(){
         <td style="text-align:right">${ngF(c.open)}</td>
         <td style="text-align:right" class="${c.inM>0?'ngc':''}">${ngF(c.inM)}</td>
         <td style="text-align:right">${ngF(c.outM)}</td>
-        <td style="text-align:right;font-weight:700" class="ngc">${r.cur%1?r.cur.toFixed(2):r.cur.toLocaleString()}${c.diff?`<span title="입출고 이력으로 계산한 재고와 ${c.diff>0?'+':''}${ngF(c.diff)} 차이가 납니다. 이름을 눌러 이력을 확인하세요." style="cursor:help;color:#b45309;font-size:11px;margin-left:3px">⚠</span>`:''}</td>
+        <td style="text-align:right;font-weight:700" class="ngc">${r.cur%1?qtyT2(r.cur):r.cur.toLocaleString()}${c.diff?`<span title="입출고 이력으로 계산한 재고와 ${c.diff>0?'+':''}${ngF(c.diff)} 차이가 납니다. 이름을 눌러 이력을 확인하세요." style="cursor:help;color:#b45309;font-size:11px;margin-left:3px">⚠</span>`:''}</td>
         <td class="no-print" style="padding:6px 8px;white-space:nowrap"><div style="display:flex;gap:4px">${adminBtns}</div></td>
       </tr>`;
     });
@@ -10019,7 +10019,7 @@ function acSearchNG(dir){
     const badgeCat=r.cat||r.type;
     const tl=typeLabel[badgeCat]||badgeCat;
     const tb=typeBadge[badgeCat]||'b-kr';
-    const stock=r.cur>0?(r.cur%1?r.cur.toFixed(2):r.cur.toLocaleString()):'0';
+    const stock=r.cur>0?(r.cur%1?qtyT2(r.cur):r.cur.toLocaleString()):'0';
     const subTag=r.sub?` <span style="font-size:10px;color:#888;border:1px solid #ddd;border-radius:3px;padding:0 3px">${r.sub}</span>`:'';
     const ngTag=r.isInNG&&r.cur>0?` <span style="font-size:10px;color:#991b1b;font-weight:700">NG재고:${stock}</span>`:'';
     return`<div class="ac-item" data-i="${i}" onmousedown="acPickNG('${dir}',${i})">
@@ -10414,7 +10414,7 @@ function initDashboard(){
   document.getElementById('tp-bars').innerHTML=tpD.map(r=>`<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:13px;color:#555;overflow:hidden;text-overflow:ellipsis;max-width:160px">${r.name}</span><span style="font-size:13px;font-weight:700;color:#1a1a2e;margin-left:8px;flex-shrink:0">${r.total.toLocaleString()}</span></div><div class="bar-wrap"><div class="bar-fill-blue" style="width:${Math.round(r.total/tpMax*100)}%"></div></div></div>`).join('');
   const ngD=DB.ng.filter(r=>r.cur>0).sort((a,b)=>b.cur-a.cur).slice(0,6);
   const ngMax=Math.max(...ngD.map(r=>r.cur),1);
-  document.getElementById('ng-bars').innerHTML=ngD.map(r=>`<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:13px;color:#555;overflow:hidden;text-overflow:ellipsis;max-width:160px">${r.name}</span><span style="font-size:13px;font-weight:700;color:#b91c1c;margin-left:8px;flex-shrink:0">${typeof r.cur==='number'&&r.cur%1?r.cur.toFixed(2):r.cur.toLocaleString()}</span></div><div class="bar-wrap"><div class="bar-fill-red" style="width:${Math.round(r.cur/ngMax*100)}%"></div></div></div>`).join('');
+  document.getElementById('ng-bars').innerHTML=ngD.map(r=>`<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:13px;color:#555;overflow:hidden;text-overflow:ellipsis;max-width:160px">${r.name}</span><span style="font-size:13px;font-weight:700;color:#b91c1c;margin-left:8px;flex-shrink:0">${typeof r.cur==='number'&&r.cur%1?qtyT2(r.cur):r.cur.toLocaleString()}</span></div><div class="bar-wrap"><div class="bar-fill-red" style="width:${Math.round(r.cur/ngMax*100)}%"></div></div></div>`).join('');
   // 결재란 렌더링
   if(typeof renderApv === 'function') { try { renderApv(); } catch(e){} }
   const rh=document.getElementById('d-hist');
