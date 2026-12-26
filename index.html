@@ -24169,5 +24169,9 @@ async function payGo(k){ if (PAY.dirty && !confirm('저장하지 않은 변경�
   window.mesPing = mesPing;
 })();
 </script>
+<script>
+// ✅ [2026-12-26] 숫자 입력칸 위에서 마우스 휠을 굴리면 값이 +/- 되던 문제 — 휠은 화면 스크롤만 (모든 화면 공통)
+document.addEventListener('wheel', function (e) { var el = e.target; if (el && el.tagName === 'INPUT' && el.type === 'number' && document.activeElement === el) el.blur(); }, {passive: true, capture: true});
+</script>
 </body>
 </html>
