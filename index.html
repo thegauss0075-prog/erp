@@ -6100,7 +6100,8 @@ async function oqcFill(code, h){
   const right = (re, val) => { const k = find(re); if (!k) return; const p = pr(k), mg = mOf(p.c, p.r); setCell(cn((mg ? mg.c2 : p.c) + 1) + p.r, val); };
   const d = String(h.date || ''), dmy = d.length >= 10 ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d;
   right(/^DATA$/i, dmy); right(/^QUANTITY$/i, h.qty); right(/^LOT NO$/i, h.lot); right(/^RECEIPT NO$/i, h.sn || '');
-  right(/^INSPECTOR$/i, ''); right(/^INCOMING DATE$/i, ''); right(/^INCOMING INSPECTOR$/i, '');   // 예전 첨부처럼 비움 (양식에 남은 옛 값 지우기)
+  right(/^INSPECTOR$/i, ''); right(/^INCOMING DATE$/i, ''); right(/^INCOMING INSPECTOR$/i, '');
+  if (h.remarks != null) right(/^REMARKS$/i, h.remarks);   // [2026-12-26] 출하 Lot 성적서: 승인 자재 확인 문구·4M 변경   // 예전 첨부처럼 비움 (양식에 남은 옛 값 지우기)
   for (let r = P.hr + 1; r < P.end; r++) { sc.forEach(c => { const mg = mOf(c, r); if (!mg || (mg.r1 === r && mg.c1 === c)) setCell(cn(c) + r, ''); }); const mj = mOf(jc, r); if (!mj || (mj.r1 === r && mj.c1 === jc)) setCell(cn(jc) + r, ''); }
   // 측정 줄: 양식에 남아 있던 값까지 전부 지우고 이번에 입력한 값만 쓴다
   const rowsByRow = {}; IQM.rows.forEach(r => { rowsByRow[r.row] = r; });
@@ -6139,7 +6140,8 @@ async function oqcFill(code, h){
   const tn = String(P.t.name || '').replace(/\.xlsx$/i, ''), dK = find(/^DESCRIPTION$/i), dV = dK ? (() => { const pp = pr(dK), mg = mOf(pp.c, pp.r); return txt[cn((mg ? mg.c2 : pp.c) + 1) + pp.r] || ''; })() : '';
   const name = /수량/.test(tn) && /출하일/.test(tn) ? tn.replace(/\s*\(양식\)/g, '').replace('수량', (q || '0') + 'EA').replace('출하일', d6).trim()
     : `THE GAUSS VINA_OQC Data_${code}_${String(dV || (qcSelectedItem || {}).name || '').trim().replace(/[\\/:*?"<>|]/g, '-')}_${q || 0}EA_${d6}`;
-  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: name + '.xlsx', base: name, range: P.range, parts: P.parts};
+  const nm2 = h.fileBase || name;
+  return {base64: b64, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: nm2 + '.xlsx', base: nm2, range: P.range, parts: P.parts};
 }
 // 엑셀 → PDF (서버에서 구글 시트로 바꿔 A4 한 장으로). 인쇄·서명용
 async function oqcPdf(){
@@ -20710,6 +20712,7 @@ function renderShipPlans(){
     const act = [];
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splConfirm('${p.id}')" style="padding:4px 10px;border-radius:6px;border:none;background:#166534;color:#fff;font-weight:600;cursor:pointer;font-size:12px">출고 확정 / Xác nhận xuất</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && invCan()) act.push(`<button onclick="invFromPlan('${p.id}')" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">${p.invNo ? '인보이스 열기' : '인보이스 작성'}</button>`);
+    if (p.dest === 'Solum Vina' && p.status !== 'cancel' && !['viewer','hq'].includes(USER_ROLE) && (p.lines || []).some(l => oqcTplOf(l.code))) act.push(`<button onclick="splOqc('${p.id}')" title="솔루엠 OQC 성적서 (출하 Lot 기준 · Guide Rev.2)" style="padding:4px 10px;border-radius:6px;border:1px solid #7c3aed;background:#fff;color:#6d28d9;font-weight:600;cursor:pointer;font-size:12px">📑 OQC 성적서</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splEdit('${p.id}')" title="LOT·수량 수정" class="edit-btn">✏️</button>`);
     if ((p.status === 'wait' || p.status === 'inv') && canEdit) act.push(`<button onclick="splCancel('${p.id}')" title="출고 예정 취소 / Hủy" style="border:none;background:none;color:#b91c1c;cursor:pointer">✕</button>`);
     if ((p.status === 'inv' || p.status === 'done') && p.invFileId && !['viewer','hq'].includes(USER_ROLE)) act.push(`<button onclick="splDownloadInv('${p.id}')" title="${(p.invFileName||'').replace(/"/g,'')}" style="padding:4px 10px;border-radius:6px;border:1px solid #185FA5;background:#fff;color:#185FA5;font-weight:600;cursor:pointer;font-size:12px">📄 인보이스 받기 / Tải Invoice</button>`);
@@ -20913,6 +20916,146 @@ async function splConfirm__(id){
   renderShipPlans(); try { renderIOTable(); initDashboard(); } catch(e) {}
   if (API_URL || IS_GAS) await syncNow();
   alert(`✅ 출고 확정 완료 / Đã xác nhận xuất — ${p.no}`);
+}
+// ════════════════════════════════════════════════════════════
+// ✅ [2026-12-26] 솔루엠 OQC 성적서 — 출하(INV) 1건 기준 (SoluM Vina OQC Data Guide Rev.2)
+//   · Lot = 출하 Lot: QUANTITY = 출하(INV) 수량, LOT NO = 출하에 들어간 LOT 전부
+//   · Lot No 리스트 ①: Lot No / Date code(생산일) / Box 수량 / Lot별 수량 / 합계 / INV No — 합계 = 출하 수량
+//   · 승인 자재 확인 문구 ② + 4M 변경(Change point) → 성적서 REMARKS 칸과 Lot 리스트에
+//   · 측정값: 출하 Lot에서 시료 10개를 실제로 측정해 입력 (시료를 LOT마다 고르게 — 칸 위에 LOT 표시)
+//   · 파일 이름: THE GAUSS VINA_OQC Data_품번_품명_수량_YYYYMMDD (출하일)
+// ════════════════════════════════════════════════════════════
+const SOQC_STMT = 'This lot was manufactured with the approved parts and materials.';
+let SOQC = null;
+function soqcLotDate(code, lot){   // Date code = 그 LOT 완제품 입고(생산) 첫 날
+  const d = (txLog || []).filter(t => t.type === 'tp-in' && t.code === code && t.lot === lot).map(t => String(t.dt || '').slice(0, 10)).filter(Boolean).sort()[0];
+  if (d) return d; const w = (WO || []).find(x => x.lot === lot && x.code === code); return w ? String(w.createdAt || '').slice(0, 10) : '';
+}
+function soqcLots(p, code){   // [{lot, qty, box, date}] — 박스는 출고 예정의 팔레트 구성(LOT별 박스)에서
+  const l = (p.lines || []).find(x => x.code === code) || {}, lots = (l.lots || []).filter(x => x.lot && x.lot !== '__nolot__');
+  return lots.map(x => { const box = (p.pallets || []).reduce((a, pp) => a + (pp.rows || []).filter(r => r.code === code && r.lot === x.lot).reduce((b, r) => b + splRowBoxes(r), 0), 0);
+    return {lot: x.lot, qty: +x.qty || 0, box, date: soqcLotDate(code, x.lot)}; });
+}
+async function splOqc(id){
+  const p = SPL.find(x => x.id === id); if (!p) return;
+  const cands = (p.lines || []).filter(l => oqcTplOf(l.code));
+  if (!cands.length) { alert('이 출고 예정에 솔루엠 출하 성적서 양식이 등록된 품목이 없습니다.\n(품질관리 → 고객사별 검사 기준에서 양식 등록)'); return; }
+  let l = cands[0];
+  if (cands.length > 1) { const k = prompt('성적서를 만들 품목 번호를 고르세요:\n' + cands.map((x, i) => `${i + 1}. ${x.name} (${x.code}) ${(+x.qty).toLocaleString()}`).join('\n'), '1'); if (!k) return; l = cands[(+k || 1) - 1] || cands[0]; }
+  const invL = (p.invLines || []).find(x => x.code === l.code), lots = soqcLots(p, l.code);
+  SOQC = {planId: p.id, code: l.code, name: l.name, lots, qty: invL ? +invL.qty : +l.qty, planQty: +l.qty, invNo: p.invNo || '', date: p.date || '', change: 'None', mode: 'TRUCK', err: '', loading: true};
+  soqcRender();
+  try { await qcGradeEnsure(); const P = await oqcParse(l.code); IQM = {code: l.code, tpl: true, imgs: P.imgs || [], rows: P.lines.map(x => ({...x, vals: [], ok: null}))};
+    IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 / Ngoại quan (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
+    const ks = Object.keys(P.txt), dK = ks.find(k => /^DESCRIPTION$/i.test(P.txt[k])); if (dK) { const pp = P.pr(dK), mg = P.mOf(pp.c, pp.r); SOQC.desc = P.txt[P.cn((mg ? mg.c2 : pp.c) + 1) + pp.r] || ''; } }
+  catch (e) { SOQC.err = e.message; }
+  SOQC.loading = false; soqcRender();
+}
+function soqcSampleLot(j){ const L = SOQC.lots; if (!L.length) return ''; const per = Math.max(1, Math.round(10 / L.length)); return (L[Math.min(L.length - 1, Math.floor(j / per))] || L[L.length - 1]).lot; }
+function soqcCheck(){   // 보내기 전 확인 (가이드 PART 2 · IQC 대조 항목)
+  const S = SOQC, out = [], tot = S.lots.reduce((a, x) => a + x.qty, 0);
+  if (!S.invNo) out.push('⛔ 인보이스 번호가 없습니다 (출고 예정 → 인보이스 작성)');
+  if (!S.lots.length) out.push('⛔ 출고 예정에 LOT이 지정되지 않았습니다');
+  if (tot !== S.qty) out.push(`⛔ Lot 합계 ${tot.toLocaleString()} ≠ 출하(INV) 수량 ${S.qty.toLocaleString()}`);
+  S.lots.forEach(x => { if (!x.box) out.push(`⚠️ ${x.lot}: 박스 수량이 없습니다 (출고 예정 팔레트 구성 확인)`);
+    const q = (QC || []).filter(r => r.inspType === '출하검사' && r.code === S.code && r.lot === x.lot);
+    if (!q.length) out.push(`⚠️ ${x.lot}: ERP 출하검사 기록이 없습니다`); else if (!q.some(r => r.result === '합격')) out.push(`⛔ ${x.lot}: 출하검사 합격 기록이 없습니다`); });
+  const left = IQM ? IQM.rows.filter(r => iqmRowJudge(r) == null).length : 0, ng = IQM ? IQM.rows.filter(r => iqmRowJudge(r) === 'NG').length : 0;
+  if (left) out.push(`⚠️ 측정값 입력이 끝나지 않은 줄 ${left}개`); if (ng) out.push(`⛔ NG 줄 ${ng}개 — 출하 불가 판정입니다`);
+  return {out, tot, left, ng};
+}
+function soqcRender(){
+  const S = SOQC; let ov = document.getElementById('soqc-ov');
+  if (!S) { if (ov) ov.remove(); return; }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'soqc-ov'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;display:flex;align-items:center;justify-content:center';
+  const tot = S.lots.reduce((a, x) => a + x.qty, 0), N0 = v => (+v || 0).toLocaleString(), B = 'padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13.5px';
+  const ck = !S.loading && !S.err ? soqcCheck() : {out: []};
+  const grid = !IQM || S.loading ? `<div style="padding:30px;text-align:center;color:#64748b">⏳ 솔루엠 양식 읽는 중…</div>` : S.err ? `<div style="color:#b91c1c;padding:12px">양식을 읽지 못했습니다: ${hqE(S.err)}</div>` : `
+    <div style="overflow:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="border-collapse:collapse;font-size:12.5px;width:100%">
+      <thead><tr style="background:#F1F5F9"><th style="padding:6px;text-align:left;min-width:170px">항목 / Hạng mục</th><th style="padding:6px;text-align:left;min-width:120px">규격 / Spec</th>${Array.from({length: 10}, (_, j) => `<th style="padding:4px 2px;text-align:center;font-size:11px">${j + 1}<div style="font-weight:400;color:#185FA5;font-size:10px">${hqE(soqcSampleLot(j))}</div></th>`).join('')}<th style="padding:6px">판정</th></tr></thead>
+      <tbody>${IQM.rows.map((r, i) => { const j0 = iqmRowJudge(r), jc = j0 === 'NG' ? '#b91c1c' : j0 === 'OK' ? '#166534' : '#94a3b8';
+        const cells = r.k === 'ok' ? `<td colspan="10" style="padding:4px"><button onclick="IQM.rows[${i}].ok='OK';soqcRender()" style="${B};padding:5px 14px;border:1px solid #16a34a;background:${r.ok === 'OK' ? '#16a34a' : '#fff'};color:${r.ok === 'OK' ? '#fff' : '#166534'}">Pass</button> <button onclick="IQM.rows[${i}].ok='NG';soqcRender()" style="${B};padding:5px 14px;border:1px solid #dc2626;background:${r.ok === 'NG' ? '#dc2626' : '#fff'};color:${r.ok === 'NG' ? '#fff' : '#b91c1c'}">Fail</button></td>`
+          : Array.from({length: 10}, (_, j) => { const v = r.vals[j] == null ? '' : r.vals[j], ok = r.k === 'num' ? iqmValOk(r, v) : null, opt = (r.opt || []).includes(j);
+            return `<td style="padding:2px"><input id="soqc-v-${i}-${j}" value="${hqE(v)}" inputmode="decimal" oninput="soqcSet(${i},${j},this.value)" style="width:58px;padding:5px 2px;text-align:center;border:1px solid ${ok === false ? '#dc2626' : '#cbd5e1'};border-radius:5px;background:${ok === false ? '#FEE2E2' : ok ? '#F0FDF4' : opt ? '#E5E7EB' : '#fff'}"></td>`; }).join('')
+            + (r.k === 'val' ? '' : '');
+        return `<tr style="border-top:1px solid #EEF2F6"><td style="padding:5px 6px;font-weight:600">${hqE(r.item)}</td><td style="padding:5px 6px;color:#475569;font-size:11.5px">${hqE(r.spec)}</td>${cells}<td id="soqc-j-${i}" style="padding:5px;text-align:center;font-weight:800;color:${jc}">${r.k === 'val' ? `<select onchange="IQM.rows[${i}].ok=this.value||null;soqcRender()" style="padding:3px"><option value=""></option><option ${r.ok === 'OK' ? 'selected' : ''}>OK</option><option ${r.ok === 'NG' ? 'selected' : ''}>NG</option></select>` : (j0 === 'OK' ? 'Pass' : j0 === 'NG' ? 'Fail' : '—')}</td></tr>`; }).join('')}</tbody></table></div>`;
+  ov.innerHTML = `<div style="background:#fff;border-radius:14px;width:97vw;max-width:1250px;max-height:95vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3)">
+    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #E2E8F0;flex-wrap:wrap"><div style="flex:1;min-width:240px"><div style="font-size:17px;font-weight:800">📑 솔루엠 OQC 성적서 — 출하 Lot 기준 <span style="font-size:12px;color:#64748b;font-weight:400">SoluM OQC Data Guide Rev.2</span></div>
+      <div style="font-size:12.5px;color:#475569">${hqE(S.name)} (${hqE(S.code)}) · 출하일 ${hqE(S.date)} · INV <b>${hqE(S.invNo || '없음')}</b> · 출하 수량 <b>${N0(S.qty)} EA</b> · LOT ${S.lots.length}개</div></div>
+      <button onclick="SOQC=null;soqcRender()" style="${B};border:none;background:#334155;color:#fff">✕ 닫기</button></div>
+    <div style="overflow:auto;padding:12px 16px">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:360px"><div style="font-weight:800;margin-bottom:4px">① Lot No 리스트 <span style="font-size:11.5px;color:#64748b;font-weight:400">출고 예정의 LOT·팔레트 구성에서 자동</span></div>
+          <table style="border-collapse:collapse;font-size:12.5px;width:100%"><thead><tr style="background:#F1F5F9"><th style="padding:5px;text-align:left">No</th><th style="padding:5px;text-align:left">Lot No</th><th style="padding:5px;text-align:left">Date code (생산일)</th><th style="padding:5px;text-align:right">Box</th><th style="padding:5px;text-align:right">Q'ty</th></tr></thead>
+          <tbody>${S.lots.map((x, i) => `<tr style="border-top:1px solid #EEF2F6"><td style="padding:4px 5px">${i + 1}</td><td style="padding:4px 5px;font-family:monospace">${hqE(x.lot)}</td><td style="padding:4px 5px">${hqE(x.date || '-')}</td><td style="padding:4px 5px;text-align:right">${x.box || '<span style="color:#b91c1c">-</span>'}</td><td style="padding:4px 5px;text-align:right">${N0(x.qty)}</td></tr>`).join('')}
+          <tr style="border-top:2px solid #334155;font-weight:800"><td colspan="3" style="padding:5px">Total · INV ${hqE(S.invNo)}</td><td style="padding:5px;text-align:right">${S.lots.reduce((a, x) => a + x.box, 0)}</td><td style="padding:5px;text-align:right;color:${tot === S.qty ? '#166534' : '#b91c1c'}">${N0(tot)} ${tot === S.qty ? '= 출하 수량 ✓' : '≠ ' + N0(S.qty)}</td></tr></tbody></table></div>
+        <div style="flex:1;min-width:300px;font-size:13px">
+          <div style="font-weight:800;margin-bottom:4px">② 승인 자재 확인 문구 <span style="font-size:11.5px;color:#64748b;font-weight:400">성적서 REMARKS 칸·Lot 리스트에 들어감</span></div>
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-style:italic">"${SOQC_STMT}"</div>
+          <div style="font-weight:800;margin:10px 0 4px">⑤ 4M 변경 (Change point) <span style="font-size:11.5px;color:#64748b;font-weight:400">New Model·ECN/ECO 초도 3 Lot은 영어로 적고 모든 외박스에 First Lot 라벨</span></div>
+          <input value="${hqE(S.change)}" oninput="SOQC.change=this.value" placeholder="None 또는 변경 내용 (영어)" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px">
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center">운송 <select onchange="SOQC.mode=this.value" style="padding:5px">${['TRUCK', 'AIR', 'SEA'].map(m => `<option ${S.mode === m ? 'selected' : ''}>${m}</option>`).join('')}</select><span style="font-size:11.5px;color:#64748b">메일 제목용</span></div>
+          <div style="margin-top:8px;font-size:12px;color:#92400e;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:6px 8px">④ XRF 결과는 출하 Lot마다 따로 첨부하세요 (아직 성적서에 자동으로 들어가지 않음). 자재리스트·MSDS·SGS 유효기간도 확인.</div></div></div>
+      <div style="font-weight:800;margin:14px 0 4px">측정값 — 출하 Lot에서 시료 10개 <span style="font-size:11.5px;color:#64748b;font-weight:400">칸 위의 LOT에서 1개씩 꺼내 측정 (LOT마다 고르게) · 다른 Lot 값 복사·규격값 기재 금지 · 수치로 재지 않는 항목은 Pass/Fail</span></div>
+      ${grid}
+      ${ck.out.length ? `<div style="margin-top:10px;border:1px solid #FCA5A5;background:#FEF2F2;border-radius:8px;padding:8px 10px;font-size:12.5px">${ck.out.map(x => `<div>${hqE(x)}</div>`).join('')}</div>` : (!S.loading && !S.err ? '<div style="margin-top:10px;color:#166534;font-weight:700">✅ 보내기 전 확인 통과 — Lot 합계 = 출하 수량, 전 LOT 출하검사 합격, 측정 완료</div>' : '')}
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid #E2E8F0;flex-wrap:wrap">
+      <button onclick="soqcMail()" style="${B};border:1px solid #185FA5;background:#fff;color:#185FA5">✉️ 메일 제목·본문 복사</button>
+      <button id="soqc-go" onclick="soqcPdf(this)" ${S.loading || S.err ? 'disabled' : ''} style="${B};border:none;background:#185FA5;color:#fff">📄 성적서 PDF 만들기 (성적서 + 자재리스트 + Lot No 리스트)</button></div></div>`;
+}
+function soqcSet(i, j, v){ const r = IQM.rows[i]; r.vals[j] = String(v).trim().replace(',', '.'); const el = document.getElementById(`soqc-v-${i}-${j}`);
+  if (el && r.k === 'num') { const ok = iqmValOk(r, r.vals[j]); el.style.background = ok === false ? '#FEE2E2' : ok ? '#F0FDF4' : (r.opt || []).includes(j) ? '#E5E7EB' : '#fff'; el.style.borderColor = ok === false ? '#dc2626' : '#cbd5e1'; }
+  const jc = document.getElementById('soqc-j-' + i); if (jc && r.k === 'num') { const j0 = iqmRowJudge(r); jc.textContent = j0 === 'OK' ? 'Pass' : j0 === 'NG' ? 'Fail' : '—'; jc.style.color = j0 === 'NG' ? '#b91c1c' : j0 === 'OK' ? '#166534' : '#94a3b8'; } }
+function soqcBase(){ const S = SOQC, d8 = String(S.date || '').replace(/-/g, '').slice(0, 8), nm = String(S.desc || S.name || '').trim().replace(/[\\/:*?"<>|]/g, '-');
+  return `THE GAUSS VINA_OQC Data_${S.code}_${nm}_${(+S.qty || 0).toLocaleString('en-US')}_${d8}`; }
+function soqcMail(){
+  const S = SOQC; if (!S) return;
+  const subj = `[THE GAUSS VINA] Shipment ${S.date} (${S.mode}) INV ${S.invNo}`;
+  const body = `Dear SoluM Vina IQC,\n\nPlease find attached the OQC data for shipment date ${S.date}.\n1. Code: ${S.code}, Lot No: ${S.lots.map(x => x.lot).join(', ')}, Lot Size: ${(+S.qty).toLocaleString('en-US')} pcs\n   (Lot No. list attached: ${S.lots.length} lot(s), ${S.lots.reduce((a, x) => a + x.box, 0)} box(es), total ${(+S.qty).toLocaleString('en-US')} pcs = INV ${S.invNo})\nChange point: ${S.change || 'None'}\n\n${SOQC_STMT}\n\nBest regards,\nTHE GAUSS VINA`;
+  const txt = `제목 / Subject:\n${subj}\n\n파일 / File: ${soqcBase()}.pdf\n\n${body}`;
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => alert('메일 제목·본문을 복사했습니다.\n\n' + txt)).catch(() => prompt('복사하세요 / Copy:', txt));
+}
+async function soqcLotListPdf(){   // Lot No 리스트 한 장 (영문 — 기본 글꼴)
+  await oqcLoadPdfLib(); const S = SOQC, doc = await PDFLib.PDFDocument.create(), pg = doc.addPage([595.28, 841.89]);
+  const F = await doc.embedFont(PDFLib.StandardFonts.Helvetica), FB = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold), K = PDFLib.rgb(0, 0, 0), G = PDFLib.rgb(.93, .95, .97);
+  const txt = (t, x, y, sz, b, al) => { const f = b ? FB : F, w = f.widthOfTextAtSize(String(t), sz); pg.drawText(String(t), {x: al === 'r' ? x - w : al === 'c' ? x - w / 2 : x, y, size: sz, font: f, color: K}); };
+  txt('LOT No. LIST (Shipment Lot)', 297.6, 790, 16, true, 'c');
+  const info = [['Vendor', 'THE GAUSS VINA'], ['Part Code', S.code], ['Part Name', S.desc || S.name], ['Shipment date', S.date], ['INV No.', S.invNo], ['Shipment Q\'ty', (+S.qty).toLocaleString('en-US') + ' EA']];
+  info.forEach(([a, b], i) => { const y = 750 - i * 18; txt(a, 50, y, 10.5, true); txt(':  ' + b, 150, y, 10.5); });
+  const cols = [[50, 'No', 'l'], [85, 'Lot No.', 'l'], [230, 'Date code', 'l'], [400, 'Box Q\'ty', 'r'], [545, 'Q\'ty (EA)', 'r']], top = 625, rh = 20;
+  pg.drawRectangle({x: 45, y: top - 6, width: 505, height: rh, color: G}); cols.forEach(([x, h, al]) => txt(h, x, top, 10.5, true, al));
+  S.lots.forEach((r, i) => { const y = top - (i + 1) * rh; pg.drawLine({start: {x: 45, y: y + 14}, end: {x: 550, y: y + 14}, thickness: .4, color: PDFLib.rgb(.7, .7, .7)});
+    [[50, String(i + 1)], [85, r.lot], [230, r.date || '-'], [400, String(r.box || '-')], [545, r.qty.toLocaleString('en-US')]].forEach(([x, v], k) => txt(v, x, y, 10.5, false, cols[k][2])); });
+  const yT = top - (S.lots.length + 1) * rh; pg.drawLine({start: {x: 45, y: yT + 14}, end: {x: 550, y: yT + 14}, thickness: 1.2, color: K});
+  const tot = S.lots.reduce((a, x) => a + x.qty, 0); txt('Total', 85, yT, 11, true); txt(String(S.lots.reduce((a, x) => a + x.box, 0)), 400, yT, 11, true, 'r'); txt(tot.toLocaleString('en-US'), 545, yT, 11, true, 'r');
+  txt(`Total = Shipment Q'ty (INV ${S.invNo}): ${tot === S.qty ? 'OK' : 'MISMATCH'}`, 50, yT - 26, 10.5, true);
+  txt('Change point (4M): ' + (S.change || 'None'), 50, yT - 50, 10.5);
+  txt(SOQC_STMT, 50, yT - 74, 11, true);
+  const sy = yT - 150; [['Prepared by', 330], ['Approved by', 445]].forEach(([h, x]) => { pg.drawRectangle({x, y: sy, width: 105, height: 55, borderColor: K, borderWidth: .8}); pg.drawLine({start: {x, y: sy + 38}, end: {x: x + 105, y: sy + 38}, thickness: .8, color: K}); txt(h, x + 52.5, sy + 43, 9.5, true, 'c'); });
+  return doc.save();
+}
+async function soqcPdf(btn){
+  const S = SOQC; if (!S || !IQM) return; const ck = soqcCheck();
+  if (ck.out.some(x => x.startsWith('⛔')) && !confirm('확인할 문제가 있습니다:\n\n' + ck.out.join('\n') + '\n\n그래도 미리보기 PDF를 만들까요? (솔루엠에 보내면 IQC가 Block할 수 있습니다)')) return;
+  if (!ck.out.some(x => x.startsWith('⛔')) && ck.left && !confirm(`측정값이 비어 있는 줄이 ${ck.left}개 있습니다. 미리보기로 만들까요?`)) return;
+  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:15px sans-serif">⏳ 출하 성적서 PDF 만드는 중… (보통 10~20초)</p>');
+  const t0 = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중…'; }
+  try {
+    const lotTxt = S.lots.length === 1 ? S.lots[0].lot : `${S.lots[0].lot} + ${S.lots.length - 1} lots (See Lot No. list)`;
+    const remarks = `${SOQC_STMT}  Change point: ${S.change || 'None'}  |  Shipment lot: INV ${S.invNo}, ${S.lots.length} lot(s), ${(+S.qty).toLocaleString('en-US')} EA`;
+    const x = await oqcFill(S.code, {date: S.date, qty: `${(+S.qty).toLocaleString('en-US')} EA`, lot: lotTxt, sn: '', result: ck.ng ? '불합격' : '합격', remarks, fileBase: soqcBase()});
+    const r = await apiAuto('oqcXlsxToPdf', {base64: x.base64, range: x.range, parts: x.parts});
+    if (!r || !r.ok) throw new Error((r && r.error) || 'PDF 변환 실패 (서버 배포 확인)');
+    await oqcLoadPdfLib(); const out = await PDFLib.PDFDocument.create();
+    for (const one of (r.b64s && r.b64s.length ? r.b64s : [r.b64])) { const src = await PDFLib.PDFDocument.load(Uint8Array.from(atob(one), c => c.charCodeAt(0))); (await out.copyPages(src, src.getPageIndices())).forEach(pg => out.addPage(pg)); }
+    const ll = await PDFLib.PDFDocument.load(await soqcLotListPdf()); (await out.copyPages(ll, ll.getPageIndices())).forEach(pg => out.addPage(pg));
+    const bytes = await out.save(), url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+    const a = document.createElement('a'); a.href = url; a.download = soqcBase() + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
+    if (w) w.location.href = url; }
+  catch (e) { if (w) w.close(); alert('출하 성적서를 만들지 못했습니다: ' + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
 }
 // ② 출고 예정 → 인보이스 (관리자)
 function invFromPlan(id){
