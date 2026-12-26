@@ -4422,7 +4422,7 @@ function _renderWOBody() {
       <td style="text-align:right;font-weight:700;color:${barColor}">${produced.toLocaleString()} ${r.unit||''}</td>
       <td><div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${barColor}"></div></div><div style="font-size:11px;color:#888;text-align:center">${pct}%</div></td>
       <td>${r.line||'-'}</td>
-      <td style="white-space:nowrap"><span style="color:${statusColor[r.status]||'#555'};font-weight:600">${r.status||'대기'}</span>${woQCBadge(qcSt[r.id], r)}</td>
+      <td style="white-space:nowrap"><span style="color:${statusColor[r.status]||'#555'};font-weight:600">${r.status||'대기'}</span>${woQCBadge(qcSt[r.id], r)}${woRepCount(r.id) ? `<div><button onclick="woRepMerge(${r.id})" title="출하검사 성적서를 검사일 순으로 한 파일(PDF)로 / Gộp báo cáo kiểm tra" style="margin-top:3px;border:1px solid #a78bfa;background:#F5F3FF;color:#6d28d9;border-radius:6px;font-size:11px;font-weight:600;padding:2px 8px;cursor:pointer">📑 성적서 ${woRepCount(r.id)}장 묶기</button></div>` : ''}</td>
       <td style="font-size:12px;color:#666;white-space:nowrap">${woYMD(r.dueDate)||'-'}</td>
       <td style="font-size:12px;color:#888;white-space:normal;min-width:60px">${r.note||'-'}</td>
       <td class="no-print wo-actions">
@@ -4430,7 +4430,6 @@ function _renderWOBody() {
         ${qcSt[r.id] && qcSt[r.id].k === 'wait' ? `<button class="edit-btn" onclick="woStartShipQC(${r.id})" title="출하검사 등록 / Kiểm tra xuất hàng" style="background:#FFFBEB;border-color:#d97706">🔬</button>` : ''}
         <button class="edit-btn" onclick="openWOProd(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '실적 입력'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>📈</button>
         <button class="edit-btn" onclick="openWOTrace(${r.id})" title="전공정 추적">🔗</button>
-        ${woRepCount(r.id) ? `<button class="edit-btn" onclick="woRepMerge(${r.id})" title="출하검사 성적서 ${woRepCount(r.id)}장을 날짜순으로 한 파일(PDF)로 / Gộp báo cáo kiểm tra" style="background:#F5F3FF;border-color:#a78bfa">📑${woRepCount(r.id) > 1 ? '<sup style="font-size:9px">' + woRepCount(r.id) + '</sup>' : ''}</button>` : ''}
         <button class="edit-btn" onclick="openWOProcess(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '공정별 작업일지'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>🏭</button>
         <button class="edit-btn" onclick="printWO(${r.id})" title="작업지시서 인쇄 (자재 요청/자재부서 서명란 포함)">🖨️</button>
         <button class="edit-btn" onclick="printWOQR(${r.id})" title="QR 라벨 인쇄 (MES에서 스캔용)">🔖</button>
