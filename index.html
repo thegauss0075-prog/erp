@@ -21312,20 +21312,30 @@ function qmCustView(){
 
 // ── 불량 관리 (기존 NG 이력 + 검사 불합격 요약) ───────────────────
 function qmNGView(){
-  const m0 = qmMonth() + '-01', ng = qmNG(m0), fail = qmQC(m0).filter(r => r.result === '불합격');
-  const byR = {}; ng.forEach(x => { const k = (x.reason || String(x.note || '').replace(/^\[[^\]]*\]\s*/, '') || '사유 없음').slice(0, 40); byR[k] = (byR[k] || 0) + (+x.qty || 0); });
-  const byI = {}; ng.forEach(x => { const k = x.name || x.code; byI[k] = (byI[k] || 0) + (+x.qty || 0); });
-  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const tot = ng.reduce((a, x) => a + (+x.qty || 0), 0);
-  const bar = (rows) => rows.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12.5px"><div style="width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(k)}">${hqE(k)}</div><div style="flex:1;background:#F1F5F9;border-radius:4px;height:14px"><div style="width:${tot ? v / tot * 100 : 0}%;background:#ef4444;height:14px;border-radius:4px"></div></div><div style="width:70px;text-align:right;font-weight:700">${hqN(v)}</div></div>`).join('') || '<div class="empty">이번 달 NG 기록이 없습니다.</div>';
+  // ✅ [2026-12-26] 단위가 다른 수량(EA·kg)을 더하지 않는다 · 스크랩(구리·주석 등 공정 부산물)은 불량 통계에서 따로 · 파레토는 건수 기준
+  const m0 = qmMonth() + '-01', all = qmNG(m0), fail = qmQC(m0).filter(r => r.result === '불합격');
+  const isScrap = x => /^V[uụ]n\s|스크랩|scrap/i.test(String(x.code || '') + ' ' + String(x.name || ''));
+  const unitOf = x => { const u = String(x.unit || ((typeof ITEMS !== 'undefined' && ITEMS.find) ? (ITEMS.find(i => i.code === x.code) || {}).unit : '') || 'EA').trim(); return /^kg$/i.test(u) ? 'kg' : /^ea$/i.test(u) ? 'EA' : u; };
+  const ng = all.filter(x => !isScrap(x)), scrap = all.filter(isScrap);
+  const sumU = list => { const o = {}; list.forEach(x => { const u = unitOf(x); o[u] = (o[u] || 0) + (+x.qty || 0); }); return o; };
+  const uTxt = o => Object.entries(o).map(([u, v]) => qtyT2(v) + ' ' + u).join(' · ') || '0';
+  const rsn = x => (x.reason || String(x.note || '').replace(/^\[[^\]]*\]\s*/, '').replace(/^MES NCR-\d+\s*·?\s*/, '') || '').slice(0, 40);
+  const byR = {}; ng.forEach(x => { const k = rsn(x) || '⚠ 사유 미입력'; const o = byR[k] = byR[k] || {n: 0, list: []}; o.n++; o.list.push(x); });
+  const byI = {}; ng.forEach(x => { const k = (x.name || x.code) + '|' + unitOf(x); byI[k] = (byI[k] || 0) + (+x.qty || 0); });
+  const noR = ng.filter(x => !rsn(x)).length;
+  const barR = Object.entries(byR).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, o]) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12.5px"><div style="width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${/미입력/.test(k) ? 'color:#b91c1c;font-weight:700' : ''}" title="${hqE(k)}">${hqE(k)}</div><div style="flex:1;background:#F1F5F9;border-radius:4px;height:14px"><div style="width:${ng.length ? o.n / ng.length * 100 : 0}%;background:#ef4444;height:14px;border-radius:4px"></div></div><div style="width:120px;text-align:right"><b>${o.n}건</b> <span style="font-size:11px;color:#64748b">${hqE(uTxt(sumU(o.list)))}</span></div></div>`).join('') || '<div class="empty">이번 달 불량 기록이 없습니다.</div>';
+  const iMax = {}; Object.entries(byI).forEach(([k, v]) => { const u = k.split('|').pop(); iMax[u] = Math.max(iMax[u] || 0, v); });
+  const barI = Object.entries(byI).sort((a, b) => a[0].split('|').pop().localeCompare(b[0].split('|').pop()) || b[1] - a[1]).slice(0, 10).map(([k, v]) => { const u = k.split('|').pop(), nm = k.slice(0, k.length - u.length - 1); return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12.5px"><div style="width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${hqE(nm)}">${hqE(nm)}</div><div style="flex:1;background:#F1F5F9;border-radius:4px;height:14px"><div style="width:${iMax[u] ? v / iMax[u] * 100 : 0}%;background:${u === 'kg' ? '#f59e0b' : '#ef4444'};height:14px;border-radius:4px"></div></div><div style="width:80px;text-align:right;font-weight:700">${qtyT2(v)} <span style="font-size:11px;color:#64748b">${hqE(u)}</span></div></div>`; }).join('') || '<div class="empty">이번 달 불량 기록이 없습니다.</div>';
+  const tot = 0, bar = () => '';   // (아래 옛 표시용 — 사용 안 함)
   return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><h3 style="margin:0;font-size:16px">🚫 불량 관리 · ${qmMonth()}</h3><span style="flex:1"></span><button onclick="go('ng')" style="padding:6px 12px;border-radius:7px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;font-size:12.5px;cursor:pointer;font-weight:600">불량(NG) 화면에서 입력·수정 →</button></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">
-    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('이번 달 NG 건수', ng.length, '#b91c1c')}</div>
-    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('NG 수량', hqN(tot), '#b91c1c')}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('이번 달 불량 건수', ng.length + (noR ? ` <span style="font-size:11px;color:#b91c1c">(사유 미입력 ${noR})</span>` : ''), '#b91c1c')}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('불량 수량 (단위별)', uTxt(sumU(ng)), '#b91c1c')}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('스크랩 · 불량 아님 (구리·주석 등)', uTxt(sumU(scrap)), '#92400e')}</div>
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('검사 불합격 LOT', fail.length, fail.length ? '#b91c1c' : '#166534')}</div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
-    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:6px">불량 사유별 수량 (파레토)</div>${bar(top(byR))}</div>
-    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:6px">품목별 NG 수량</div>${bar(top(byI))}</div></div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:6px">불량 사유별 (파레토 · 건수 기준)</div>${barR}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:6px">품목별 불량 수량 <span style="font-size:11px;color:#8A95A3;font-weight:400">단위가 다르면 따로 비교</span></div>${barI}</div></div>
   <h3 style="margin:16px 0 6px;font-size:15px">검사 불합격 LOT (이번 달)</h3>
   <div class="tw"><table style="width:100%"><thead><tr><th>일시</th><th>유형</th><th>품목</th><th>LOT</th><th style="text-align:right">샘플</th><th style="text-align:right">불량</th><th>비고</th></tr></thead><tbody>${fail.map(r => `<tr><td>${hqE(qmD(r.inspDate))}</td><td>${hqE(r.inspType)}</td><td>${hqE(r.name)}</td><td>${hqE(r.lot || '-')}</td><td style="text-align:right">${hqN(r.sampleQty)}</td><td style="text-align:right;color:#b91c1c">${hqN(r.defectQty)}</td><td>${hqE(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">이번 달 불합격 LOT가 없습니다.</td></tr>'}</tbody></table></div>`;
 }
