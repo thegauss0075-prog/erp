@@ -4430,6 +4430,7 @@ function _renderWOBody() {
         ${qcSt[r.id] && qcSt[r.id].k === 'wait' ? `<button class="edit-btn" onclick="woStartShipQC(${r.id})" title="출하검사 등록 / Kiểm tra xuất hàng" style="background:#FFFBEB;border-color:#d97706">🔬</button>` : ''}
         <button class="edit-btn" onclick="openWOProd(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '실적 입력'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>📈</button>
         <button class="edit-btn" onclick="openWOTrace(${r.id})" title="전공정 추적">🔗</button>
+        ${woRepCount(r.id) ? `<button class="edit-btn" onclick="woRepMerge(${r.id})" title="출하검사 성적서 ${woRepCount(r.id)}장을 날짜순으로 한 파일(PDF)로 / Gộp báo cáo kiểm tra" style="background:#F5F3FF;border-color:#a78bfa">📑${woRepCount(r.id) > 1 ? '<sup style="font-size:9px">' + woRepCount(r.id) + '</sup>' : ''}</button>` : ''}
         <button class="edit-btn" onclick="openWOProcess(${r.id})" title="${isMesWO(r) ? 'MES에서 입력' : '공정별 작업일지'}"${isMesWO(r) ? ' style="opacity:.35"' : ''}>🏭</button>
         <button class="edit-btn" onclick="printWO(${r.id})" title="작업지시서 인쇄 (자재 요청/자재부서 서명란 포함)">🖨️</button>
         <button class="edit-btn" onclick="printWOQR(${r.id})" title="QR 라벨 인쇄 (MES에서 스캔용)">🔖</button>
@@ -4881,6 +4882,45 @@ async function woAutoIssue(wo, opt){
     if (item) { item.cur = Math.max(0, (+item.cur || 0) - r.qty); item.total = Math.max(0, (+item.total || 0) - r.qty); } });
   await loadWOMaterials().catch(() => {});
   return {rows: rows.filter(r => !failed.has(r.code + '/' + r.cat)), short, failures: [...failed]};
+}
+// 📑 [2026-12-26] 작업지시의 출하검사 성적서(회차별 PDF)를 검사일 순으로 한 파일로 묶기 — 반제품은 며칠에 걸쳐 부분 검사라 여러 장
+function woRepFiles(woId){
+  const fid = u => (/[-\w]{25,}/.exec(String(u || '')) || [])[0];
+  return (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(woId))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (+a.id || 0) - (+b.id || 0))
+    .flatMap(q => [[q.attachmentUrl, q.attachmentName, 1], [q.attachmentUrl2, q.attachmentName2, 2]]
+      // 1번 칸은 이름에 '성적서'가 있는 PDF만 (특성 데이터 제외), 2번 칸(출하검사 성적서 · 서명본)은 PDF·사진 모두
+      .filter(([u, n, k]) => u && fid(u) && (k === 2 ? /\.(pdf|jpe?g|png)$/i.test(String(n || '')) : /\.pdf$/i.test(String(n || '')) && /성적서/.test(String(n || ''))))
+      .map(([u, n]) => ({q, id: fid(u), name: n})));
+}
+function woRepCount(woId){ try { return woRepFiles(woId).length; } catch (e) { return 0; } }
+async function woRepMerge(woId){
+  const w = (WO || []).find(x => String(x.id) === String(woId)); const fs = woRepFiles(woId);
+  if (!w || !fs.length) { alert('묶을 출하검사 성적서가 없습니다.'); return; }
+  const tip = document.createElement('div'); tip.style.cssText = 'position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:99999;background:#1e293b;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px';
+  document.body.appendChild(tip);
+  try {
+    await oqcLoadPdfLib(); const out = await PDFLib.PDFDocument.create(), bad = [];
+    for (let i = 0; i < fs.length; i++) {
+      tip.textContent = `📑 성적서 묶는 중 ${i + 1} / ${fs.length} …`;
+      const r = await apiNet('getQCFile', {id: fs[i].id});
+      if (!r || !r.ok) { bad.push(fs[i].name + ' (' + ((r && r.error) || '응답 없음') + ')'); continue; }
+      try { const bytes = Uint8Array.from(atob(r.b64), c => c.charCodeAt(0)), nm = String(fs[i].name || '');
+        if (/\.(jpe?g|png)$/i.test(nm)) {   // 서명본 사진 → A4 한 장에 맞춰 넣는다
+          const img = /\.png$/i.test(nm) ? await out.embedPng(bytes) : await out.embedJpg(bytes), pg = out.addPage([595.28, 841.89]);
+          const k = Math.min(565 / img.width, 812 / img.height); pg.drawImage(img, {x: (595.28 - img.width * k) / 2, y: (841.89 - img.height * k) / 2, width: img.width * k, height: img.height * k});
+        } else { const src = await PDFLib.PDFDocument.load(bytes, {ignoreEncryption: true}); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); } }
+      catch (e) { bad.push(fs[i].name + ' (PDF를 읽지 못함)'); }
+    }
+    if (!out.getPageCount()) throw new Error('읽을 수 있는 성적서가 없습니다.' + (bad.length ? '\n' + bad.join('\n') : ''));
+    const name = `출하검사성적서_묶음_${String(w.name || w.code).replace(/[\\/:*?"<>|]/g, '-')}_LOT${w.lot || ''}_${w.orderNo}_${fs.length}회.pdf`;
+    const url = URL.createObjectURL(new Blob([await out.save()], {type: 'application/pdf'}));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120e3);
+    const tot = fs.reduce((s2, f) => s2 + (+f.q.totalQty || 0), 0);
+    if (bad.length) alert(`📑 ${fs.length - bad.length}장을 묶었습니다 (검사 수량 합계 ${tot.toLocaleString()}).\n\n⚠️ 빠진 성적서:\n${bad.join('\n')}`);
+  } catch (e) { alert('성적서 묶기 실패: ' + e.message); }
+  finally { tip.remove(); }
 }
 // 반제품 출하검사 합격 시: 이 반제품이 덜 출고된 진행 중 완제품 작업지시(오래된 것부터)에 남은 필요량만큼 출고
 async function woFeedBTP(btpCode){
