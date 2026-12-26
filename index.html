@@ -6553,6 +6553,7 @@ async function submitQC() {
       if (matched) { res = { ok: true, id: matched.id, recovered: true }; wasRecovered = true; }
     }
     if (!res || !res.ok) { errEl.textContent = '서버 처리 실패: ' + (res && res.error ? res.error : '알 수 없는 오류'); errEl.style.display='block'; return; }
+    if (isNew && inspType === '출하검사' && IQM && IQM.tpl && qcSelectedItem && IQM.code === qcSelectedItem.code) await oqcMeasSave(qcSelectedItem.code, String(body.lot || (document.getElementById('qc-lot') || {}).value || '').trim(), res.id);   // ✅ [2026-12-26] 측정값 데이터 저장 (출하 성적서 자동 채우기)
 
     // ✅ 수입검사/출하검사 + 합격 + 신규 등록일 때만 자동 입고 (수정 시엔 중복 반영 방지를 위해 하지 않음)
     let inboundOk = null;
@@ -20948,7 +20949,8 @@ async function splOqc(id){
   soqcRender();
   try { await qcGradeEnsure(); const P = await oqcParse(l.code); IQM = {code: l.code, tpl: true, imgs: P.imgs || [], rows: P.lines.map(x => ({...x, vals: [], ok: null}))};
     IQM.rows.push({extra: true, k: 'ok', n: 0, item: '외관 / Ngoại quan (EXTERNAL)', spec: 'CORE·COIL·BASE·POTTING·LEAD·KAPTON·ASSEMBLE·DIPPING·Copper exposure', sampling: 'n=125', method: '', vals: [], ok: null, note: ''});
-    const ks = Object.keys(P.txt), dK = ks.find(k => /^DESCRIPTION$/i.test(P.txt[k])); if (dK) { const pp = P.pr(dK), mg = P.mOf(pp.c, pp.r); SOQC.desc = P.txt[P.cn((mg ? mg.c2 : pp.c) + 1) + pp.r] || ''; } }
+    const ks = Object.keys(P.txt), dK = ks.find(k => /^DESCRIPTION$/i.test(P.txt[k])); if (dK) { const pp = P.pr(dK), mg = P.mOf(pp.c, pp.r); SOQC.desc = P.txt[P.cn((mg ? mg.c2 : pp.c) + 1) + pp.r] || ''; }
+    SOQC.loading = '측정값 불러오는 중'; soqcRender(); await soqcAutoFill(); }
   catch (e) { SOQC.err = e.message; }
   SOQC.loading = false; soqcRender();
 }
@@ -20972,9 +20974,9 @@ function soqcRender(){
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;display:flex;align-items:center;justify-content:center';
   const tot = S.lots.reduce((a, x) => a + x.qty, 0), N0 = v => (+v || 0).toLocaleString(), B = 'padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13.5px';
   const ck = !S.loading && !S.err ? soqcCheck() : {out: []};
-  const grid = !IQM || S.loading ? `<div style="padding:30px;text-align:center;color:#64748b">⏳ 솔루엠 양식 읽는 중…</div>` : S.err ? `<div style="color:#b91c1c;padding:12px">양식을 읽지 못했습니다: ${hqE(S.err)}</div>` : `
+  const grid = !IQM || S.loading ? `<div style="padding:30px;text-align:center;color:#64748b">⏳ ${S.loading === true ? '솔루엠 양식 읽는 중…' : hqE(S.loading) + '… (LOT 출하검사·특성검사기 파일)'}</div>` : S.err ? `<div style="color:#b91c1c;padding:12px">양식을 읽지 못했습니다: ${hqE(S.err)}</div>` : `
     <div style="overflow:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="border-collapse:collapse;font-size:12.5px;width:100%">
-      <thead><tr style="background:#F1F5F9"><th style="padding:6px;text-align:left;min-width:170px">항목 / Hạng mục</th><th style="padding:6px;text-align:left;min-width:120px">규격 / Spec</th>${Array.from({length: 10}, (_, j) => `<th style="padding:4px 2px;text-align:center;font-size:11px">${j + 1}<div style="font-weight:400;color:#185FA5;font-size:10px">${hqE(soqcSampleLot(j))}</div></th>`).join('')}<th style="padding:6px">판정</th></tr></thead>
+      <thead><tr style="background:#F1F5F9"><th style="padding:6px;text-align:left;min-width:170px">항목 / Hạng mục</th><th style="padding:6px;text-align:left;min-width:120px">규격 / Spec</th>${Array.from({length: 10}, (_, j) => `<th style="padding:4px 2px;text-align:center;font-size:11px">${j + 1}<div style="font-weight:400;color:#185FA5;font-size:10px">${hqE(soqcSampleLot(j))}</div>${S.sn && S.sn[j] ? `<div style="font-weight:400;color:#64748b;font-size:9.5px">S/N ${hqE(S.sn[j])}</div>` : ''}</th>`).join('')}<th style="padding:6px">판정</th></tr></thead>
       <tbody>${IQM.rows.map((r, i) => { const j0 = iqmRowJudge(r), jc = j0 === 'NG' ? '#b91c1c' : j0 === 'OK' ? '#166534' : '#94a3b8';
         const cells = r.k === 'ok' ? `<td colspan="10" style="padding:4px"><button onclick="IQM.rows[${i}].ok='OK';soqcRender()" style="${B};padding:5px 14px;border:1px solid #16a34a;background:${r.ok === 'OK' ? '#16a34a' : '#fff'};color:${r.ok === 'OK' ? '#fff' : '#166534'}">Pass</button> <button onclick="IQM.rows[${i}].ok='NG';soqcRender()" style="${B};padding:5px 14px;border:1px solid #dc2626;background:${r.ok === 'NG' ? '#dc2626' : '#fff'};color:${r.ok === 'NG' ? '#fff' : '#b91c1c'}">Fail</button></td>`
           : Array.from({length: 10}, (_, j) => { const v = r.vals[j] == null ? '' : r.vals[j], ok = r.k === 'num' ? iqmValOk(r, v) : null, opt = (r.opt || []).includes(j);
@@ -20999,6 +21001,7 @@ function soqcRender(){
           <div style="display:flex;gap:8px;margin-top:8px;align-items:center">운송 <select onchange="SOQC.mode=this.value" style="padding:5px">${['TRUCK', 'AIR', 'SEA'].map(m => `<option ${S.mode === m ? 'selected' : ''}>${m}</option>`).join('')}</select><span style="font-size:11.5px;color:#64748b">메일 제목용</span></div>
           <div style="margin-top:8px;font-size:12px;color:#92400e;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:6px 8px">④ XRF 결과는 출하 Lot마다 따로 첨부하세요 (아직 성적서에 자동으로 들어가지 않음). 자재리스트·MSDS·SGS 유효기간도 확인.</div></div></div>
       <div style="font-weight:800;margin:14px 0 4px">측정값 — 출하 Lot에서 시료 10개 <span style="font-size:11.5px;color:#64748b;font-weight:400">칸 위의 LOT에서 1개씩 꺼내 측정 (LOT마다 고르게) · 다른 Lot 값 복사·규격값 기재 금지 · 수치로 재지 않는 항목은 Pass/Fail</span></div>
+      ${S.src ? `<div style="font-size:12px;margin:0 0 6px;color:#334155">자동 입력: ${S.src.meas.length ? `<b style="color:#166534">LOT 출하검사 측정값</b> ${hqE(S.src.meas.join(', '))}` : ''}${S.src.tester.length ? ` · <b style="color:#185FA5">특성검사기 파일</b> ${hqE(S.src.tester.join(', '))} (인덕턴스·DCR·HI-POT·절연·Layer short — 치수·DC-BIAS·외관은 그 LOT 성적서를 보고 입력)` : ''}${S.src.none.length ? ` · <b style="color:#b91c1c">자료 없음</b> ${hqE(S.src.none.join(', '))} (직접 측정해 입력)` : ''}</div>` : ''}
       ${grid}
       ${ck.out.length ? `<div style="margin-top:10px;border:1px solid #FCA5A5;background:#FEF2F2;border-radius:8px;padding:8px 10px;font-size:12.5px">${ck.out.map(x => `<div>${hqE(x)}</div>`).join('')}</div>` : (!S.loading && !S.err ? '<div style="margin-top:10px;color:#166534;font-weight:700">✅ 보내기 전 확인 통과 — Lot 합계 = 출하 수량, 전 LOT 출하검사 합격, 측정 완료</div>' : '')}
     </div>
@@ -21017,6 +21020,44 @@ function soqcMail(){
   const body = `Dear SoluM Vina IQC,\n\nPlease find attached the OQC data for shipment date ${S.date}.\n1. Code: ${S.code}, Lot No: ${S.lots.map(x => x.lot).join(', ')}, Lot Size: ${(+S.qty).toLocaleString('en-US')} pcs\n   (Lot No. list attached: ${S.lots.length} lot(s), ${S.lots.reduce((a, x) => a + x.box, 0)} box(es), total ${(+S.qty).toLocaleString('en-US')} pcs = INV ${S.invNo})\nChange point: ${S.change || 'None'}\n\n${SOQC_STMT}\n\nBest regards,\nTHE GAUSS VINA`;
   const txt = `제목 / Subject:\n${subj}\n\n파일 / File: ${soqcBase()}.pdf\n\n${body}`;
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => alert('메일 제목·본문을 복사했습니다.\n\n' + txt)).catch(() => prompt('복사하세요 / Copy:', txt));
+}
+// ✅ [2026-12-26] 출하 성적서 측정값 자동 채우기 — 시료 j번은 칸 위 LOT에서:
+//   ① 그 LOT 출하검사 때 저장한 측정값(qmes 'meas|품번|LOT|검사id')이 있으면 그 값 (LOT 안의 몇 번째 시료)
+//   ② 없으면 그 LOT 특성검사기 파일(출하검사 첨부 xlsx)의 S/N 실측값 — 인덕턴스(LCR1)·DCR(DCR1), HI-POT·절연·Layer short = 판정
+//   치수·DC-BIAS·외관은 ①이 없으면 직접 입력
+async function soqcAutoFill(){
+  const S = SOQC; if (!S || !IQM) return; const src = {meas: [], tester: [], none: []};
+  let M = []; try { const r = await api('getHQStore', {store: 'qmes'}); M = (r && r.ok ? r.data : []) || []; } catch (e) {}
+  const per = {}; for (let j = 0; j < 10; j++) { const L = soqcSampleLot(j); per[L] = (per[L] || []).concat(j); }
+  for (const L of Object.keys(per)) {
+    const js = per[L], qc = (QC || []).filter(r => r.inspType === '출하검사' && r.code === S.code && r.lot === L && r.result === '합격').sort((a, b) => String(b.inspDate).localeCompare(String(a.inspDate)));
+    const ms = M.filter(x => !x.removed && x.code === S.code && x.lot === L).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+    if (ms) { js.forEach((j, t) => { const sj = Math.min(9, Math.round((t + .5) * 10 / js.length - .5));   // LOT 안에서도 고르게 (2개면 2·7번)
+        IQM.rows.forEach(r => { const m = (ms.rows || []).find(x => (r.extra ? x.extra : x.row === r.row && !x.extra)); if (!m) return;
+          if (r.k === 'ok') { if (m.ok) r.ok = r.ok === 'NG' || m.ok === 'NG' ? 'NG' : m.ok; } else { const v = (m.vals || [])[sj]; if (v !== '' && v != null) r.vals[j] = v; if (r.k === 'val' && m.ok) r.ok = m.ok; } }); });
+      src.meas.push(L); continue; }
+    const q = qc.find(r => /\.(xlsx|xls|csv)$/i.test(r.attachmentName || '') && /\/d\/|[?&]id=/.test(r.attachmentUrl || ''));
+    if (!q) { src.none.push(L); continue; }
+    try { const id = (/\/d\/([^/?]+)/.exec(q.attachmentUrl) || /[?&]id=([^&]+)/.exec(q.attachmentUrl))[1], f = await api('getQCFile', {id}); if (!f || !f.ok) throw new Error((f && f.error) || '');
+      const wb = XLSX.read(f.b64, {type: 'base64'}), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: '', raw: false});
+      const K = rows[0] ? Object.keys(rows[0]) : [], col = re => K.find(k => re.test(String(k).trim())), kSN = col(/^(SN|S\/N|SERIAL)/i), kRes = col(/^(RESULT|판정|JUDG)/i), kL = col(/^LCR1$/i), kD = col(/^DCR1$/i);
+      const data = rows.filter(r => String(r[kSN] || '').trim()).sort((a, b) => String(a[kSN]).localeCompare(String(b[kSN]))); if (!data.length) throw new Error('빈 파일');
+      const num = v => { const x = parseFloat(String(v).replace(/,/g, '')); return isFinite(x) ? String(+x.toPrecision(4)) : ''; };
+      js.forEach((j, t) => { const d = data[Math.min(data.length - 1, Math.floor((t + .5) * data.length / js.length))], ok = /^OK$/i.test(String(d[kRes] || '').trim());
+        IQM.rows.forEach(r => { if (r.key === 'INDUCTANCE' && kL && !r.vals[j]) r.vals[j] = num(d[kL]); if (r.key === 'D.C.R' && kD && !r.vals[j]) r.vals[j] = num(d[kD]);
+          if (r.k === 'ok' && /HI-POT|INSULATION|LAYER/i.test(r.key || r.item)) r.ok = r.ok === 'NG' || !ok ? 'NG' : 'OK'; });
+        (S.sn = S.sn || {})[j] = String(d[kSN]).split('-').pop(); });
+      src.tester.push(L); }
+    catch (e) { src.none.push(L); }
+  }
+  S.src = src;
+}
+// LOT별 출하검사 저장 때 측정값을 데이터로 남긴다 (다음 출하 성적서 자동 채우기용) — 실패해도 검사 저장에는 영향 없음
+async function oqcMeasSave(code, lot, qcId){
+  try { if (!IQM || !IQM.tpl || IQM.code !== code || !lot) return;
+    const rec = {id: `meas|${code}|${lot}|${qcId || Date.now()}`, kind: 'oqcmeas', code, lot, qcId: qcId || '', at: new Date().toISOString(), by: CURRENT_USER || '',
+      rows: IQM.rows.map(r => ({row: r.row || null, key: r.key || '', item: r.item, k: r.k, extra: !!r.extra, vals: (r.vals || []).slice(0, 10), ok: r.ok || null}))};
+    await api('saveHQStore', {store: 'qmes', rec}); } catch (e) {}
 }
 async function soqcLotListPdf(){   // Lot No 리스트 한 장 (영문 — 기본 글꼴)
   await oqcLoadPdfLib(); const S = SOQC, doc = await PDFLib.PDFDocument.create(), pg = doc.addPage([595.28, 841.89]);
