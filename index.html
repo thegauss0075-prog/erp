@@ -5855,13 +5855,14 @@ function iqmReportHtml(h){
   const grp = r => /외관/.test(r.item) ? '외관' : r.k !== 'ok' ? '치수' : /XRF|유해/.test(r.item) ? 'XRF 측정' : /포장|LOT/.test(r.item) ? '포장' : r.item;
   const sampl = []; R.forEach(r => { const g = grp(r); if (!sampl.find(x => x[0] === g)) sampl.push([g, r.sampling]); });
   const dw = qcDrwOf(IQM.code) || {}, img = dw.drw ? qcDrvImg(dw.drw, 800) : '';
+  const RH = Math.max(6, 56 / (4 + sampl.length));   // [2026-12-26] 도면 칸 높이에 맞춰 왼쪽 줄 높이를 고르게 (mm) — 남는 높이가 '외관' 한 줄에 몰리던 문제
   const head = `<table style="width:100%;border-collapse:collapse;table-layout:fixed">
     <colgroup><col style="width:15%"><col style="width:17%"><col style="width:20%"><col style="width:48%"></colgroup>
-    <tr><td style="${L}">${h.btp ? '작업지시' : '업 체 명'}</td><td colspan="2" style="${C}">${hqE(h.btp ? h.wo : h.maker)}</td><td rowspan="${4 + sampl.length}" style="${C};padding:4px">${img ? `<img src="${img}" crossorigin="anonymous" style="max-width:100%;max-height:62mm;object-fit:contain">` : '<span style="color:#888">도면</span>'}</td></tr>
-    <tr><td style="${L}">부 품 명</td><td colspan="2" style="${C}">${hqE(h.name)}<div style="font-size:9px">${hqE(h.code)}</div></td></tr>
-    ${sampl.map((x, k) => `<tr>${k === 0 ? `<td rowspan="${sampl.length}" style="${L}">검사수량</td>` : ''}<td style="${C}">${hqE(x[0])}</td><td style="${C}">${hqE(x[1])}</td></tr>`).join('')}
-    <tr><td style="${L}">${h.btp ? '생 산 일 자' : '입 고 일 자'}</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
-    <tr><td style="${L}">${h.btp ? '검사 대상 수량' : '입 고 수 량'}</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
+    <tr style="height:${RH}mm"><td style="${L}">${h.btp ? '작업지시' : '업 체 명'}</td><td colspan="2" style="${C}">${hqE(h.btp ? h.wo : h.maker)}</td><td rowspan="${4 + sampl.length}" style="${C};padding:4px">${img ? `<img src="${img}" crossorigin="anonymous" style="max-width:100%;max-height:${RH * (4 + sampl.length) - 3}mm;object-fit:contain">` : '<span style="color:#888">도면</span>'}</td></tr>
+    <tr style="height:${RH}mm"><td style="${L}">부 품 명</td><td colspan="2" style="${C}">${hqE(h.name)}<div style="font-size:9px">${hqE(h.code)}</div></td></tr>
+    ${sampl.map((x, k) => `<tr style="height:${RH}mm">${k === 0 ? `<td rowspan="${sampl.length}" style="${L}">검사수량</td>` : ''}<td style="${C}">${hqE(x[0])}</td><td style="${C}">${hqE(x[1])}</td></tr>`).join('')}
+    <tr style="height:${RH}mm"><td style="${L}">${h.btp ? '생 산 일 자' : '입 고 일 자'}</td><td colspan="2" style="${C}">${hqE(h.inDate || h.date)}</td></tr>
+    <tr style="height:${RH}mm"><td style="${L}">${h.btp ? '검사 대상 수량' : '입 고 수 량'}</td><td colspan="2" style="${C}">${hqE(h.qty)}</td></tr>
     <tr><td style="${L}">검 사 일 자</td><td colspan="2" style="${C}">${hqE(h.date)}</td><td style="${C};text-align:right;border:none;font-size:9px">단위 : mm</td></tr>
     <tr><td style="${L}">Lot No.</td><td colspan="2" style="${C}">${hqE(h.lot)}</td><td style="border:none"></td></tr></table>`;
   const okTable = (title, rows) => !rows.length ? '' : `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px"><colgroup><col style="width:44%"><col style="width:16%"><col style="width:26%"><col style="width:14%"></colgroup>
