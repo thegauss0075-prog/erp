@@ -1411,14 +1411,20 @@ function patrolDlg(pc){
   draw();
 }
 function patMatrix(list){
+  // ✅ [2026-12-26] 작업지시 LOT 칸 추가 — 같은 날 여러 LOT이면 LOT마다 한 줄 (완제품은 LOT별 패트롤)
   const days = []; for (let d = new Date(RP.from + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) days.push(ymd(d));
   const pcs = [...new Set([...(M.patItem || []).filter(i => i.active !== false).map(i => i.process_code), ...list.map(c => c.process_code)])];
-  const cell = c => c ? `<td style="${c.all_ok ? '' : 'color:#B91C1C;font-weight:700'}">${hm(c.created_at)}</td><td style="font-family:monospace;font-size:11px">${E(c.lot || '')}</td><td>${E(patVal(c, '핀홀'))}</td><td>${c.all_ok ? '✔' : '✕'}</td><td>${E(workName(c.worker_code))}</td>` : '<td colspan="5" style="color:#94A3B8">－</td>';
+  const woLot = no => { const w = (M.wo || []).find(x => String(x.order_no) === String(no)); return w && w.lot ? w.lot : ''; };
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0">공정 패트롤 점검표 (초·중·종물)</h2><span style="flex:1"></span><button class="btn" onclick="patPrint()">🖨 점검표 인쇄</button></div>
-  <div id="pat-mx">${pcs.map(pc => { const it = patItems(pc, null);
+  <div id="pat-mx">${pcs.map(pc => { const it = patItems(pc, null), hasLot = it.some(x => /LOT/i.test(x.item || '')), hasPin = it.some(x => /핀홀/.test(x.item || ''));
+    const n = 3 + (hasLot ? 1 : 0) + (hasPin ? 1 : 0);
+    const cell = c => c ? `<td style="${c.all_ok ? '' : 'color:#B91C1C;font-weight:700'}">${hm(c.created_at)}</td>${hasLot ? `<td style="font-family:monospace;font-size:11px">${E(c.lot || '')}</td>` : ''}${hasPin ? `<td>${E(patVal(c, '핀홀'))}</td>` : ''}<td>${c.all_ok ? '✔' : '✕'}</td><td>${E(workName(c.worker_code))}</td>` : `<td colspan="${n}" style="color:#94A3B8">－</td>`;
+    const rows = days.map(d => { const dl = list.filter(c => c.process_code === pc && c.check_date === d), wos = [...new Set(dl.map(c => String(c.wo_no || '')))];
+      if (!wos.length) return `<tr><td>${d.slice(5)}</td><td style="color:#94A3B8">－</td>${PAT_SLOTS.map(() => cell(null)).join('')}</tr>`;
+      return wos.map((wn, k) => `<tr>${k === 0 ? `<td rowspan="${wos.length}">${d.slice(5)}</td>` : ''}<td style="font-family:monospace;font-size:11px;white-space:nowrap">${E(woLot(wn) || '-')}${wn ? `<div style="color:#64748B;font-size:10px">${E(wn)}</div>` : ''}</td>${PAT_SLOTS.map(sl => cell(dl.filter(c => String(c.wo_no || '') === wn && c.slot === sl).slice(-1)[0])).join('')}</tr>`).join(''); }).join('');
     return `<h3 style="margin:10px 0 4px">${E(procName(pc))}${ctqTag(pc)}</h3><div style="font-size:12px;color:#5D6977;margin-bottom:4px">점검 항목: ${it.map(x => E(x.item) + (x.standard ? ' (' + E(x.standard) + ')' : '')).join(' · ')}</div>
-    <div style="overflow:auto"><table><thead><tr><th rowspan="2">일자</th>${PAT_SLOTS.map(sl => `<th colspan="5">${sl}물</th>`).join('')}</tr><tr>${PAT_SLOTS.map(() => '<th>시각</th><th>와이어 LOT</th><th>핀홀</th><th>판정</th><th>검사자</th>').join('')}</tr></thead><tbody>
-    ${days.map(d => `<tr><td>${d.slice(5)}</td>${PAT_SLOTS.map(sl => cell(list.filter(c => c.process_code === pc && c.check_date === d && c.slot === sl).slice(-1)[0])).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('')}</div>`;
+    <div style="overflow:auto"><table><thead><tr><th rowspan="2">일자</th><th rowspan="2">LOT<div style="font-weight:400;font-size:10px">작업지시</div></th>${PAT_SLOTS.map(sl => `<th colspan="${n}">${sl}물</th>`).join('')}</tr><tr>${PAT_SLOTS.map(() => '<th>시각</th>' + (hasLot ? '<th>와이어 LOT</th>' : '') + (hasPin ? '<th>핀홀</th>' : '') + '<th>판정</th><th>검사자</th>').join('')}</tr></thead><tbody>
+    ${rows}</tbody></table></div>`; }).join('')}</div>`;
 }
 function patPrint(){
   const mx = $('pat-mx'); if (!mx) return; const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
