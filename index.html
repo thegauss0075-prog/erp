@@ -4422,7 +4422,7 @@ function _renderWOBody() {
       <td style="text-align:right;font-weight:700;color:${barColor}">${produced.toLocaleString()} ${r.unit||''}</td>
       <td><div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${barColor}"></div></div><div style="font-size:11px;color:#888;text-align:center">${pct}%</div></td>
       <td>${r.line||'-'}</td>
-      <td style="white-space:nowrap"><span style="color:${statusColor[r.status]||'#555'};font-weight:600">${r.status||'대기'}</span>${woQCBadge(qcSt[r.id], r)}${woRepCount(r.id) ? `<div><button onclick="woRepMerge(${r.id})" title="출하검사 성적서를 검사일 순으로 한 파일(PDF)로 / Gộp báo cáo kiểm tra" style="margin-top:3px;border:1px solid #a78bfa;background:#F5F3FF;color:#6d28d9;border-radius:6px;font-size:11px;font-weight:600;padding:2px 8px;cursor:pointer">📑 성적서 ${woRepCount(r.id)}장 묶기</button></div>` : ''}</td>
+      <td style="white-space:nowrap"><span style="color:${statusColor[r.status]||'#555'};font-weight:600">${r.status||'대기'}</span>${woQCBadge(qcSt[r.id], r)}${woRepCount(r.id) ? `<div><button onclick="woRepMerge(${r.id})" title="출하검사 성적서(검사일 순) + 투입 자재의 수입검사 성적서를 한 파일(PDF)로 / Gộp báo cáo kiểm tra" style="margin-top:3px;border:1px solid #a78bfa;background:#F5F3FF;color:#6d28d9;border-radius:6px;font-size:11px;font-weight:600;padding:2px 8px;cursor:pointer">📑 성적서 ${woRepCount(r.id)}장 묶기</button></div>` : ''}</td>
       <td style="font-size:12px;color:#666;white-space:nowrap">${woYMD(r.dueDate)||'-'}</td>
       <td style="font-size:12px;color:#888;white-space:normal;min-width:60px">${r.note||'-'}</td>
       <td class="no-print wo-actions">
@@ -4884,16 +4884,27 @@ async function woAutoIssue(wo, opt){
 }
 // 📑 [2026-12-26] 작업지시의 출하검사 성적서(회차별 PDF)를 검사일 순으로 한 파일로 묶기 — 반제품은 며칠에 걸쳐 부분 검사라 여러 장
 function woRepFiles(woId){
-  const fid = u => (/[-\w]{25,}/.exec(String(u || '')) || [])[0];
-  return (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(woId))
-    .sort((a, b) => String(a.inspDate || '').localeCompare(String(b.inspDate || '')) || (+a.id || 0) - (+b.id || 0))
-    .flatMap(q => [[q.attachmentUrl, q.attachmentName, 1], [q.attachmentUrl2, q.attachmentName2, 2]]
-      // 1번 칸은 이름에 '성적서'가 있는 PDF만 (특성 데이터 제외), 2번 칸(출하검사 성적서 · 서명본)은 PDF·사진 모두
-      .filter(([u, n, k]) => u && fid(u) && (k === 2 ? /\.(pdf|jpe?g|png)$/i.test(String(n || '')) : /\.pdf$/i.test(String(n || '')) && /성적서/.test(String(n || ''))))
-      .map(([u, n]) => ({q, id: fid(u), name: n})));
+  // ✅ [2026-12-26] 출하검사 성적서(회차별) + 투입 자재 LOT의 수입검사 성적서 · 반제품 LOT은 그 반제품 작업지시의 출하검사 성적서
+  const fid = u => (/[-\w]{25,}/.exec(String(u || '')) || [])[0], seen = new Set(), out = [];
+  const pick = (q, sec) => [[q.attachmentUrl, q.attachmentName, 1], [q.attachmentUrl2, q.attachmentName2, 2]]
+    .filter(([u, n, k]) => u && fid(u) && (q.inspType === '수입검사' ? /\.(pdf|jpe?g|png)$/i.test(String(n || ''))   // 수입검사: ERP 성적서 + 공급사 성적서(COA)
+      : k === 2 ? /\.(pdf|jpe?g|png)$/i.test(String(n || '')) : /\.pdf$/i.test(String(n || '')) && /성적서/.test(String(n || ''))))   // 출하검사 1번 칸은 '성적서' PDF만 (특성 데이터 제외)
+    .forEach(([u, n]) => { const id = fid(u); if (seen.has(id)) return; seen.add(id); out.push({q, id, name: n, sec}); });
+  const byDate = (a, b) => String(a.inspDate || '').localeCompare(String(b.inspDate || '')) || (+a.id || 0) - (+b.id || 0);
+  const ship = id => (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(id)).sort(byDate);
+  ship(woId).forEach(q => pick(q, '출하검사'));
+  const mats = {}; (WO_MAT || []).filter(m => String(m.workOrderId) === String(woId) && m.lot && m.lot !== '__nolot__').forEach(m => { mats[m.code + '|' + m.lot] = m; });
+  Object.values(mats).sort((a, b) => String(a.cat).localeCompare(String(b.cat)) || String(a.name).localeCompare(String(b.name))).forEach(m => {
+    if (String(m.cat || '').toUpperCase() === 'BTP') {   // 반제품 LOT = 반제품 작업지시 LOT → 그 지시의 출하검사 성적서
+      const bw = (WO || []).find(w => String(w.lot || '') === String(m.lot) && String(w.cat || '').toUpperCase() === 'BTP');
+      if (bw) ship(bw.id).forEach(q => pick(q, '반제품 ' + m.lot));
+    } else (QC || []).filter(q => q.inspType === '수입검사' && q.code === m.code && String(q.lot || '') === String(m.lot)).sort(byDate).forEach(q => pick(q, '수입검사 ' + (m.name || m.code)));
+  });
+  return out;
 }
 function woRepCount(woId){ try { return woRepFiles(woId).length; } catch (e) { return 0; } }
 async function woRepMerge(woId){
+  try { await loadWOMaterials(); } catch (e) {}
   const w = (WO || []).find(x => String(x.id) === String(woId)); const fs = woRepFiles(woId);
   if (!w || !fs.length) { alert('묶을 출하검사 성적서가 없습니다.'); return; }
   const tip = document.createElement('div'); tip.style.cssText = 'position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:99999;background:#1e293b;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px';
@@ -4912,12 +4923,13 @@ async function woRepMerge(woId){
       catch (e) { bad.push(fs[i].name + ' (PDF를 읽지 못함)'); }
     }
     if (!out.getPageCount()) throw new Error('읽을 수 있는 성적서가 없습니다.' + (bad.length ? '\n' + bad.join('\n') : ''));
-    const name = `출하검사성적서_묶음_${String(w.name || w.code).replace(/[\\/:*?"<>|]/g, '-')}_LOT${w.lot || ''}_${w.orderNo}_${fs.length}회.pdf`;
+    const name = `검사성적서_묶음_${String(w.name || w.code).replace(/[\\/:*?"<>|]/g, '-')}_LOT${w.lot || ''}_${w.orderNo}_${fs.length}회.pdf`;
     const url = URL.createObjectURL(new Blob([await out.save()], {type: 'application/pdf'}));
     const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120e3);
     const tot = fs.reduce((s2, f) => s2 + (+f.q.totalQty || 0), 0);
-    if (bad.length) alert(`📑 ${fs.length - bad.length}장을 묶었습니다 (검사 수량 합계 ${tot.toLocaleString()}).\n\n⚠️ 빠진 성적서:\n${bad.join('\n')}`);
+    const secs = {}; fs.forEach(f => { const k = f.sec.split(' ')[0]; secs[k] = (secs[k] || 0) + 1; });
+    if (bad.length) alert(`📑 ${fs.length - bad.length}개 파일을 묶었습니다 (${Object.entries(secs).map(([k, v]) => k + ' ' + v).join(' · ')}).\n\n⚠️ 빠진 파일:\n${bad.join('\n')}`);
   } catch (e) { alert('성적서 묶기 실패: ' + e.message); }
   finally { tip.remove(); }
 }
