@@ -388,6 +388,13 @@ const procName = c => (M.proc.find(p => p.code === c) || {}).name || c || '-';
 const isCTQ = c => !!(M.proc.find(p => p.code === c) || {}).ctq;
 const ctqTag = c => isCTQ(c) ? '<span class="ctq" title="CTQ 중점관리 공정 / Công đoạn quan trọng">CTQ</span>' : '';
 const workName = c => (M.work.find(p => p.code === c) || {}).name || c || '-';
+// ✅ [2026-12-26] 공정 2개를 합친 공정(태블릿이 부족해 합침 — 예: 레이저 탈피/절곡)은 역할별 작업자를 따로 기록
+//    worker_code = 첫 역할 작업자, co_workers = 나머지 역할 [{role, code}]
+const PROC_ROLES = {LSBN: [{n: '레이저 탈피', vi: 'Laser'}, {n: '절곡', vi: 'Uốn'}]};
+const recWk = r => { const co = Array.isArray(r && r.co_workers) ? r.co_workers.filter(x => x && x.code) : [], R = PROC_ROLES[r && r.process_code];
+  if (!co.length) return workName(r && r.worker_code);
+  return [(R ? R[0].n + ' ' : '') + workName(r.worker_code), ...co.map(x => (x.role ? x.role + ' ' : '') + workName(x.code))].join(' · '); };
+const recWks = r => [r.worker_code, ...(Array.isArray(r.co_workers) ? r.co_workers.map(x => x && x.code).filter(Boolean) : [])];
 const machName = c => (M.mach.find(p => p.code === c) || {}).name || c || '-';
 const woOf = id => M.wo.find(w => w.wo_id === String(id)) || null;
 // 작업지시 전체 완료 실적 (M.woRec 없으면 오늘 실적으로 대신) — 오늘 새로 저장한 건이 아직 woRec에 없으면 합친다
@@ -574,13 +581,13 @@ function floorView(){
     </div>
     ${lsBar(S.proc)}${wiBar(S.proc)}${patrolBar(S.proc)}
     ${running.length ? `<div class="card" style="margin-bottom:12px;border-color:#86EFAC;background:#F0FDF4"><h2>⏱ 진행 중 <span class="vi">Đang làm</span></h2>${running.map(r => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #D1FAE5;flex-wrap:wrap">
-        <div style="flex:1;min-width:200px"><b>${E(r.item_name||'')}</b> <span class="muted">${E(r.order_no||'')} · ${E(workName(r.worker_code))}${r.machine_code ? ' · ' + E(machName(r.machine_code)) : ''}</span><div class="muted">시작/Bắt đầu ${hm(r.start_at)} · ${dur(Date.now() - new Date(r.start_at))} 경과/đã qua${(p => p.n ? ` · <b style="color:var(--ok)">중간 저장/Lưu giữa ca ${p.n}회/lần · 양품/Đạt ${N(p.g)}</b>` : '')(partOf(r.id))}</div></div>
+        <div style="flex:1;min-width:200px"><b>${E(r.item_name||'')}</b> <span class="muted">${E(r.order_no||'')} · ${E(recWk(r))}${r.machine_code ? ' · ' + E(machName(r.machine_code)) : ''}</span><div class="muted">시작/Bắt đầu ${hm(r.start_at)} · ${dur(Date.now() - new Date(r.start_at))} 경과/đã qua${(p => p.n ? ` · <b style="color:var(--ok)">중간 저장/Lưu giữa ca ${p.n}회/lần · 양품/Đạt ${N(p.g)}</b>` : '')(partOf(r.id))}</div></div>
         ${partOf(r.id).n ? '' : `<button class="btn" onclick="cancelRun(${r.id})" title="잘못 시작한 작업 취소">✕ 시작 취소</button>`}<button class="btn ok big" onclick="finishDlg(${r.id})">■ 종료·실적 입력<span class="vi">Kết thúc · Nhập kết quả</span></button></div>`).join('')}</div>` : ''}
     <div class="grid" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
       <div class="card"><h2>작업지시 <span class="vi">Lệnh sản xuất</span></h2>
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${wos.map(w => { const ps = procSum(w.wo_id), done = ps[S.proc] || 0, pct = w.plan_qty ? Math.min(100, done / w.plan_qty * 100) : 0;
           const run = running.filter(r => r.wo_id === w.wo_id);   // ✅ [2026-12-23] 이 공정에서 진행 중인 지시서는 초록색 + 작업자 표시
-          return `<button class="wo ${S.wo === w.wo_id ? 'on' : ''}" style="${run.length ? 'background:#ECFDF5;border-color:#16A34A;' : ''}" onclick="S.wo='${E(w.wo_id)}';render()">${run.length ? `<div style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:800;border-radius:6px;padding:2px 8px;margin-bottom:4px">▶ 진행 중 · Đang làm — ${E(run.map(r => workName(r.worker_code)).join(', '))}</div>` : ''}<div class="no">${E(w.order_no)} · ${E(w.lot||'')}</div><div class="nm">${E(w.name)}</div>
+          return `<button class="wo ${S.wo === w.wo_id ? 'on' : ''}" style="${run.length ? 'background:#ECFDF5;border-color:#16A34A;' : ''}" onclick="S.wo='${E(w.wo_id)}';render()">${run.length ? `<div style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:800;border-radius:6px;padding:2px 8px;margin-bottom:4px">▶ 진행 중 · Đang làm — ${E(run.map(r => recWk(r)).join(', '))}</div>` : ''}<div class="no">${E(w.order_no)} · ${E(w.lot||'')}</div><div class="nm">${E(w.name)}</div>
             <div class="muted">${E(procName(S.proc))} ${N(done)} / ${N(w.plan_qty)} ${E(w.unit||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></button>`; }).join('') + (hidFull ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">✔ 이 공정을 끝낸 작업지시 ${hidFull}건은 숨겼습니다 / Đã ẩn ${hidFull} lệnh đã hoàn thành công đoạn này.</p>` : '') + (hidPrev ? `<p class="muted" style="grid-column:1/-1;margin:4px 0">⏳ 앞 공정 실적이 아직 없는 작업지시 ${hidPrev}건은 숨겼습니다 / Đã ẩn ${hidPrev} lệnh chưa có kết quả công đoạn trước.</p>` : '') + woOther(wos.length > 0)}</div></div>
       <div class="card">${sel ? `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px"><div style="flex:1;min-width:0"><h2>${E(sel.name)}</h2><div class="muted">${E(sel.order_no)} · LOT ${E(sel.lot||'-')} · 계획 ${N(sel.plan_qty)} ${E(sel.unit||'')}</div></div>
           <div style="text-align:center;flex:none">${woQrImg(sel.order_no, 92)}<button class="btn" style="display:block;margin-top:4px;padding:3px 8px;font-size:12px;width:100%" onclick="woQrPrint('${E(sel.wo_id)}')" title="작업지시 QR 라벨 인쇄">🔖 QR 인쇄</button></div></div>
@@ -594,7 +601,7 @@ function floorView(){
         : '<p class="muted" style="font-size:16px">← 작업지시를 고르거나 바코드를 스캔하세요.<br>Chọn lệnh sản xuất hoặc quét mã.</p>'}</div>
     </div>
     <div class="card" style="margin-top:12px"><h2>오늘 ${E(procName(S.proc))} 실적 / Kết quả hôm nay <span class="muted">${mine.filter(r => r.status === 'done').length}건/lần · 양품/Đạt ${N(mine.reduce((a,r) => a + (r.status === 'done' ? +r.good_qty||0 : 0), 0))} · 불량/Lỗi ${N(mine.reduce((a,r) => a + (+r.ng_qty||0), 0))}</span></h2>
-      <div style="overflow:auto"><table><thead><tr><th>시간</th><th>작업지시</th><th>품목</th><th>작업자</th><th>설비</th><th class="r">양품</th><th class="r">불량</th><th>불량 사유</th><th></th></tr></thead><tbody>${mine.filter(r => r.status === 'done').slice(0, 50).map(r => `<tr><td>${hm(r.start_at || r.created_at)}${r.end_at ? '~' + hm(r.end_at) : ''}</td><td class="muted">${E(r.order_no||'')}</td><td>${E(r.item_name||'')}</td><td>${E(workName(r.worker_code))}</td><td>${E(r.machine_code ? machName(r.machine_code) : '')}</td><td class="r"><b>${N(r.good_qty)}</b></td><td class="r" style="color:var(--bad)">${+r.ng_qty ? N(r.ng_qty) : ''}</td><td class="muted">${E(r.ng_reason||'')}</td>
+      <div style="overflow:auto"><table><thead><tr><th>시간</th><th>작업지시</th><th>품목</th><th>작업자</th><th>설비</th><th class="r">양품</th><th class="r">불량</th><th>불량 사유</th><th></th></tr></thead><tbody>${mine.filter(r => r.status === 'done').slice(0, 50).map(r => `<tr><td>${hm(r.start_at || r.created_at)}${r.end_at ? '~' + hm(r.end_at) : ''}</td><td class="muted">${E(r.order_no||'')}</td><td>${E(r.item_name||'')}</td><td>${E(recWk(r))}</td><td>${E(r.machine_code ? machName(r.machine_code) : '')}</td><td class="r"><b>${N(r.good_qty)}</b></td><td class="r" style="color:var(--bad)">${+r.ng_qty ? N(r.ng_qty) : ''}</td><td class="muted">${E(r.ng_reason||'')}</td>
         <td>${r.created_by === ME.email && Date.now() - new Date(r.created_at) < 864e5 ? `<button class="btn" style="padding:4px 10px" onclick="voidRec(${r.id})">취소</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">아직 실적이 없습니다.</td></tr>'}</tbody></table></div></div>`;
 }
 // 🔖 [2026-12-01] 작업지시 QR — ERP 작업지시서 QR과 같은 내용(작업지시 번호). 리더기로 찍으면 위 스캔 칸에서 바로 열린다
@@ -727,7 +734,7 @@ async function startJob2(w){
   if (dup) { toast(`⏱ ${workName(wk)}이(가) ${hm(dup.start_at)}에 시작한 작업이 있습니다. 위 "진행 중"에서 종료하세요.`, 3500); return; }
   lotMemSet(w, lots, mach);
   const more = (sd.more || []).filter(c => c && c !== mach);
-  const row = {wo_id: w.wo_id, order_no: w.order_no, item_code: w.code, item_name: w.name, process_code: S.proc, machine_code: mach || null, ...(more.length ? {extra_machines: more} : {}), worker_code: wk, start_at: new Date().toISOString(), status: 'running', lots_in: lots.map(parseLot), lot_out: w.lot || null, device: S.device};
+  const row = {wo_id: w.wo_id, order_no: w.order_no, item_code: w.code, item_name: w.name, process_code: S.proc, machine_code: mach || null, ...(more.length ? {extra_machines: more} : {}), worker_code: wk, ...(sd.co && sd.co.length ? {co_workers: sd.co} : {}), start_at: new Date().toISOString(), status: 'running', lots_in: lots.map(parseLot), lot_out: w.lot || null, device: S.device};
   const r = await dbWrite({t: 'insert', table: 'prod_records', row});
   if (r && !r.queued) { M.rec.unshift(r); if (mach) await setMachine(mach, 'run', null, w.wo_id, true); for (const c of more) await setMachine(c, 'run', null, w.wo_id, true); }
   render(); toast('▶ 작업 시작');
@@ -763,6 +770,7 @@ function startDlg(w){
   wkList.sort((a, b) => (asgT.includes(b.code) ? 1 : 0) - (asgT.includes(a.code) ? 1 : 0));
   const wk0 = asgT.length ? (asgT.includes(S.worker) && inL(S.worker) ? S.worker : (asgT.find(inL) || (inL(S.worker) ? S.worker : ''))) : (inL(S.worker) ? S.worker : (wkList.length === 1 ? wkList[0].code : ''));
   const st = {mach: ms.length ? undefined : '', more: [], lots: lotMem(w), worker: wk0};
+  const RL = PROC_ROLES[S.proc] || null; if (RL) st.wks = RL.map((x, i) => i === 0 ? wk0 : '');   // 역할별 작업자 (합친 공정)
   // ✅ [2026-12-11] 종류가 다른 설비(공정이 다른 설비, 예: 에폭시 토출기 + 경화로)는 같이 고를 수 있다 — 같은 종류는 하나만
   const mType = c => { const m = M.mach.find(x => x.code === c) || {}; return procBase(m.process_code || ''); };
   // ✅ [2026-12-25] 공정 2개를 합친 공정(예: 리드 재단/솔더 디핑 = 컷팅기 + 디핑기): 종류별로 설비가 하나뿐이면 전부 자동 선택 → 일상점검도 함께 (작업자가 놓치지 않게)
@@ -783,7 +791,7 @@ function startDlg(w){
     const add = v => { v = String(v||'').trim(); { const v2 = /^MAT/i.test(v) ? v : (lotFromWO(v) || v), k = SL.findIndex(x => slotHit(x, v2)); if (k >= 0) { setSlot(k, v); draw(); return; } } const wl = lotFromWO(v); if (wl) { toast(`📋 작업지시 ${v} → 반제품 LOT ${parseLot(wl).lot}`); v = wl; } if (v && !st.lots.includes(v) && lotOk(v)) { st.lots = rollReplace(st.lots, v); st.lots.push(v); } draw(); setTimeout(() => $('sd-lot') && $('sd-lot').focus(), 30); };
     const draw = () => { ov.innerHTML = `<div class="box"><h2>▶ 작업 시작 <span class="vi">Bắt đầu</span></h2><div class="muted" style="margin-bottom:10px">${E(w.order_no)} · ${E(w.name)} · ${E(procName(S.proc))}</div>
       ${ms.length ? `<div style="font-weight:700;margin-bottom:4px">설비 / Máy</div><div class="pick">${ms.map(m => { const b = busy(m.code); return `<button data-c="${E(m.code)}" class="${st.mach === m.code || st.more.includes(m.code) ? 'on' : ''}" ${b ? 'style="opacity:.55"' : ''}>${E(m.name)}${b ? `<span class="vi">사용 중 · ${E(workName(b.worker_code))}</span>` : ''}</button>`; }).join('')}${reqM ? '' : `<button data-c="" class="${st.mach === '' ? 'on' : ''}">설비 없음</button>`}</div>` : ''}
-      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}${(o => o.length ? `<span class="muted" style="font-weight:400;font-size:12px"> · 오늘 근태: ${o.map(x => E(x.name) + ' ' + (ATT_NM[attCode(x.code)] || attCode(x.code))).join(', ')}</span>` : '')(M.work.filter(x => x.active !== false && attOff(x.code)))}</div><div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" class="${st.worker === x.code ? 'on' : ''}">${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>
+      <div style="margin-top:12px;font-weight:700">작업자 / Công nhân ${skillOn(SK) ? '<span class="muted">(이 공정·모델 자격 있는 사람만)</span>' : ''}${(o => o.length ? `<span class="muted" style="font-weight:400;font-size:12px"> · 오늘 근태: ${o.map(x => E(x.name) + ' ' + (ATT_NM[attCode(x.code)] || attCode(x.code))).join(', ')}</span>` : '')(M.work.filter(x => x.active !== false && attOff(x.code)))}</div>${(RL || [null]).map((rl, ri) => `${rl ? `<div style="margin-top:6px;font-weight:600">${E(rl.n)} 작업자 <span class="vi">Công nhân ${E(rl.vi)}</span></div>` : ''}<div class="pick">${wkList.map(x => `<button data-wk="${E(x.code)}" data-ri="${ri}" class="${(RL ? st.wks[ri] : st.worker) === x.code ? 'on' : ''}"${RL && st.wks.some((c, j) => j !== ri && c === x.code) ? ' style="opacity:.4"' : ''}>${E(x.name)}${asgT.includes(x.code) ? ' <span style="font-size:11px;background:#DCFCE7;color:#166534;border-radius:5px;padding:0 4px">배치</span>' : ''}${(k => k ? `<span class="vi">${SKL[k.level][0]}</span>` : '')(skillOf(x.code, SK))}</button>`).join('') || '<span style="color:var(--bad)">이 공정 자격이 있는 작업자가 없습니다.</span>'}</div>`).join('')}
       ${SL.map((x, k) => `<div style="margin-top:12px;font-weight:700">${E(x.label)} LOT <span class="vi">${E(x.vi)}</span> <span style="color:var(--bad)">(필수)</span> <span class="muted">${E(x.code)}</span></div>
         <div style="display:flex;gap:6px;margin-top:4px;align-items:center"><input id="sd-slot-${k}" inputmode="none" data-scan="1" placeholder="${E(x.label)} 라벨 스캔 / Quét ${E(x.vi)}" style="flex:1;padding:10px 12px;border:2px solid ${slot[k] ? 'var(--ok)' : '#F59E0B'};border-radius:9px;font-size:15px">${slot[k] ? `<span class="tag m-idle">${lotChip(slot[k])} <a href="#" data-sdel="${k}">✕</a></span>` : ''}</div>`).join('')}
       <div style="margin-top:12px;font-weight:700">${SL.length ? '기타 ' : ''}투입 자재 LOT ${req && !SL.length ? '<span style="color:var(--bad)">(필수)</span>' : '<span class="muted">(선택)</span>'} <span class="muted">· 지금 올리는 자재 라벨을 찍으세요. 지난번 LOT이 들어 있으면 같은 자재인지 확인하세요.</span></div>
@@ -803,6 +811,10 @@ function startDlg(w){
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.cam) { window._camTarget = v => { add(v); window._camTarget = null; }; camScan(); return; }
       if (b.dataset.x) { ov.remove(); res(null); return; }
+      if (b.dataset.wk && RL) { const wk = b.dataset.wk, ri = +b.dataset.ri || 0;
+        if (st.wks[ri] === wk) { st.wks[ri] = ''; draw(); return; }
+        const oi = st.wks.findIndex((c, j) => j !== ri && c === wk); if (oi >= 0) { alert(`${workName(wk)}은(는) 이미 ${RL[oi].n} 작업자로 골랐습니다. 다른 사람을 고르세요.\nĐã chọn cho ${RL[oi].vi}.`); return; }
+        workerPin(wk).then(ok => { if (ok) { st.wks[ri] = wk; st.worker = st.wks[0]; draw(); } }); return; }
       if (b.dataset.wk) { const wk = b.dataset.wk; workerPin(wk).then(ok => { if (ok) { st.worker = wk; draw(); } }); return; }
       if (b.dataset.c !== undefined && b.dataset.c && st.mach && st.mach !== b.dataset.c && mType(b.dataset.c) !== mType(st.mach)) {   // 다른 종류 설비 → 같이 선택 (다시 누르면 해제)
         const c = b.dataset.c; if (st.more.includes(c)) st.more = st.more.filter(x => x !== c); else { st.more = st.more.filter(x => mType(x) !== mType(c)).concat(c); } draw(); if (st.more.includes(c)) needChk(c); return; }
@@ -819,11 +831,12 @@ function startDlg(w){
             ov.style.display = 'none'; checkDlg([mm.code, ...sib], {worker: st.worker, onCancel: () => { ov.style.display = ''; }, onDone: ok => { ov.style.display = ''; if (ok) { const g = ov.querySelector('[data-go]'); if (g) g.click(); } }}); } return; }  if (mm && chkToday(mm.code) && !chkToday(mm.code).all_ok) { alert(`⛔ ${mm.name} 오늘 점검에 NG가 있습니다 (${chkToday(mm.code).note || ''}).\n조치한 뒤 다시 점검해서 전부 OK여야 시작할 수 있습니다.\nMáy có NG — sửa xong rồi kiểm tra lại.`); needChk(mm.code); return; } }
         const bad = gaugeBad(S.proc); if (bad.length) { alert('교정 기한이 지난 계측기가 있습니다. 사용하지 마세요.\nThiết bị đo quá hạn hiệu chuẩn.\n\n' + bad.map(g => `· ${g.name} (${g.code}) 기한 ${g.next_due}`).join('\n') + '\n\n관리자가 교정을 등록하거나, 이 공정에서 빼야 시작할 수 있습니다.'); return; }
         if (req && !st.lots.length && !SL.length) { alert('이 공정은 투입 자재 LOT이 필수입니다.\nCông đoạn này bắt buộc quét LOT NVL.'); $('sd-lot').focus(); return; }
+        if (RL) { const mi = st.wks.findIndex(c => !c); if (mi >= 0) { alert(`${RL[mi].n} 작업자를 고르세요.\nChọn công nhân ${RL[mi].vi}.`); return; } st.worker = st.wks[0]; }
         if (!st.worker) { alert('작업자를 고르세요.\nChọn công nhân.'); return; }
         if (st.mach && busy(st.mach) && !confirm(`${machName(st.mach)}은(는) ${workName(busy(st.mach).worker_code)}이(가) 사용 중입니다. 그래도 시작할까요?`)) return;
-        if (!skillGate(st.worker)) return;
+        if (!skillGate(st.worker) || (RL && !st.wks.slice(1).every(c => skillGate(c)))) return;
         if (st.mach) LS.set('mes_mw|' + st.mach, st.worker);
-        ov.remove(); res({mach: st.mach, more: st.more.slice(), lots: [...slot.filter(Boolean), ...st.lots], worker: st.worker});
+        ov.remove(); res({mach: st.mach, more: st.more.slice(), lots: [...slot.filter(Boolean), ...st.lots], worker: st.worker, co: RL ? st.wks.slice(1).map((c, i) => ({role: RL[i + 1].n, code: c})) : null});
       } };
     if (ms.length === 1 && !busy(ms[0].code)) { st.mach = ms[0].code; rollSwap(st, w); }   // 설비가 1대뿐이면 자동 선택
     draw(); if (st.mach && needChk(st.mach)) {} else setTimeout(() => { const nx = slot.findIndex(z => !z), f = $(nx >= 0 ? 'sd-slot-' + nx : 'sd-lot'); f && f.focus(); }, 50);
@@ -1583,7 +1596,7 @@ function tvAlerts(){
 function tvRunning(now){
   const run = M.rec.filter(r => r.status === 'running').sort((a,b) => String(a.start_at).localeCompare(String(b.start_at)));
   return `<div class="card"><h2 style="color:#FFFFFF">진행 중 작업 <span class="muted" style="font-weight:400">${run.length}건</span></h2>${run.length ? `<table><thead><tr><th>공정</th><th>작업자</th><th>설비</th><th>작업지시</th><th class="r">경과</th></tr></thead><tbody>${run.map(r => { const p = partOf(r.id), w = woOf(r.wo_id);
-    return `<tr><td><b>${E(procName(r.process_code))}</b></td><td style="font-size:15px">${E(workName(r.worker_code))}</td><td>${r.machine_code ? E(machName(r.machine_code)) : '<span class="muted">-</span>'}</td><td>${E(r.item_name || '')}<div class="muted">${E(r.order_no || '')}${w && w.cat ? ' · ' + E(w.cat) : ''}${p.n ? ` · 중간 저장 ${N(p.g)}` : ''}</div></td><td class="r" style="font-weight:700">${dur(now - new Date(r.start_at))}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">지금 진행 중인 작업이 없습니다.</p>'}</div>`;
+    return `<tr><td><b>${E(procName(r.process_code))}</b></td><td style="font-size:15px">${E(recWk(r))}</td><td>${r.machine_code ? E(machName(r.machine_code)) : '<span class="muted">-</span>'}</td><td>${E(r.item_name || '')}<div class="muted">${E(r.order_no || '')}${w && w.cat ? ' · ' + E(w.cat) : ''}${p.n ? ` · 중간 저장 ${N(p.g)}` : ''}</div></td><td class="r" style="font-weight:700">${dur(now - new Date(r.start_at))}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">지금 진행 중인 작업이 없습니다.</p>'}</div>`;
 }
 // 오늘 일상점검: 완료 / NG / 미점검
 // ✅ [2026-11-20] CTQ 중점공정 품질현황판 — 공정별 오늘 양품·불량·불량률, 일상점검, 초·중·종 패트롤, 미결 부적합, 주요 불량 사유
@@ -1687,7 +1700,7 @@ async function loadReport(){
     const recs = r.data || [];
     if (RP.tab === 'out') { const g = {}; recs.forEach(x => { const k = ymd(x.created_at) + '|' + x.process_code + '|' + x.item_name; const o = g[k] = g[k] || [ymd(x.created_at), procName(x.process_code), x.item_name, 0, 0]; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0; });
       cols = ['일자','공정','품목','양품','불량','불량률']; rows = Object.values(g).map(o => [...o, o[3] + o[4] ? (o[4] / (o[3] + o[4]) * 100).toFixed(2) + '%' : '-']); }
-    else if (RP.tab === 'worker') { const g = {}; recs.forEach(x => { const k = x.worker_code + '|' + x.process_code; const o = g[k] = g[k] || [workName(x.worker_code), procName(x.process_code), 0, 0, 0, 0]; o[2]++; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0; if (x.start_at && x.end_at) o[5] += new Date(x.end_at) - new Date(x.start_at); });
+    else if (RP.tab === 'worker') { const g = {}; recs.forEach(x => recWks(x).forEach(wc => { const k = wc + '|' + x.process_code; const o = g[k] = g[k] || [workName(wc), procName(x.process_code), 0, 0, 0, 0]; o[2]++; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0; if (x.start_at && x.end_at) o[5] += new Date(x.end_at) - new Date(x.start_at); }));
       cols = ['작업자','공정','건수','양품','불량','작업 시간','시간당 양품']; rows = Object.values(g).map(o => [o[0], o[1], o[2], o[3], o[4], o[5] ? dur(o[5]) : '-', o[5] ? N(o[3] / (o[5] / 3600e3)) : '-']).sort((a,b) => b[3] - a[3]); }
     else { const g = {}; recs.filter(x => isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const o = g[x.wo_id] = g[x.wo_id] || [x.order_no, x.item_name, 0, 0, 0, 0]; o[2] += +x.good_qty||0; o[3] += +x.ng_qty||0; if (x.erp_sent_at) o[4] += +x.good_qty||0; else o[5] += +x.good_qty||0; });
       cols = ['작업지시','품목','완성 양품','불량','ERP 반영','미반영']; rows = Object.values(g); }
@@ -1754,7 +1767,7 @@ async function loadReport(){
     RP._c4 = M.c4.filter(c => c.applied_at && all.some(([, x]) => (!c.process_code || c.process_code === x.process_code) && String(x.created_at) >= String(c.applied_at)));
     try { const tr = await sb.from('test_results').select('sn,end_time,result,vals,source_file,wo_no').eq('lot', RP.lot).order('end_time').limit(20000); RP._tr = tr.error ? null : (tr.data || []); } catch (e) { RP._tr = null; }
     cols = ['구분','일시','작업지시','품목','공정','작업자','설비','양품','불량','투입 자재 LOT'];
-    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), workName(x.worker_code), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
+    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), recWk(x), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
   }
   RPD = {cols, rows};
   const numC = i => rows.length && typeof rows[0][i] === 'number';
