@@ -377,7 +377,7 @@ async function loadLive(fromIso){
   M.ev = c.data || [];
   const ck = await sb.from('machine_checks').select('*').eq('check_date', ymd(new Date())).order('created_at', {ascending: false}).limit(500); M.chk = ck.data || [];
   try { const ls = await sb.from('line_stops').select('*').or(`status.eq.stop,stopped_at.gte.${since}`).order('stopped_at', {ascending: false}).limit(200); M.ls = ls.error ? [] : (ls.data || []); } catch (e) { M.ls = []; }
-  try { const pc = await sb.from('patrol_checks').select('*').eq('check_date', ymd(new Date())).order('created_at').limit(500); M.pat = pc.error ? [] : (pc.data || []); } catch (e) { M.pat = []; }
+  try { const pc = await sb.from('patrol_checks').select('*').gte('check_date', ymd(new Date(Date.now() - 30 * 864e5))).order('created_at').limit(3000); M.pat = pc.error ? [] : (pc.data || []); } catch (e) { M.pat = []; }   // 완제품 LOT별 판정은 여러 날 기록이 필요 (2026-12-26)
   try { const q = await sb.from('ncr').select('id,status,qty,process_code,reason,item_name,lot,created_at,disp').in('status', ['open','decided','approved']).order('created_at', {ascending: false}); M.ncrOpen = q.error ? [] : (q.data || []); } catch (e) { M.ncrOpen = []; }
   // 현황판(TV)은 알림 줄(4M 초품·교정·자격)도 실시간으로 — 작은 표라 매번 다시 읽는다 (2026-11-12)
   if (S.view === 'tv') { try { const [g, sk, c4] = await Promise.all([sb.from('gauges').select('*'), sb.from('worker_skills').select('*'), sb.from('changes_4m').select('*').order('created_at', {ascending: false}).limit(200)]);
@@ -973,7 +973,7 @@ async function fdSave__(){
 async function patGate(f){
   const pc = f.run ? f.run.process_code : (f.id ? (M.rec.find(x => x.id === f.id) || {}).process_code : S.proc) || S.proc;
   const w = woOf(f.wo.wo_id) || f.wo; if (!patItems(pc, w).length) return true;
-  try { const r = await sb.from('patrol_checks').select('*').eq('check_date', ymd(new Date())).order('created_at').limit(500); if (!r.error) M.pat = r.data || []; } catch (e) {}
+  try { const r = await sb.from('patrol_checks').select('*').gte('check_date', ymd(new Date(Date.now() - 30 * 864e5))).order('created_at').limit(3000); if (!r.error) M.pat = r.data || []; } catch (e) {}
   const r0 = f.id ? (M.rec.find(x => x.id === f.id) || f.run || {}) : {}, start = new Date(r0.start_at || r0.created_at || Date.now());
   const noon = new Date(); noon.setHours(13, 0, 0, 0);
   const lot = patLotMode(w);
@@ -982,7 +982,7 @@ async function patGate(f){
   const has = patDone(pc, w);   // 반제품·PCDU: 공정별 하루 3번 / 완제품: 이 작업지시(LOT) 오늘 기록
   const miss = need.filter(s => !has.has(s)); if (!miss.length) return true;
   const VI = {'초': 'Đầu ca', '중': 'Giữa ca', '종': 'Cuối ca'};
-  const msg = `⛔ 공정 패트롤이 끝나지 않아 완료할 수 없습니다.\nChưa tuần tra đủ — không thể hoàn thành.\n\n${lot ? '이 LOT(작업지시) 오늘 미실시' : '오늘 이 공정 미실시'}: ${miss.map(s => s + '물 / ' + VI[s]).join(', ')}\n\n품질 담당자에게 🔍 패트롤 기록을 요청하세요.\nHãy gọi QC ghi tuần tra.\n(중간 저장은 가능합니다 / Vẫn có thể lưu giữa ca)`;
+  const msg = `⛔ 공정 패트롤이 끝나지 않아 완료할 수 없습니다.\nChưa tuần tra đủ — không thể hoàn thành.\n\n${lot ? '이 LOT(작업지시) 미실시' : '오늘 이 공정 미실시'}: ${miss.map(s => s + '물 / ' + VI[s]).join(', ')}\n\n품질 담당자에게 🔍 패트롤 기록을 요청하세요.\nHãy gọi QC ghi tuần tra.\n(중간 저장은 가능합니다 / Vẫn có thể lưu giữa ca)`;
   if (ME.role !== 'admin') { alert(msg); return false; }
   return confirm(msg + '\n\n(관리자) 그래도 저장할까요?');
 }
@@ -1217,10 +1217,10 @@ function valNum(v){ const m = String(v || '').replace(/,/g, '.').match(/-?\d+(?:
 // ✅ [2026-11-19] 공정 패트롤 (초·중·종물, 하루 3회) — 권선 재단 와이어 핀홀 등 (영화테크·현대차 요청)
 //   항목: patrol_items(공정별) · 기록: patrol_checks (일자·초/중/종·작업지시·와이어 LOT·항목별 결과)
 const PAT_SLOTS = ['초','중','종'];
-// ✅ [2026-12-26] 완제품은 LOT(작업지시)별 초·중·종 — 초물: 작업 시작 후 5분 안 · 중물: 시작 1시간 30분 뒤 · 종물: 작업 종료 후 (법인장 지시)
+// ✅ [2026-12-26] 완제품은 LOT(작업지시) 전체로 초·중·종 한 번씩 (날이 바뀌어도 이어서) — 초물: LOT 첫 작업 시작 · 중물: 누적 1시간 30분 · 종물: LOT 완료 후 (법인장 지시)
 //   반제품(-BTP)·PCDU는 지금처럼 공정별 하루 3회
 const patLotMode = w => !!w && !/-BTP$/i.test(String(w.code || '')) && modelKey(w) !== 'PCDU';
-const patDone = (pc, w) => new Set((M.pat || []).filter(c => c.process_code === pc && c.check_date === ymd(new Date()) && (!patLotMode(w) || String(c.wo_no || '') === String(w.order_no || ''))).map(c => c.slot));
+const patDone = (pc, w) => new Set((M.pat || []).filter(c => c.process_code === pc && (patLotMode(w) ? String(c.wo_no || '') === String(w.order_no || '') : c.check_date === ymd(new Date()))).map(c => c.slot));
 // 모델 전용 항목(예: PCDU 와이어 핀홀)은 그 모델 작업지시에서만 — 작업지시를 안 고른 공정 화면에서는 그 공정에 진행 중인 모델 것만 (솔루엠 3.2KW 권선에 PCDU 핀홀이 뜨지 않게)
 //   w: undefined = 화면에서 고른 작업지시, null = 전체(리포트용)
 const patItems = (pc, w) => { const cur = w === undefined ? woOf(S.wo) : w;
@@ -1342,11 +1342,11 @@ function wiBar(pc){
 function patrolBar(pc){
   if (!pc || !patItems(pc).length) return '';
   const cw = woOf(S.wo), lot = patLotMode(cw);
-  const today = (M.pat || []).filter(c => c.process_code === pc && c.check_date === ymd(new Date()) && (!lot || String(c.wo_no || '') === String(cw.order_no || '')));
+  const today = (M.pat || []).filter(c => c.process_code === pc && (lot ? String(c.wo_no || '') === String(cw.order_no || '') : c.check_date === ymd(new Date())));
   const chip = sl => { const c = today.filter(x => x.slot === sl).slice(-1)[0];
     return `<span style="display:inline-block;padding:5px 10px;border-radius:8px;font-weight:700;font-size:14px;${c ? (c.all_ok ? 'background:#DCFCE7;color:#166534' : 'background:#FEE2E2;color:#B91C1C') : 'background:#F1F5F9;color:#64748B'}">${sl}물 / ${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]} ${c ? (c.all_ok ? '✔ ' : '✕ ') + hm(c.created_at) : '—'}</span>`; };
   return `<div class="card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-color:#BFDBFE;background:#F8FBFF">
-    <b>🔍 공정 패트롤 <span class="vi">Tuần tra công đoạn</span></b><span class="muted">${lot ? 'LOT별 · 초: 시작 직후 · 중: 1시간 30분 뒤 · 종: 작업 종료 후 / Theo LOT · đầu: khi bắt đầu · giữa: sau 1g30 · cuối: sau khi kết thúc' : '초·중·종 하루 3회 / Đầu·giữa·cuối ca, 3 lần/ngày'}</span>${PAT_SLOTS.map(chip).join('')}<span style="flex:1"></span>
+    <b>🔍 공정 패트롤 <span class="vi">Tuần tra công đoạn</span></b><span class="muted">${lot ? 'LOT당 1회씩 · 초: LOT 시작 · 중: 누적 1시간 30분 · 종: LOT 완료 후 / Mỗi LOT 1 lần · đầu: bắt đầu · giữa: sau 1g30 · cuối: sau khi xong LOT' : '초·중·종 하루 3회 / Đầu·giữa·cuối ca, 3 lần/ngày'}</span>${PAT_SLOTS.map(chip).join('')}<span style="flex:1"></span>
     <button class="btn pri" onclick="patrolDlg('${E(pc)}')">🔍 패트롤 기록 / Ghi tuần tra</button></div>`;
 }
 function patrolDlg(pc){
