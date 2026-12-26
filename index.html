@@ -21314,7 +21314,7 @@ function qmCustView(){
 function qmNGView(){
   // ✅ [2026-12-26] 단위가 다른 수량(EA·kg)을 더하지 않는다 · 스크랩(구리·주석 등 공정 부산물)은 불량 통계에서 따로 · 파레토는 건수 기준
   const m0 = qmMonth() + '-01', all = qmNG(m0), fail = qmQC(m0).filter(r => r.result === '불합격');
-  const isScrap = x => /^V[uụ]n\s|스크랩|scrap/i.test(String(x.code || '') + ' ' + String(x.name || ''));
+  const isScrap = x => /^V[uụ]n\s|스크랩|scrap/i.test(String(x.code || '') + ' ' + String(x.name || '') + ' ' + String(x.reason || ''));   // 품목이 스크랩이거나 사유가 '…스크랩'(예: 설비 셋업 스크랩)
   const unitOf = x => { const u = String(x.unit || ((typeof ITEMS !== 'undefined' && ITEMS.find) ? (ITEMS.find(i => i.code === x.code) || {}).unit : '') || 'EA').trim(); return /^kg$/i.test(u) ? 'kg' : /^ea$/i.test(u) ? 'EA' : u; };
   const ng = all.filter(x => !isScrap(x)), scrap = all.filter(isScrap);
   const sumU = list => { const o = {}; list.forEach(x => { const u = unitOf(x); o[u] = (o[u] || 0) + (+x.qty || 0); }); return o; };
@@ -21331,7 +21331,7 @@ function qmNGView(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('이번 달 불량 건수', ng.length + (noR ? ` <span style="font-size:11px;color:#b91c1c">(사유 미입력 ${noR})</span>` : ''), '#b91c1c')}</div>
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('불량 수량 (단위별)', uTxt(sumU(ng)), '#b91c1c')}</div>
-    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('스크랩 · 불량 아님 (구리·주석 등)', uTxt(sumU(scrap)), '#92400e')}</div>
+    <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('스크랩 · 불량 아님 (구리·주석·셋업 등)', uTxt(sumU(scrap)), '#92400e')}</div>
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:10px;padding:10px 12px">${qmStat('검사 불합격 LOT', fail.length, fail.length ? '#b91c1c' : '#166534')}</div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
     <div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px"><div style="font-weight:700;margin-bottom:6px">불량 사유별 (파레토 · 건수 기준)</div>${barR}</div>
