@@ -5809,7 +5809,10 @@ async function iqmPdf(){
   const el = document.createElement('div'); el.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
   // 화면이 스크롤된 상태에서도 위·아래가 잘리지 않게 scrollX/Y=0으로 그리고, A4 한 장에 맞춰 축소해서 넣는다
   try { const wk = html2pdf().set({html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 1200}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild);
-    const cv = await wk.toCanvas().get('canvas'), J = (await wk.toPdf().get('pdf')).constructor, doc = new J({unit: 'mm', format: 'a4', orientation: 'portrait'});
+    // ✅ [2026-12-26] html2pdf가 만든 jsPDF 문서를 그대로 쓴다 (constructor로 새로 만들면 addImage가 없는 객체가 돼 실패했다)
+    const cv = await wk.toCanvas().get('canvas'), doc = await wk.toPdf().get('pdf');
+    for (let pg = doc.internal.getNumberOfPages(); pg > 1; pg--) doc.deletePage(pg);
+    doc.setPage(1); doc.setFillColor(255, 255, 255); doc.rect(0, 0, 210, 297, 'F');
     const pr = Math.min(190 / cv.width, 277 / cv.height), pw = cv.width * pr, ph = cv.height * pr;
     doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - pw) / 2, 10, pw, ph);
     const blob = doc.output('blob');
