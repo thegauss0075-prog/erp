@@ -1220,6 +1220,8 @@ const PAT_SLOTS = ['초','중','종'];
 // ✅ [2026-12-26] 완제품: 초물 = 그 LOT의 그날 첫 작업 시작(다음 날 이어서 해도 다시) · 중물 = LOT 누적 1시간 30분 · 종물 = LOT 완료 후 (중·종은 LOT 전체로 한 번 — 법인장 지시)
 //   반제품(-BTP)·PCDU는 지금처럼 공정별 하루 3회
 const patLotMode = w => !!w && !/-BTP$/i.test(String(w.code || '')) && modelKey(w) !== 'PCDU';
+// 작업지시를 안 골랐으면 이 공정에서 진행 중인 작업지시(하나일 때)를 기준으로 (2026-12-26)
+const patCurWO = pc => woOf(S.wo) || (() => { const ws = [...new Set(M.rec.filter(r => r.status === 'running' && r.process_code === pc).map(r => String(r.wo_id)))].map(woOf).filter(Boolean); return ws.length === 1 ? ws[0] : null; })();
 const patDone = (pc, w) => new Set((M.pat || []).filter(c => c.process_code === pc && (patLotMode(w) ? String(c.wo_no || '') === String(w.order_no || '') && (c.slot !== '초' || c.check_date === ymd(new Date())) : c.check_date === ymd(new Date()))).map(c => c.slot));   // 완제품: 초물은 그날 기록(매일 재가동), 중·종은 LOT 전체
 // 모델 전용 항목(예: PCDU 와이어 핀홀)은 그 모델 작업지시에서만 — 작업지시를 안 고른 공정 화면에서는 그 공정에 진행 중인 모델 것만 (솔루엠 3.2KW 권선에 PCDU 핀홀이 뜨지 않게)
 //   w: undefined = 화면에서 고른 작업지시, null = 전체(리포트용)
@@ -1341,7 +1343,7 @@ function wiBar(pc){
 }
 function patrolBar(pc){
   if (!pc || !patItems(pc).length) return '';
-  const cw = woOf(S.wo), lot = patLotMode(cw);
+  const cw = patCurWO(pc), lot = patLotMode(cw);
   const today = (M.pat || []).filter(c => c.process_code === pc && (lot ? String(c.wo_no || '') === String(cw.order_no || '') && (c.slot !== '초' || c.check_date === ymd(new Date())) : c.check_date === ymd(new Date())));
   const chip = sl => { const c = today.filter(x => x.slot === sl).slice(-1)[0];
     return `<span style="display:inline-block;padding:5px 10px;border-radius:8px;font-weight:700;font-size:14px;${c ? (c.all_ok ? 'background:#DCFCE7;color:#166534' : 'background:#FEE2E2;color:#B91C1C') : 'background:#F1F5F9;color:#64748B'}">${sl}물 / ${{'초':'Đầu ca','중':'Giữa ca','종':'Cuối ca'}[sl]} ${c ? (c.all_ok ? '✔ ' : '✕ ') + whenTxt(c) : '—'}</span>`; };
@@ -1357,11 +1359,11 @@ function patrolDlg(pc){
   // ✅ [2026-12-21] 패트롤은 작업자가 아니라 품질(QC) 담당자가 한다 — 검사자는 품질팀 인원 중에서 고르고 본인 PIN 확인
   const qcs = M.work.filter(w => w.active !== false && /품질|QC|QA/i.test(w.team || ''));
   if (!qcs.length) { alert('품질팀 검사자가 없습니다. 🛠 기준정보 → 작업자에서 품질 담당자의 조/팀을 "품질"로 등록하세요.'); return; }
-  if (!woOf(S.wo) && (M.patItem || []).some(i => i.active !== false && i.process_code === pc && i.model)) { alert('먼저 패트롤할 작업지시를 고르거나 QR을 스캔하세요.\nChọn lệnh sản xuất trước.'); return; }
-  const items = patItems(pc); if (!items.length) { alert('패트롤 항목이 없습니다.'); return; }
+  if (!patCurWO(pc) && (M.patItem || []).some(i => i.active !== false && i.process_code === pc && i.model)) { alert('먼저 패트롤할 작업지시를 고르거나 QR을 스캔하세요.\nChọn lệnh sản xuất trước.'); return; }
+  const items = patItems(pc, patCurWO(pc) || undefined); if (!items.length) { alert('패트롤 항목이 없습니다.'); return; }
   // ✅ [2026-12-23] 와이어 LOT 스캔은 'LOT 확인' 항목이 있는 공정(권선)만 — 솔더 디핑 등은 LOT 칸을 숨긴다
   const needLot = items.some(it => /LOT/i.test(it.item || ''));
-  const sel = woOf(S.wo), done = patDone(pc, sel);
+  const sel = patCurWO(pc), done = patDone(pc, sel);
   const st = {insp: qcs.length === 1 ? qcs[0].code : (LS.get('mes_pat_insp') && qcs.some(q => q.code === LS.get('mes_pat_insp')) ? LS.get('mes_pat_insp') : ''), slot: PAT_SLOTS.find(x => !done.has(x)) || '종', wo: sel ? sel.order_no : '', lot: '', r: items.map(() => ({ok: null, value: ''}))};
   const needVal = it => /기록/.test(it.method || '') || /핀홀/.test(it.item);
   document.querySelectorAll('.ov[data-patrol]').forEach(x => x.remove());   // ✅ [2026-12-23] 두 번 눌러 창이 겹치면 뒤 창의 빈 LOT 칸을 읽던 문제
