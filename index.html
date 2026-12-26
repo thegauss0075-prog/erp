@@ -20990,9 +20990,10 @@ function soqcRender(){
     <div style="overflow:auto;padding:12px 16px">
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
         <div style="flex:1;min-width:360px"><div style="font-weight:800;margin-bottom:4px">① Lot No 리스트 <span style="font-size:11.5px;color:#64748b;font-weight:400">출고 예정의 LOT·팔레트 구성에서 자동</span></div>
-          <table style="border-collapse:collapse;font-size:12.5px;width:100%"><thead><tr style="background:#F1F5F9"><th style="padding:5px;text-align:left">No</th><th style="padding:5px;text-align:left">Lot No</th><th style="padding:5px;text-align:left">Date code (생산일)</th><th style="padding:5px;text-align:right">Box</th><th style="padding:5px;text-align:right">Q'ty</th></tr></thead>
-          <tbody>${S.lots.map((x, i) => `<tr style="border-top:1px solid #EEF2F6"><td style="padding:4px 5px">${i + 1}</td><td style="padding:4px 5px;font-family:monospace">${hqE(x.lot)}</td><td style="padding:4px 5px">${hqE(x.date || '-')}</td><td style="padding:4px 5px;text-align:right">${x.box || '<span style="color:#b91c1c">-</span>'}</td><td style="padding:4px 5px;text-align:right">${N0(x.qty)}</td></tr>`).join('')}
-          <tr style="border-top:2px solid #334155;font-weight:800"><td colspan="3" style="padding:5px">Total · INV ${hqE(S.invNo)}</td><td style="padding:5px;text-align:right">${S.lots.reduce((a, x) => a + x.box, 0)}</td><td style="padding:5px;text-align:right;color:${tot === S.qty ? '#166534' : '#b91c1c'}">${N0(tot)} ${tot === S.qty ? '= 출하 수량 ✓' : '≠ ' + N0(S.qty)}</td></tr></tbody></table></div>
+          <table style="border-collapse:collapse;font-size:12.5px;width:100%"><thead><tr style="background:#F1F5F9"><th style="padding:5px;text-align:left">No</th><th style="padding:5px;text-align:left">Lot No</th><th style="padding:5px;text-align:left">Date code (생산일)</th><th style="padding:5px;text-align:right">Box</th><th style="padding:5px;text-align:right">Q'ty</th><th style="padding:5px;text-align:left">LOT 성적서</th></tr></thead>
+          <tbody>${S.lots.map((x, i) => `<tr style="border-top:1px solid #EEF2F6"><td style="padding:4px 5px">${i + 1}</td><td style="padding:4px 5px;font-family:monospace">${hqE(x.lot)}</td><td style="padding:4px 5px">${hqE(x.date || '-')}</td><td style="padding:4px 5px;text-align:right">${x.box || '<span style="color:#b91c1c">-</span>'}</td><td style="padding:4px 5px;text-align:right">${N0(x.qty)}</td><td style="padding:2px 5px">${(() => { const q = (QC || []).filter(r => r.inspType === '출하검사' && r.code === S.code && r.lot === x.lot).sort((a, b) => String(b.inspDate).localeCompare(String(a.inspDate)))[0], has = q && q.attachmentUrl2, got = S.src && S.src.meas.includes(x.lot);
+            return `${has ? `<span title="${hqE(q.attachmentName2 || '')}" style="color:#166534">✅</span>` : '<span style="color:#b91c1c">없음</span>'} <label style="cursor:pointer;color:#185FA5;font-size:11.5px;border:1px solid #93C5FD;border-radius:5px;padding:1px 6px">📎 ${has ? '바꾸기' : '올리기'}<input type="file" accept=".pdf,.xlsx,.xls" style="display:none" onchange="soqcUpload('${hqE(x.lot)}', this)"></label>${got ? ' <span style="font-size:10.5px;color:#166534">측정값 ✓</span>' : ''}`; })()}</td></tr>`).join('')}
+          <tr style="border-top:2px solid #334155;font-weight:800"><td colspan="3" style="padding:5px">${S.busy ? `<span style="color:#185FA5">⏳ ${hqE(S.busy)}…</span> ` : ''}Total · INV ${hqE(S.invNo)}</td><td style="padding:5px;text-align:right">${S.lots.reduce((a, x) => a + x.box, 0)}</td><td style="padding:5px;text-align:right;color:${tot === S.qty ? '#166534' : '#b91c1c'}">${N0(tot)} ${tot === S.qty ? '= 출하 수량 ✓' : '≠ ' + N0(S.qty)}</td></tr></tbody></table></div>
         <div style="flex:1;min-width:300px;font-size:13px">
           <div style="font-weight:800;margin-bottom:4px">② 승인 자재 확인 문구 <span style="font-size:11.5px;color:#64748b;font-weight:400">성적서 REMARKS 칸에는 이 문구만 (4M 변경이 있으면 변경 내용 추가)</span></div>
           <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-style:italic">"${SOQC_STMT}"</div>
@@ -21060,6 +21061,46 @@ async function oqcMeasSave(code, lot, qcId){
       sn: (() => { try { const T = window._QCT; return T && T.data ? T.data.slice(0, 10).map(r => String(r[T.kSN] || '').split('-').pop()) : []; } catch (e) { return []; } })(),
       rows: IQM.rows.map(r => ({row: r.row || null, key: r.key || '', item: r.item, k: r.k, extra: !!r.extra, vals: (r.vals || []).slice(0, 10), ok: r.ok || null}))};
     await api('saveHQStore', {store: 'qmes', rec}); } catch (e) {}
+}
+// ✅ [2026-12-26] 출하 OQC 화면에서 LOT 성적서 올리기 — LOT 출하검사 기록의 두 번째 첨부(출하 성적서)로 저장하고,
+//   파일에서 측정값을 읽어 측정값 데이터로 남긴 뒤 이 화면에 채운다. 엑셀(솔루엠 양식)·글자 PDF는 자동, 스캔 그림 PDF는 값을 못 읽음
+async function soqcPdfJs(){ if (window.pdfjsLib) return; await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('PDF 읽기 도구를 불러오지 못했습니다')); document.head.appendChild(s); }); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+async function soqcReadReport(file, code){   // → rows (측정값) 또는 null
+  const P = await oqcParse(code), buf = await file.arrayBuffer(), mk = () => P.lines.map(L => ({row: L.row, key: L.key || '', item: L.item, k: L.k, extra: false, vals: [], ok: null}));
+  if (/\.xlsx?$/i.test(file.name)) {
+    const wb = XLSX.read(buf, {type: 'array'}), ws = wb.Sheets[wb.SheetNames[0]], rows = mk(), val = a => { const c = ws[a]; return c ? String(c.w != null ? c.w : c.v).trim() : ''; };
+    rows.forEach(r => { for (let j = 0; j < 10; j++) { const v = val(P.cn(P.sc[j]) + r.row); if (r.k === 'ok') { if (/^pass$|^ok$/i.test(v)) r.ok = r.ok || 'OK'; if (/^fail$|^ng$/i.test(v)) r.ok = 'NG'; } else if (/^-?\d+(\.\d+)?$/.test(v)) r.vals[j] = v; } });
+    rows.push({row: null, key: '', item: '외관 / Ngoại quan (EXTERNAL)', k: 'ok', extra: true, vals: [], ok: null}); return rows.some(r => r.vals.length || r.ok) ? rows : null; }
+  if (/\.pdf$/i.test(file.name)) {
+    await soqcPdfJs(); const pdf = await pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise, pg = await pdf.getPage(1);
+    const it = (await pg.getTextContent()).items.map(i => ({s: String(i.str).trim(), x: i.transform[4], y: i.transform[5]})).filter(i => i.s); if (it.length < 30) return null;   // 스캔 그림
+    const jd = it.filter(i => i.s === 'JUDGMENT').sort((a, b) => a.y - b.y)[0]; if (!jd) return null;
+    const hdr = it.filter(i => /^(10|[1-9])$/.test(i.s) && Math.abs(i.y - jd.y) < 4 && i.x < jd.x).sort((a, b) => a.x - b.x); if (hdr.length !== 10) return null;
+    const cx = hdr.map(h => h.x + 3), nos = it.filter(i => /^\d{1,2}$/.test(i.s) && i.x < hdr[0].x - 120 && i.y < jd.y - 5), rows = mk();
+    rows.forEach((r, n) => { const no = nos.filter(z => +z.s === n + 1).sort((a, b) => b.y - a.y)[0]; if (!no) return;
+      it.filter(i => Math.abs(i.y - no.y) < 3 && i.x > hdr[0].x - 15 && i.x < hdr[9].x + 20).forEach(i => { const j = cx.findIndex(c => Math.abs(c - i.x) < 13); if (j < 0) return;
+        if (r.k === 'ok') { if (/^pass$/i.test(i.s)) r.ok = r.ok || 'OK'; if (/^fail$/i.test(i.s)) r.ok = 'NG'; } else if (/^-?\d+(\.\d+)?$/.test(i.s)) r.vals[j] = i.s; }); });
+    const ext = it.find(i => i.s === 'EXTERNAL'), eo = ext ? (it.filter(i => Math.abs(i.y - ext.y) < 3 && /^(OK|NG)$/.test(i.s)).map(i => i.s)[0] || null) : null;
+    rows.push({row: null, key: '', item: '외관 / Ngoại quan (EXTERNAL)', k: 'ok', extra: true, vals: [], ok: eo}); return rows.some(r => r.vals.length) ? rows : null; }
+  return null;
+}
+async function soqcUpload(lot, inp){
+  const file = inp.files && inp.files[0]; inp.value = ''; if (!file || !SOQC) return; const S = SOQC;
+  const q = (QC || []).filter(r => r.inspType === '출하검사' && r.code === S.code && r.lot === lot).sort((a, b) => String(b.inspDate).localeCompare(String(a.inspDate)))[0];
+  if (!q) { alert(`${lot}: 출하검사 기록이 없어 성적서를 붙일 곳이 없습니다.`); return; }
+  if (q.attachmentUrl2 && !confirm(`${lot} 출하검사에 이미 성적서가 있습니다 (${q.attachmentName2 || ''}).\n새 파일로 바꿀까요?`)) return;
+  S.busy = lot + ' 성적서 올리는 중'; soqcRender();
+  try {
+    let rows = null; try { rows = await soqcReadReport(file, S.code); } catch (e) {}
+    const b = await readFileAsBase64(file);
+    const r = await api('updateQC', {id: q.id, attachmentBase64_2: b.base64, attachmentMime_2: b.mimeType, attachmentFileName_2: b.name, editReason: '출하 성적서 첨부 (솔루엠 OQC 출하 Lot 화면)', token: ADMIN_TOKEN, user: CURRENT_USER || ''});
+    if (!r || !r.ok) throw new Error((r && r.error) || '저장 실패');
+    if (rows) { const rec = {id: `meas|${S.code}|${lot}|${q.id}`, kind: 'oqcmeas', code: S.code, lot, qcId: q.id, at: new Date().toISOString(), by: CURRENT_USER || '', src: '성적서 파일에서 읽음: ' + file.name, sn: [], rows};
+      await api('saveHQStore', {store: 'qmes', rec}); }
+    try { await syncNow(); } catch (e) {}
+    S.busy = ''; if (IQM) { IQM.rows.forEach(x => { x.vals = []; x.ok = null; }); S.sn = {}; } S.loading = '측정값 다시 불러오는 중'; soqcRender(); await soqcAutoFill(); S.loading = false; soqcRender();
+    alert(rows ? `✅ ${lot}: 성적서를 출하검사에 첨부하고 측정값을 읽어 채웠습니다. 원본과 한 번 대조하세요.` : `✅ ${lot}: 성적서를 출하검사에 첨부했습니다.\n⚠️ 이 파일은 스캔 그림이라 측정값을 자동으로 읽지 못했습니다 — 화면에서 직접 입력하세요 (엑셀 원본이 있으면 엑셀을 올리면 자동으로 읽습니다).`);
+  } catch (e) { S.busy = ''; soqcRender(); alert(`${lot} 성적서를 올리지 못했습니다: ${e.message}`); }
 }
 async function soqcLotListPdf(){   // Lot No 리스트 한 장 (영문 — 기본 글꼴)
   await oqcLoadPdfLib(); const S = SOQC, doc = await PDFLib.PDFDocument.create(); let pg = doc.addPage([595.28, 841.89]);
