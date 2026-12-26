@@ -21081,8 +21081,8 @@ async function soqcLotListPdf(){   // Lot No 리스트 한 장 (영문 — 기�
   let y0 = yT - 110; if (y0 - 21 - 11 * 16 - 140 < 30) { pg = doc.addPage([595.28, 841.89]); y0 = 790; }   // LOT이 많으면 다음 장
   txt('Sample list (OQC data No. 1 ~ 10)', 50, y0, 11, true);
   const sc = [[50, 'Sample', 'l'], [120, 'Lot No.', 'l'], [260, 'S/N', 'l']], sh = 16;
-  pg.drawRectangle({x: 45, y: y0 - 26, width: 300, height: sh, color: G}); sc.forEach(([x, h, al]) => txt(h, x, y0 - 21, 10, true, al));
-  for (let j = 0; j < 10; j++) { const y = y0 - 21 - (j + 1) * sh; pg.drawLine({start: {x: 45, y: y + 12}, end: {x: 345, y: y + 12}, thickness: .4, color: PDFLib.rgb(.7, .7, .7)});
+  pg.drawRectangle({x: 45, y: y0 - 26, width: 505, height: sh, color: G}); sc.forEach(([x, h, al]) => txt(h, x, y0 - 21, 10, true, al));
+  for (let j = 0; j < 10; j++) { const y = y0 - 21 - (j + 1) * sh; pg.drawLine({start: {x: 45, y: y + 12}, end: {x: 550, y: y + 12}, thickness: .4, color: PDFLib.rgb(.7, .7, .7)});
     txt(String(j + 1), 50, y, 10); txt(soqcSampleLot(j), 120, y, 10); txt(S.sn && S.sn[j] ? `${S.code}-${soqcSampleLot(j)}-${S.sn[j]}` : '-', 260, y, 10); }
   const sy = y0 - 21 - 11 * sh - 70; [['Prepared by', 330], ['Approved by', 445]].forEach(([h, x]) => { pg.drawRectangle({x, y: sy, width: 105, height: 55, borderColor: K, borderWidth: .8}); pg.drawLine({start: {x, y: sy + 38}, end: {x: x + 105, y: sy + 38}, thickness: .8, color: K}); txt(h, x + 52.5, sy + 43, 9.5, true, 'c'); });
   return doc.save();
