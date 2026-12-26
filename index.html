@@ -22131,8 +22131,8 @@ function qmSkillPrint(){
   // ✅ [2026-12-26] 화면 표를 복사하지 않고 자료로 다시 그린다 — 화면용 표시(⚠ 작업·관리 안 함·버튼)가 섞이지 않게, 작업자 칸 고정폭 + 공정 칸 균등
   const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   const ps0 = qmSkillProcs(), M0 = QM.skMdl || '', ks = qmSkills().filter(k => !k.removed), t = qmToday();
-  const ps = ps0.filter(p => (!M0 || qmSkMdlOf(p.c) === M0) && ks.some(k => k.process_code === p.c));   // 자격을 관리하는 공정만
-  const ws = ((QM.mes && QM.mes.workers) || []).filter(x => ks.some(k => k.worker_code === x.c && ps.some(p => p.c === k.process_code)));
+  const ps = ps0.filter(p => !M0 || qmSkMdlOf(p.c) === M0);   // 그 모델의 공정 전부 (자격 없는 칸은 －)
+  const W = QM.skWorked || {}, ws = ((QM.mes && QM.mes.workers) || []).filter(x => ps.some(p => ks.some(k => k.worker_code === x.c && k.process_code === p.c) || W[x.c + '|' + p.c]));   // 자격이 있거나 MES에서 작업한 사람
   const mdlName = m => m === 'PCDU' ? '200kW PCDU' : ((ps0.find(p => qmSkMdlOf(p.c) === m) || {}).n || m).split(' · ').pop();
   const ttl = M0 ? mdlName(M0) : [...new Set(ps.map(p => qmSkMdlOf(p.c)))].map(mdlName).join(' · ');
   const pn = p => String(p.n).split(' · ')[0];
