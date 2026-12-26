@@ -22128,10 +22128,33 @@ async function qmSkillSave(wk, pc, del){
   if (await qmPut('qskill', rec)) { qmClose(); qmRender(); }
 }
 function qmSkillPrint(){
-  const mx = document.getElementById('qm-skill-mx'); if (!mx) return; const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>작업자 자격 인증 현황표</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:3px 2px;word-break:keep-all}th{font-size:10px}td span{min-width:0!important;padding:1px 3px!important}button,.no-print{display:none!important}thead th:not(:first-child),tr:first-child th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:9.5px;padding:5px 1px;vertical-align:middle;text-align:left}td{text-align:center}.sg{float:right;width:240px;margin-bottom:6px}.sg td{height:42px;text-align:center;vertical-align:top}</style></head><body>
-    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr></table><h1 style="clear:both">작업자 자격 인증 현황표 (Skill Matrix)</h1><div style="margin-bottom:6px">THE GAUSS VINA · 200kW PCDU · 기준일 ${qmToday()} · ${Object.entries(QM_SKL).map(([k, v]) => k + ' ' + v[0]).join(' / ')}</div>
-    ${mx.innerHTML}<script>(function(){var W=281*96/25.4,b=document.body;if(b.scrollWidth>W+2)b.style.zoom=(W/b.scrollWidth).toFixed(3);setTimeout(function(){print()},400)})()<\/script></body></html>`); w.document.close();
+  // ✅ [2026-12-26] 화면 표를 복사하지 않고 자료로 다시 그린다 — 화면용 표시(⚠ 작업·관리 안 함·버튼)가 섞이지 않게, 작업자 칸 고정폭 + 공정 칸 균등
+  const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
+  const ps0 = qmSkillProcs(), M0 = QM.skMdl || '', ks = qmSkills().filter(k => !k.removed), t = qmToday();
+  const ps = ps0.filter(p => (!M0 || qmSkMdlOf(p.c) === M0) && ks.some(k => k.process_code === p.c));   // 자격을 관리하는 공정만
+  const ws = ((QM.mes && QM.mes.workers) || []).filter(x => ks.some(k => k.worker_code === x.c && ps.some(p => p.c === k.process_code)));
+  const mdlName = m => m === 'PCDU' ? '200kW PCDU' : ((ps0.find(p => qmSkMdlOf(p.c) === m) || {}).n || m).split(' · ').pop();
+  const ttl = M0 ? mdlName(M0) : [...new Set(ps.map(p => qmSkMdlOf(p.c)))].map(mdlName).join(' · ');
+  const pn = p => String(p.n).split(' · ')[0];
+  const cell = (wc, pc) => { const k = ks.find(x => x.worker_code === wc && x.process_code === pc); if (!k) return '<td class="n">－</td>';
+    const c = QM_SKL[k.level] || QM_SKL[1], ex = k.valid_until && k.valid_until < t;
+    return `<td style="background:${ex ? '#fff' : c[2]};color:${c[3]}"><b>${hqE(k.level)}</b>${ex ? '<div class="x">만료</div>' : ''}</td>`; };
+  const valid = ks.filter(k => ps.some(p => p.c === k.process_code)).map(k => k.valid_until).filter(Boolean).sort();
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>작업자 자격 인증 현황표</title><style>@page{size:A4 landscape;margin:8mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:"Malgun Gothic",sans-serif;font-size:11px;margin:0}
+    h1{font-size:18px;text-align:center;margin:0 0 4px;clear:both}.meta{display:flex;justify-content:space-between;margin:6px 0 4px;font-size:11px}
+    table.m{width:100%;border-collapse:collapse;table-layout:fixed}table.m th,table.m td{border:1px solid #444;padding:3px 2px;text-align:center;vertical-align:middle}
+    table.m th.p{height:34mm;vertical-align:bottom;padding:4px 1px}table.m th.p div{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:10.5px;margin:0 auto}
+    table.m td.w{text-align:left;padding-left:6px;white-space:nowrap;overflow:hidden}table.m td.w small{color:#555;font-size:9.5px}table.m td.n{color:#999}table.m td b{font-size:12px}.x{font-size:8.5px;color:#b91c1c;font-weight:700}
+    .sg{float:right;border-collapse:collapse;margin-bottom:6px}.sg td{border:1px solid #444;width:70px;text-align:center;font-size:11px;padding:2px}.sg tr:last-child td{height:38px}
+    .lg{margin-top:6px;font-size:10.5px;display:flex;gap:12px;flex-wrap:wrap}.lg span b{display:inline-block;padding:0 6px;border:1px solid #999}</style></head><body>
+    <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr><tr><td></td><td></td><td></td></tr></table>
+    <h1>작업자 자격 인증 현황표 (Skill Matrix)</h1>
+    <div class="meta"><span>THE GAUSS VINA · ${hqE(ttl)}</span><span>기준일 ${t}${valid.length ? ' · 유효기간 ' + valid[0] + (valid[0] !== valid[valid.length - 1] ? ' ~ ' + valid[valid.length - 1] : '') : ''}</span></div>
+    <table class="m"><colgroup><col style="width:52mm">${ps.map(() => '<col>').join('')}</colgroup>
+    <thead><tr><th>작업자 (사번)</th>${ps.map(p => `<th class="p"><div>${hqE(pn(p))}</div></th>`).join('')}</tr></thead>
+    <tbody>${ws.map(x => `<tr><td class="w"><b>${hqE(x.n)}</b> <small>${hqE(x.c)}</small></td>${ps.map(p => cell(x.c, p.c)).join('')}</tr>`).join('') || `<tr><td colspan="${ps.length + 1}">등록된 자격이 없습니다</td></tr>`}</tbody></table>
+    <div class="lg">${Object.entries(QM_SKL).map(([k, v]) => `<span><b style="background:${v[2]};color:${v[3]}">${k}</b> ${v[0]}${+k === 1 ? ' (작업 불가)' : ''}</span>`).join('')}<span>－ 자격 없음 (작업 불가)</span><span style="color:#b91c1c">만료 = 유효기간 지남</span></div>
+    <script>setTimeout(function(){print()},400)<\/script></body></html>`); w.document.close();
 }
 
 // ✅ [2026-11-16] 특성검사기 데이터 자동 입력 — 특성 데이터 파일(xlsx·csv)을 첨부하면
