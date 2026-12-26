@@ -21994,15 +21994,39 @@ function qmGaugePrint(){
 
 // ── 🪪 작업자 자격표 (작업자 × 공정) ─────────────────────────────
 function qmSkillProcs(){ const m = QM.mes || {}, sc = (m.scope && m.scope.length) ? m.scope : [...new Set(qmSkills().map(k => k.process_code))]; return sc.map(c => ({c, n: qmProcName(c)})); }
+// ✅ [2026-12-26] 자격표: 모델별 보기 + MES에서 자격 없이 작업한 칸 표시 (SQ — 무자격 작업 확인·등록용)
+async function qmSkWorkedLoad(){
+  if (QM.skWLoading) return; QM.skWLoading = true;
+  try { const sb = await qmSbLive(); if (!sb) return;
+    const since = new Date(Date.now() - 180 * 864e5).toISOString(), out = {};
+    const r = await sb.from('prod_records').select('worker_code,co_workers,process_code,item_code,start_at').neq('status', 'void').gte('start_at', since).order('start_at').limit(20000);
+    if (r.error) return;
+    const base = c => String(c || '').replace(/-BTP$/i, ''), key = x => /PCDU/i.test(x.item_code) ? x.process_code : x.process_code + '@' + base(x.item_code);
+    (r.data || []).forEach(x => [x.worker_code, ...(Array.isArray(x.co_workers) ? x.co_workers.map(c => c && c.code) : [])].filter(Boolean).forEach(wc => {
+      const id = wc + '|' + key(x), o = out[id] = out[id] || {n: 0, first: x.start_at, last: x.start_at}; o.n++; o.last = x.start_at; }));
+    QM.skWorked = out; qmSkR();
+  } catch (e) {} finally { QM.skWLoading = false; }
+}
+function qmSkMdlOf(c){ return String(c).includes('@') ? String(c).split('@')[1] : 'PCDU'; }
 function qmMesSkillHtml(){
-  const ps = qmSkillProcs(), ws = ((QM.mes && QM.mes.workers) || []).slice(), ks = qmSkills(), t = qmToday(), soon = qmAddMonths(t, 1);
+  if (!QM.skWorked) qmSkWorkedLoad();
+  const ps0 = qmSkillProcs(), ws0 = ((QM.mes && QM.mes.workers) || []).slice(), ks = qmSkills(), t = qmToday(), soon = qmAddMonths(t, 1);
+  const W = QM.skWorked || {}, hasK = (wc, pc) => ks.some(k => k.worker_code === wc && k.process_code === pc && !k.removed && +k.level >= 2 && !(k.valid_until && k.valid_until < t));
+  const gap = Object.keys(W).filter(id => { const [wc, pc] = id.split('|'); return !hasK(wc, pc); });   // MES에서 작업했는데 유효한 자격(2단계 이상)이 없는 칸
+  const mdls = [...new Set(ps0.map(p => qmSkMdlOf(p.c)))], mdlName = m => m === 'PCDU' ? 'PCDU' : ((ps0.find(p => qmSkMdlOf(p.c) === m) || {}).n || m).split(' · ').pop();
+  const M0 = QM.skMdl || '', G = !!QM.skGap;
+  let ps = ps0.filter(p => !M0 || qmSkMdlOf(p.c) === M0);
+  if (G) ps = ps.filter(p => gap.some(id => id.split('|')[1] === p.c));
+  const ws = G ? ws0.filter(w => gap.some(id => id.split('|')[0] === w.c && ps.some(p => p.c === id.split('|')[1]))) : ws0;
   ks.forEach(k => { if (!ws.some(w => w.c === k.worker_code)) ws.push({c: k.worker_code, n: k.worker_code}); });
   const on = pc => ks.some(k => k.process_code === pc);
   const B = QM.skBulk;
   const cell = (w, p) => { const k = ks.find(x => x.worker_code === w.c && x.process_code === p.c);
     if (B) { const id = w.c + '|' + p.c, ch = Object.prototype.hasOwnProperty.call(B.chg, id), lv = ch ? B.chg[id] : (k ? +k.level : 0), c = lv ? (QM_SKL[lv] || QM_SKL[1]) : null;   // 일괄 입력: 칸을 누르면 고른 단계로 (다시 누르면 원래대로)
       return `<td style="text-align:center;cursor:pointer;padding:4px;${ch ? 'background:#FEF9C3' : ''}" onclick="qmSkB('${hqE(w.c)}','${hqE(p.c)}')">${c ? `<span style="display:inline-block;min-width:30px;padding:3px 6px;border-radius:6px;background:${c[2]};color:${c[3]};font-weight:800;${ch ? 'outline:2px dashed #CA8A04' : ''}">${lv}</span>` : `<span style="color:${ch ? '#b91c1c' : '#CBD5E1'};font-weight:${ch ? 800 : 400}">${ch ? '✕' : '－'}</span>`}</td>`; }
-    if (!k) return `<td style="text-align:center;cursor:pointer" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span style="color:#CBD5E1">－</span></td>`;
+    const wk = W[w.c + '|' + p.c], wkT = wk ? `MES에서 ${wk.n}번 작업 (${String(wk.first).slice(0, 10)} ~ ${String(wk.last).slice(0, 10)})` : '';
+    if (!k) return wk ? `<td style="text-align:center;cursor:pointer;background:#FEE2E2" title="${hqE(wkT)} — 자격 없음" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span style="color:#b91c1c;font-weight:800">⚠ 작업</span></td>`
+      : `<td style="text-align:center;cursor:pointer" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span style="color:#CBD5E1">－</span></td>`;
     const c = QM_SKL[k.level] || QM_SKL[1], ex = k.valid_until && k.valid_until < t, sn = !ex && k.valid_until && k.valid_until <= soon;
     return `<td style="text-align:center;cursor:pointer;padding:4px" onclick="qmSkillDlg('${hqE(w.c)}','${hqE(p.c)}')"><span title="${hqE(c[0])}${k.valid_until ? ' ~' + hqE(k.valid_until) : ''}" style="display:inline-block;min-width:30px;padding:3px 6px;border-radius:6px;background:${c[2]};color:${c[3]};font-weight:800;${ex ? 'outline:2px solid #b91c1c' : sn ? 'outline:2px solid #F59E0B' : ''}">${k.level}</span>${k.link ? '<sup title="평가지 첨부됨" style="font-size:9px">📎</sup>' : ''}</td>`; };
   const exN = ks.filter(k => k.valid_until && k.valid_until < t).length;
@@ -22022,7 +22046,11 @@ function qmMesSkillHtml(){
       <span style="flex:1"></span><span style="font-size:12.5px;color:#A16207;font-weight:700">바뀐 칸 ${Object.keys(B.chg).length}개</span>
       <button onclick="QM.skBulk=null;qmRender()" style="padding:8px 14px;border-radius:7px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">취소</button>
       <button id="qm-skb-save" onclick="qmSkBSave()" style="padding:8px 18px;border-radius:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-weight:700;cursor:pointer">💾 한번에 저장</button></div></div>` : ''}
-  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:12px">${Object.entries(QM_SKL).map(([k, v]) => `<span><span style="display:inline-block;padding:1px 7px;border-radius:6px;background:${v[2]};color:${v[3]};font-weight:800">${k}</span> ${v[0]}${+k === 1 ? ' (작업 불가)' : ''}</span>`).join('')}<span style="color:#8A95A3">칸을 눌러 등록·수정 · 빨간 테두리 = 유효기간 지남</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 8px;font-size:12.5px"><b>모델</b>
+    ${['', ...mdls].map(m => `<button onclick="QM.skMdl='${hqE(m)}';qmSkR()" style="padding:5px 11px;border-radius:7px;border:1px solid ${M0 === m ? '#185FA5' : '#DCE1E7'};background:${M0 === m ? '#185FA5' : '#fff'};color:${M0 === m ? '#fff' : '#334155'};font-weight:600;cursor:pointer">${m ? hqE(mdlName(m)) : '전체'}</button>`).join('')}
+    <span style="width:10px"></span>
+    ${QM.skWorked ? (gap.length ? `<button onclick="QM.skGap=!QM.skGap;qmSkR()" style="padding:5px 11px;border-radius:7px;border:1px solid #b91c1c;background:${G ? '#b91c1c' : '#FEE2E2'};color:${G ? '#fff' : '#b91c1c'};font-weight:700;cursor:pointer">⚠ 자격 없이 MES 작업 ${gap.length}건${G ? ' · 전체 보기' : ' · 이것만 보기'}</button>` : '<span style="color:#166534;font-weight:700">✅ MES 작업자 모두 자격 있음 (최근 180일)</span>') : '<span style="color:#8A95A3">MES 작업 기록 확인 중…</span>'}</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:12px">${Object.entries(QM_SKL).map(([k, v]) => `<span><span style="display:inline-block;padding:1px 7px;border-radius:6px;background:${v[2]};color:${v[3]};font-weight:800">${k}</span> ${v[0]}${+k === 1 ? ' (작업 불가)' : ''}</span>`).join('')}<span style="color:#8A95A3">칸을 눌러 등록·수정 · 빨간 테두리 = 유효기간 지남 · <span style="background:#FEE2E2;color:#b91c1c;font-weight:700;padding:0 4px;border-radius:4px">⚠ 작업</span> = MES에서 작업했는데 자격(2단계 이상) 없음</span></div>
   <div class="tw" id="qm-skill-mx" style="margin-bottom:18px"><table style="width:100%;font-size:12.5px"><thead><tr><th>작업자</th>${ps.map(p => `<th style="text-align:center;white-space:nowrap;${B ? 'cursor:pointer;text-decoration:underline dotted' : ''}" ${B ? `onclick="qmSkBCol('${hqE(p.c)}')"` : ''}>${hqE(p.n)}${on(p.c) ? '' : '<div style="font-size:10.5px;color:#8A95A3;font-weight:400">관리 안 함</div>'}</th>`).join('')}</tr></thead>
   <tbody>${ws.map(w => `<tr><td style="white-space:nowrap;${B ? 'cursor:pointer' : ''}" ${B ? `onclick="qmSkBRow('${hqE(w.c)}')"` : ''}><b>${hqE(w.n)}</b> <span style="font-size:11px;color:#8A95A3">${hqE(w.c)}${w.t ? ' · ' + hqE(w.t) : ''}</span></td>${ps.map(p => cell(w, p)).join('')}</tr>`).join('') || `<tr><td colspan="${ps.length + 1}" class="empty">작업자 명단이 없습니다. 이 브라우저에서 MES에 한 번 로그인하면 명단을 받아옵니다.</td></tr>`}</tbody></table></div>
   <div style="font-size:11.5px;color:#8A95A3;margin:-10px 0 16px">공정에 자격이 하나라도 등록되면, MES에서 그 공정은 자격 없는 작업자가 작업을 시작할 수 없습니다. 작업자 입사·퇴사는 MES 작업자 명단에서 관리합니다.</div>`;
