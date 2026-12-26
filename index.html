@@ -6018,6 +6018,29 @@ function oqcImgBig(k){ const x = (window._oqcImgs || [])[k]; if (!x) return; let
 function oqcFocus(i){ const r = IQM && IQM.rows[i], el = document.getElementById('oqc-focus'); if (!r || !el) return;
   const dim = /^(?:DIMENSION|치수)\s*([A-Z])\b/i.exec(r.item); el.innerHTML = `📍 ${dim ? `치수 / Kích thước <span style="font-size:22px;color:#b91c1c">${dim[1]}</span>` : hqE(r.item)} <span style="font-weight:600;color:#334155">— ${hqE(r.spec)}</span>`; }
 function oqcSnRange(){ const q = parseInt(String((document.getElementById('qc-total-qty') || {}).value || '').replace(/[^\d]/g, ''), 10); return q ? '0001 ~ ' + String(q).padStart(4, '0') : ''; }
+// 품목별 자재리스트 바꿀 줄: match = 그 줄 아무 칸에 들어 있는 글자, set = 열 → 값 (승인원 기준)
+const OQC_MAT_FIX = {
+  'ML27A040118A': [
+    {match: /HSE09/i, set: {D: 'Sn99.3Cu0.7', E: 'WSD VIET NAM COMPANY LIMITED'}},   // SOLDER — 승인원 6번
+    {match: /DN-320/i, set: {D: 'WSD600A', E: 'WSD VIET NAM COMPANY LIMITED'}}      // FLUX — 승인원 8번
+  ]
+};
+async function oqcMatFix(P, code){
+  const fx = OQC_MAT_FIX[code]; if (!fx) return;
+  const NS = P.NS, z = P.zip, ssf = z.file('xl/sharedStrings.xml'), SS = [];
+  if (ssf) { const sd = new DOMParser().parseFromString(await ssf.async('string'), 'application/xml'); [...sd.getElementsByTagNameNS(NS, 'si')].forEach(si => SS.push([...si.getElementsByTagNameNS(NS, 't')].map(t => t.textContent).join(''))); }
+  const ctext = c => { const v = c.getElementsByTagNameNS(NS, 'v')[0], t = c.getAttribute('t'); return t === 's' && v ? SS[+v.textContent] || '' : t === 'inlineStr' ? c.textContent : v ? v.textContent : ''; };
+  for (const f of Object.keys(z.files).filter(f => /^xl\/worksheets\/sheet\d+\.xml$/.test(f) && f !== P.path)) {
+    const d = new DOMParser().parseFromString(await z.file(f).async('string'), 'application/xml'); let ch = false;
+    [...d.getElementsByTagNameNS(NS, 'row')].forEach(row => { const cs = [...row.getElementsByTagNameNS(NS, 'c')], line = cs.map(ctext).join(' | ');
+      fx.forEach(x => { if (!x.match.test(line)) return;
+        Object.entries(x.set).forEach(([col, val]) => { const ref = col + row.getAttribute('r'); let c = cs.find(k => k.getAttribute('r') === ref);
+          if (!c) { c = d.createElementNS(NS, 'c'); c.setAttribute('r', ref); row.appendChild(c); }
+          while (c.firstChild) c.removeChild(c.firstChild); c.setAttribute('t', 'inlineStr');
+          const is = d.createElementNS(NS, 'is'), t = d.createElementNS(NS, 't'); t.setAttribute('xml:space', 'preserve'); t.textContent = val; is.appendChild(t); c.appendChild(is); ch = true; }); }); });
+    if (ch) z.file(f, new XMLSerializer().serializeToString(d));
+  }
+}
 async function oqcFill(code, h){
   const P = await oqcParse(code), {doc, NS, txt, cn, pr, mOf, find, sc, jc} = P, S = new XMLSerializer(), sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
   const setCell = (ref, val) => { const p = pr(ref); let row = [...sd.getElementsByTagNameNS(NS, 'row')].find(x => +x.getAttribute('r') === p.r);
@@ -6061,6 +6084,8 @@ async function oqcFill(code, h){
         fontsEl.appendChild(f2); made[fid] = fontsEl.getElementsByTagNameNS(NS, 'font').length - 1; fontsEl.setAttribute('count', String(made[fid] + 1)); }
       xf.setAttribute('fontId', String(made[fid])); xf.setAttribute('applyFont', '1'); });
     P.zip.file('xl/styles.xml', S.serializeToString(sd2)); } catch (e) {}
+  // ✅ [2026-12-26] 자재리스트(2쪽) 승인원 업체로 고치기 — 솔더·플럭스는 승인원(2025-02-26 12쪽)의 베트남 업체 WSD (법인장 지시)
+  try { await oqcMatFix(P, code); } catch (e) { console.warn('자재리스트 수정 실패', e); }
   const b64 = await P.zip.generateAsync({type: 'base64', compression: 'DEFLATE'});
   // 파일 이름 = 올린 양식 파일 이름에서 「수량」→ 수량EA, 「출하일」→ 출하일(YYMMDD), 「 (양식)」 삭제
   const q = String(h.qty || '').replace(/[^\d]/g, ''), d6 = String(h.date || '').replace(/-/g, '').slice(2, 8);
