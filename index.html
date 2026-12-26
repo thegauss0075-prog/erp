@@ -21248,7 +21248,7 @@ function qmCpkView(){
 function cpkPrint(){
   const L = CPK.last; if (!L) return; const w = window.open('', '_blank'); if (!w) { alert('팝업 차단을 해제해주세요.'); return; }
   const f = x => x === null || !isFinite(x) ? '-' : (+(+x).toPrecision(4)).toString(), f2 = x => x === null || !isFinite(x) ? '-' : x.toFixed(2);
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>공정능력·관리도 보고서</title><style>@page{size:A4;margin:10mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center;margin:4px 0 8px}table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #555;padding:3px 5px}th{background:#eef}.sg{float:right;width:220px}.sg td{height:38px;text-align:center;vertical-align:top}.k td{text-align:center}</style></head><body>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>공정능력·관리도 보고서</title><style>@page{size:A4;margin:10mm}body{font-family:"Malgun Gothic",sans-serif;font-size:11px}h1{font-size:17px;text-align:center;margin:4px 0 8px}table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #555;padding:3px 5px}th{background:#eef}.sg{float:right;width:220px}.sg td{height:38px;text-align:center;vertical-align:top}.k td{text-align:center}thead{display:table-header-group}tr,svg,img,canvas{break-inside:avoid;page-break-inside:avoid}h2,h3,h4{break-after:avoid;page-break-after:avoid}</style></head><body>
     <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr><tr><td></td><td></td><td></td></tr></table><h1 style="clear:both">공정능력(Cpk) · 관리도(Xbar-R) 보고서</h1>
     <table><tr><th>품목</th><td>${hqE(L.sp.name || '')} (${hqE(L.sp.code)})</td><th>측정 항목</th><td>${hqE(L.sp.item || '')} · ${hqE(L.sp.param)}</td></tr><tr><th>규격</th><td>${hqE(L.sp.spec || '')} (LSL ${f(L.sp.lsl)} / USL ${f(L.sp.usl)})</td><th>기간</th><td>${hqE(CPK.from || '처음')} ~ ${hqE(CPK.to || qmToday())} · ${L.LS.length} LOT · ${L.P.n}개</td></tr></table>
     <table class="k"><tr><th>Cp</th><th>Cpk</th><th>Pp</th><th>Ppk</th><th>평균</th><th>σ(LOT 내)</th><th>σ(전체)</th><th>규격 밖</th></tr><tr><td>${f2(L.cpW)}</td><td><b>${f2(L.cpkW)}</b></td><td>${f2(L.P.cp)}</td><td><b>${f2(L.P.cpk)}</b></td><td>${f(L.P.mu)}</td><td>${f(L.sw)}</td><td>${f(L.P.sd)}</td><td>${L.P.out}</td></tr></table>
@@ -21256,7 +21256,7 @@ function cpkPrint(){
     <div style="margin:8px 0;page-break-inside:avoid"><h3 style="font-size:13px;margin:6px 0">관리도 (Xbar-R)</h3>${xrBlock(L.xr, true)}</div>
     <table><tr><th>LOT</th><th>검사일</th><th>수량</th><th>평균</th><th>표준편차 σ</th><th>최소</th><th>최대</th><th>Cp</th><th>Cpk</th><th>규격 밖</th></tr>${L.LS.map(x => `<tr><td>${hqE(x.lot)}</td><td>${hqE(String(x.t).slice(0, 10))}</td><td>${x.s.n}</td><td>${f(x.s.mu)}</td><td>${f(x.s.sd)}</td><td>${f(x.s.min)}</td><td>${f(x.s.max)}</td><td>${f2(x.s.cp)}</td><td><b>${f2(x.s.cpk)}</b></td><td>${x.s.out || '-'}</td></tr>`).join('')}</table>
     <div style="margin-top:6px;color:#555">데이터: 특성검사기 전수 측정값 (ERP 출하검사 첨부 → MES test_results). Cpk = LOT 내 합동 표준편차, Ppk = 전체 표준편차 기준. 출력일 ${qmToday()}</div>
-    <script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+    <script>document.querySelectorAll('table').forEach(function(t){var r=t.rows[0];if(r&&t.rows.length>6&&!t.tHead&&r.querySelector('th')){t.createTHead().appendChild(r);}});setTimeout(function(){print()},300)<\/script></body></html>`); w.document.close();
 }
 
 // ── 데이터 요약 ─────────────────────────────────────────────
