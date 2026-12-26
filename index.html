@@ -22150,7 +22150,7 @@ function qmSkillPrint(){
     <table class="sg"><tr><td>작성</td><td>검토</td><td>승인</td></tr><tr><td></td><td></td><td></td></tr></table>
     <h1>작업자 자격 인증 현황표 (Skill Matrix)</h1>
     <div class="meta"><span>THE GAUSS VINA · ${hqE(ttl)}</span><span>기준일 ${t}${valid.length ? ' · 유효기간 ' + valid[0] + (valid[0] !== valid[valid.length - 1] ? ' ~ ' + valid[valid.length - 1] : '') : ''}</span></div>
-    <table class="m"><colgroup><col style="width:52mm">${ps.map(() => '<col>').join('')}</colgroup>
+    <table class="m"><colgroup><col style="width:64mm">${ps.map(() => '<col>').join('')}</colgroup>
     <thead><tr><th>작업자 (사번)</th>${ps.map(p => `<th class="p"><div>${hqE(pn(p))}</div></th>`).join('')}</tr></thead>
     <tbody>${ws.map(x => `<tr><td class="w"><b>${hqE(x.n)}</b> <small>${hqE(x.c)}</small></td>${ps.map(p => cell(x.c, p.c)).join('')}</tr>`).join('') || `<tr><td colspan="${ps.length + 1}">등록된 자격이 없습니다</td></tr>`}</tbody></table>
     <div class="lg">${Object.entries(QM_SKL).map(([k, v]) => `<span><b style="background:${v[2]};color:${v[3]}">${k}</b> ${v[0]}${+k === 1 ? ' (작업 불가)' : ''}</span>`).join('')}<span>－ 자격 없음 (작업 불가)</span><span style="color:#b91c1c">만료 = 유효기간 지남</span></div>
