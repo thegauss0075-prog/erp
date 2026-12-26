@@ -4887,7 +4887,7 @@ async function woAutoIssue(wo, opt){
 function woRepFiles(woId){
   const fid = u => (/[-\w]{25,}/.exec(String(u || '')) || [])[0];
   return (QC || []).filter(q => q.inspType === '출하검사' && String(q.workOrderId) === String(woId))
-    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (+a.id || 0) - (+b.id || 0))
+    .sort((a, b) => String(a.inspDate || '').localeCompare(String(b.inspDate || '')) || (+a.id || 0) - (+b.id || 0))
     .flatMap(q => [[q.attachmentUrl, q.attachmentName, 1], [q.attachmentUrl2, q.attachmentName2, 2]]
       // 1번 칸은 이름에 '성적서'가 있는 PDF만 (특성 데이터 제외), 2번 칸(출하검사 성적서 · 서명본)은 PDF·사진 모두
       .filter(([u, n, k]) => u && fid(u) && (k === 2 ? /\.(pdf|jpe?g|png)$/i.test(String(n || '')) : /\.pdf$/i.test(String(n || '')) && /성적서/.test(String(n || ''))))
@@ -4903,7 +4903,7 @@ async function woRepMerge(woId){
     await oqcLoadPdfLib(); const out = await PDFLib.PDFDocument.create(), bad = [];
     for (let i = 0; i < fs.length; i++) {
       tip.textContent = `📑 성적서 묶는 중 ${i + 1} / ${fs.length} …`;
-      const r = await apiNet('getQCFile', {id: fs[i].id});
+      const r = await api('getQCFile', {id: fs[i].id});   // 큰 PDF는 GET(JSONP)이 실패해서 api()가 POST로 보낸다
       if (!r || !r.ok) { bad.push(fs[i].name + ' (' + ((r && r.error) || '응답 없음') + ')'); continue; }
       try { const bytes = Uint8Array.from(atob(r.b64), c => c.charCodeAt(0)), nm = String(fs[i].name || '');
         if (/\.(jpe?g|png)$/i.test(nm)) {   // 서명본 사진 → A4 한 장에 맞춰 넣는다
