@@ -1750,8 +1750,8 @@ async function loadReport(){
     const ws = M.work.filter(w => w.active !== false); let noAtt = 0, tH = 0, tG = 0, tD = 0; const tI = {};
     for (let d = new Date(RP.from + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) { const day = ymd(d), it = g[day] || {}, good = Object.values(it).reduce((a, b) => a + b, 0);
       const hs = ws.map(w => attHours(w.code, day)), has = hs.some(h => h !== null), h = hs.reduce((a, b) => a + (b || 0), 0), ppl = hs.filter(x => x > 0).length;
-      if (!has && !good) continue; if (!has) noAtt++;
-      if (has) { tH += h; tD++; } tG += good; Object.entries(it).forEach(([k, v]) => tI[k] = (tI[k] || 0) + v);
+      if ((!has || !h) && !good) continue; if (!has) noAtt++;   // 근무 0시간(휴일)이고 생산도 없는 날은 뺀다
+      if (has && h) { tH += h; tD++; } tG += good; Object.entries(it).forEach(([k, v]) => tI[k] = (tI[k] || 0) + v);
       rows.push([day, has ? ppl : '-', has ? h : '-', good, Object.entries(it).map(([k, v]) => k + ' ' + N(v)).join(' · '), has && h ? N(good / h) : '-', has && good ? (h / good).toFixed(2) : '-']); }
     // ✅ [2026-12-26] 기간 합계 — 반제품만 만든 날은 그날 완성품이 0이라, 노동생산성은 기간으로 묶어 본다. HPU = 투입 인시 ÷ 완성품 (자동차 업계 지표)
     if (rows.length) rows.push(['합계 (' + tD + '일)', '-', tH, tG, Object.entries(tI).map(([k, v]) => k + ' ' + N(v)).join(' · '), tH && tG ? N(tG / tH) : '-', tH && tG ? (tH / tG).toFixed(2) : '-']);
