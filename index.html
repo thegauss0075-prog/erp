@@ -4081,15 +4081,6 @@ async function plUnpin(code){
   if (!confirm('이 품목 줄을 생산계획에서 뺄까요?')) return;
   if (await qmPut('pplan', {...cur, off: true})) renderPlan({local: true});
 }
-// 🔎 [2026-12-26] LOT 추적: 투입 LOT마다 어떤 자재인지 (MES lots_in의 자재코드 → 품명)
-function lotInLbl(x, prodCode){
-  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  if (!x || typeof x !== 'object') return esc(x);
-  const raw = String(x.code || ''), cat = (/\s(BTP|TP|KR|VN|VTTH)$/i.exec(raw) || [])[1] || '', code = raw.replace(/\s+(BTP|TP|KR|VN|VTTH)$/i, '');
-  const it = allRows().find(r => r.code === code && (!cat || String(r.cat || '').toUpperCase() === cat.toUpperCase())) || allRows().find(r => r.code === code) || {};
-  const nm = code && code === prodCode ? '제품 LOT' : (it.name || code || '자재');
-  return `<span style="color:#475569">${esc(nm)}</span> <b style="font-family:monospace">${esc(x.lot || '')}</b>${x.exp ? ` <span style="color:#94A3B8;font-size:.9em">(~${esc(x.exp)})</span>` : ''}`;
-}
 function slmWeeks(days, today){
   const isoW = d => { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7); const y = t.getFullYear(), w1 = new Date(y, 0, 4); return 'W' + String(1 + Math.round(((t - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7)).padStart(2, '0'); };
   const wks = []; days.forEach(d => { const w = isoW(d), mo = d.slice(0, 7), L = wks[wks.length - 1];
@@ -19183,7 +19174,7 @@ async function lotReport(lang){
     <h2>2. ${t.flow}</h2>${flow}
     <h2>3. ${t.mat}</h2>${mats.length ? `<table><tr><th>${t.mName}</th><th>${t.code}</th><th>${t.mLot}</th><th class="r">${t.mQty}</th><th>${t.inc}</th><th>${t.idate}</th><th>${t.insp}</th></tr>${mats.map(m => { const isB = String(m.cat || '').toUpperCase() === 'BTP', q = isB ? null : incOf(m);
         return `<tr><td style="padding-left:${5 + m.lvl * 14}px">${m.lvl ? '↳ ' : ''}${e(m.name || '')}${isB ? ` <span class="mu">(${t.sub2})</span>` : ''}</td><td>${e(m.code || '')}</td><td>${e(m.lot || '-')}</td><td class="r">${n(m.qty)} ${e(m.unit || '')}</td><td>${isB ? '' : q ? e(lrRes(t, q.result)) : `<span class="mu">${t.none}</span>`}</td><td>${q ? e(String(q.inspDate || q.createdAt || '').slice(0, 10)) : ''}</td><td>${q ? e(q.inspector || '') : ''}</td></tr>`; }).join('')}</table>` : `<p class="mu">${t.none}</p>`}
-    <h2>4. ${t.hist}</h2>${mes && mes.prod.length ? `<table><tr><th>${t.pName}</th><th>${t.when}</th><th>${t.worker}</th><th>${t.mach}</th><th class="r">${t.good}</th><th class="r">${t.ng}</th><th>${t.lotsIn}</th></tr>${mes.prod.map(r => `<tr><td>${e(pn(r.process_code))}</td><td>${e(String(r.start_at || r.created_at).slice(0, 16).replace('T', ' '))}</td><td>${e(wn(r.worker_code))}</td><td>${e(r.machine_code ? mn(r.machine_code) : '')}</td><td class="r">${n(r.good_qty)}</td><td class="r">${n(r.ng_qty)}</td><td style="line-height:1.45">${(r.lots_in || []).map(x => lotInLbl(x, code)).join('<br>')}</td></tr>`).join('')}</table>` : `<p class="mu">${mes ? t.none : t.noMes}</p>`}
+    <h2>4. ${t.hist}</h2>${mes && mes.prod.length ? `<table><tr><th>${t.pName}</th><th>${t.when}</th><th>${t.worker}</th><th>${t.mach}</th><th class="r">${t.good}</th><th class="r">${t.ng}</th><th>${t.lotsIn}</th></tr>${mes.prod.map(r => `<tr><td>${e(pn(r.process_code))}</td><td>${e(String(r.start_at || r.created_at).slice(0, 16).replace('T', ' '))}</td><td>${e(wn(r.worker_code))}</td><td>${e(r.machine_code ? mn(r.machine_code) : '')}</td><td class="r">${n(r.good_qty)}</td><td class="r">${n(r.ng_qty)}</td><td>${e((r.lots_in || []).map(x => x.lot || x).join(', '))}</td></tr>`).join('')}</table>` : `<p class="mu">${mes ? t.none : t.noMes}</p>`}
     <h2>5. ${t.tr}</h2>${trHtml}
     <h2>6. ${t.oqc}</h2>${oqc.length ? `<table><tr><th>${t.idate}</th><th class="r">${t.sample}</th><th class="r">${t.defect}</th><th>${t.result}</th><th>${t.insp}</th></tr>${oqc.map(q => `<tr><td>${e(String(q.inspDate || q.createdAt || '').slice(0, 10))}</td><td class="r">${n(q.sampleQty)}</td><td class="r">${n(q.defectQty)}</td><td><b>${e(lrRes(t, q.result))}</b></td><td>${e(q.inspector || '')}</td></tr>`).join('')}</table>` : `<p class="mu">${t.none}</p>`}
     <h2>7. ${t.shipH}</h2>${ships.length ? `<table><tr><th>${t.when}</th><th>${t.item}</th><th class="r">${t.sq}</th><th>${t.dest}</th></tr>${ships.map(s => `<tr><td>${e(lotFmtDt(s))}</td><td>${e(s.name || s.code)}</td><td class="r">${n(s.qty)} ${e(s.unit || '')}</td><td>${e(destNorm(s.dest) || '-')}</td></tr>`).join('')}</table>` : `<p class="mu">${t.none}</p>`}
