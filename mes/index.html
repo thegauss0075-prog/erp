@@ -1747,7 +1747,7 @@ async function loadReport(){
     const r = await sb.from('prod_records').select('*').eq('status','done').gte('created_at', fromIso).lte('created_at', toIso).limit(20000);
     const isBtpRec = x => /-BTP$/i.test(String(x.item_code || '')) || String((woOf(x.wo_id) || {}).cat || '').toUpperCase() === 'BTP';   // ✅ [2026-12-26] 반제품의 마지막 공정은 완성품이 아님 — 완제품만 센다
     const g = {}; (r.data || []).filter(x => !isBtpRec(x) && isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const d = ymd(x.created_at), o = g[d] = g[d] || {}; o[x.item_name] = (o[x.item_name] || 0) + (+x.good_qty || 0); });
-    const ws = M.work.filter(w => w.active !== false); let noAtt = 0, tH = 0, tG = 0, tD = 0; const tI = {};
+    const ws = M.work.filter(w => w.active !== false && !/품질|QC|QA|chất lượng/i.test(String(w.team || ''))); let noAtt = 0, tH = 0, tG = 0, tD = 0; const tI = {};   // ✅ [2026-12-26] 품질 담당자는 근무시간에서 뺀다 (생산 인원만)
     for (let d = new Date(RP.from + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) { const day = ymd(d), it = g[day] || {}, good = Object.values(it).reduce((a, b) => a + b, 0);
       const hs = ws.map(w => attHours(w.code, day)), has = hs.some(h => h !== null), h = hs.reduce((a, b) => a + (b || 0), 0), ppl = hs.filter(x => x > 0).length;
       if ((!has || !h) && !good) continue; if (!has) noAtt++;   // 근무 0시간(휴일)이고 생산도 없는 날은 뺀다
