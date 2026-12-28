@@ -21146,8 +21146,11 @@ async function soqcPdf(btn){
     await oqcLoadPdfLib(); const out = await PDFLib.PDFDocument.create();
     for (const one of (r.b64s && r.b64s.length ? r.b64s : [r.b64])) { const src = await PDFLib.PDFDocument.load(Uint8Array.from(atob(one), c => c.charCodeAt(0))); (await out.copyPages(src, src.getPageIndices())).forEach(pg => out.addPage(pg)); }
     const ll = await PDFLib.PDFDocument.load(await soqcLotListPdf()); (await out.copyPages(ll, ll.getPageIndices())).forEach(pg => out.addPage(pg));
-    // ✅ [2026-12-28] 모든 쪽 오른쪽 아래에 성적서 개정 표시 (솔루엠 OQC 가이드 Rev.2 기준 양식 — 법인장 지시)
-    { const fF = await out.embedFont(PDFLib.StandardFonts.Helvetica); out.getPages().forEach(pg => { const {width} = pg.getSize(), t = 'Rev.2', sz = 8; pg.drawText(t, {x: width - 36 - fF.widthOfTextAtSize(t, sz), y: 6, size: sz, font: fF, color: PDFLib.rgb(0, 0, 0)}); }); }
+    // ✅ [2026-12-28] 모든 쪽 아래: 왼쪽 문서번호 THE GAUSS VINA-OQC-REV.02 · 오른쪽 Page n of N (솔루엠 OQC 가이드 Rev.2 기준 양식 — 법인장 지시)
+    { const fF = await out.embedFont(PDFLib.StandardFonts.Helvetica), P = out.getPages(), sz = 8, K = PDFLib.rgb(0, 0, 0);
+      P.forEach((pg, n) => { const {width} = pg.getSize(), pt = `Page ${n + 1} of ${P.length}`;
+        pg.drawText('THE GAUSS VINA-OQC-REV.02', {x: 36, y: 6, size: sz, font: fF, color: K});
+        pg.drawText(pt, {x: width - 36 - fF.widthOfTextAtSize(pt, sz), y: 6, size: sz, font: fF, color: K}); }); }
     const bytes = await out.save(), url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
     const a = document.createElement('a'); a.href = url; a.download = soqcBase() + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
     if (w) w.location.href = url; }
