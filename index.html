@@ -5025,7 +5025,10 @@ async function woAutoIssuePending(){
       try { const r = await woAutoIssue(w); await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, done: true, by: me, at: new Date().toISOString(), n: (r && r.rows || []).length}}); msgs.push(`[${w.orderNo} · ${w.name} ${(+w.planQty || 0).toLocaleString()}개]` + woAutoIssueMsg(r)); }
       catch (e) { msgs.push(`[${w.orderNo}] ⚠️ 자재 자동 출고 실패: ${e.message} — 전공정 추적에서 직접 출고해 주세요.`); }
     }
-    if (msgs.length) alert('📤 08:00 자동 발행 작업지시의 자재를 출고했습니다\n\n' + msgs.join('\n\n'));
+    if (msgs.length) { const d = document.createElement('div'); const fail = msgs.some(m => m.includes('⚠️'));
+      d.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:99999;max-width:440px;max-height:60vh;overflow:auto;background:' + (fail ? '#fff4f2' : '#f2fbf5') + ';border:1px solid ' + (fail ? '#e8a598' : '#9fd3b0') + ';border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:12px 14px;font-size:12px;line-height:1.5;white-space:pre-wrap;cursor:pointer';
+      d.title = '클릭하면 닫힙니다'; d.textContent = '📤 08:00 자동 발행 작업지시의 자재를 출고했습니다 (클릭하면 닫힘)\n\n' + msgs.join('\n\n');
+      d.onclick = () => d.remove(); document.body.appendChild(d); if (!fail) setTimeout(() => d.remove(), 20000); }
   } finally { _woAutoIssueRun = false; }
 }
 
