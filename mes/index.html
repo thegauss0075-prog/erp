@@ -1244,7 +1244,11 @@ const PAT_SLOTS = ['초','중','종'];
 //   반제품(-BTP)·PCDU는 지금처럼 공정별 하루 3회
 const patLotMode = w => !!w && !/-BTP$/i.test(String(w.code || '')) && modelKey(w) !== 'PCDU';
 // 작업지시를 안 골랐으면 이 공정에서 진행 중인 작업지시(하나일 때)를 기준으로 (2026-12-26)
-const patCurWO = pc => woOf(S.wo) || (() => { const ws = [...new Set(M.rec.filter(r => r.status === 'running' && r.process_code === pc).map(r => String(r.wo_id)))].map(woOf).filter(Boolean); return ws.length === 1 ? ws[0] : null; })();
+const patCurWO = pc => woOf(S.wo) || (() => { const ws = [...new Set(M.rec.filter(r => r.status === 'running' && r.process_code === pc).map(r => String(r.wo_id)))].map(woOf).filter(Boolean); if (ws.length === 1) return ws[0];
+  // ✅ [2026-12-28] 진행 중이 없으면: 오늘 이 공정을 끝낸 완제품 작업지시 중 종물이 아직 없는 것(하나일 때) — 완료 후 종물을 하려는데 작업지시가 숨겨져 "작업지시를 고르세요"만 뜨던 문제
+  if (ws.length) return null; const t0 = ymd(new Date());
+  const dn = [...new Set(M.rec.filter(r => r.status === 'done' && r.process_code === pc && ymd(new Date(r.end_at || r.created_at)) === t0).map(r => String(r.wo_id)))].map(woOf).filter(w => w && patLotMode(w) && !patDone(pc, w).has('종'));
+  return dn.length === 1 ? dn[0] : null; })();
 const patDone = (pc, w) => new Set((M.pat || []).filter(c => c.process_code === pc && (patLotMode(w) ? String(c.wo_no || '') === String(w.order_no || '') && (c.slot !== '초' || c.check_date === ymd(new Date())) : c.check_date === ymd(new Date()))).map(c => c.slot));   // 완제품: 초물은 그날 기록(매일 재가동), 중·종은 LOT 전체
 // 모델 전용 항목(예: PCDU 와이어 핀홀)은 그 모델 작업지시에서만 — 작업지시를 안 고른 공정 화면에서는 그 공정에 진행 중인 모델 것만 (솔루엠 3.2KW 권선에 PCDU 핀홀이 뜨지 않게)
 //   w: undefined = 화면에서 고른 작업지시, null = 전체(리포트용)
