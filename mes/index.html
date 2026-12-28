@@ -324,7 +324,8 @@ const attOff = (wk, day) => ATT_OFF.has(attCode(wk, day));
 function attHours(wk, day){ const r = ATTX.rows[day.slice(0, 7) + '|' + wk]; if (!r) return null; const k = +day.slice(8, 10), c = String((r.d || {})[k] || ''), n = parseFloat(c);
   const dh = c === 'X' ? 8 : c === 'F/4' ? 6 : ATT_HALF.has(c) ? 4 : c === 'V1' ? 8 : (isFinite(n) && String(n) === c ? n : 0); return dh + (+(r.od || {})[k] || 0) + (+(r.on || {})[k] || 0); }
 async function attFetch(){
-  const r = await erpCall('getHQStore', {store: 'att'}); if (!r || !r.ok) return;
+  const r = await erpCall('getHQStore', {store: 'att'}); if (r && !r.ok && /ATT_AUTH/.test(r.error || '')) { ATTX.rows = {}; ATTX.at = Date.now(); ATTX.err = 'auth'; try { localStorage.removeItem('mes_att'); } catch (e) {} return; }   // ✅ [2026-12-28] 근태는 ERP 권한이 있어야 읽힘 — 옛 캐시(12/15까지)로 잘못 계산하지 않게 비운다
+  if (!r || !r.ok) return; ATTX.err = '';
   const now = new Date(), lo = ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)).slice(0, 7), out = {};
   (r.data || []).forEach(x => { const m = /^a\|(\d{4}-\d{2})\|(.+)$/.exec(String(x.id || '')); if (m && m[1] >= lo && !x.removed) out[m[1] + '|' + m[2]] = {d: x.d || {}, od: x.od || {}, on: x.on || {}}; });
   ATTX.rows = out; ATTX.at = Date.now(); try { localStorage.setItem('mes_att', JSON.stringify(out)); } catch (e) {}
@@ -1763,6 +1764,7 @@ async function loadReport(){
     // ✅ [2026-12-26] 기간 합계 — 반제품만 만든 날은 그날 완성품이 0이라, 노동생산성은 기간으로 묶어 본다. HPU = 투입 인시 ÷ 완성품 (자동차 업계 지표)
     if (rows.length) rows.push(['합계 (근태 있는 ' + tD + '일)', '-', tH, tG, Object.entries(tI).map(([k, v]) => k + ' ' + N(v)).join(' · '), tH && tG ? N(tG / tH) : '-', tH && tG ? (tH / tG).toFixed(2) : '-']);
     cols = ['일자','출근 인원','근무시간 (잔업 포함, h)','완성 양품 (완제품)','품목별','인시당 생산량 (개/인시)','HPU (인시/개)'];
+    if (ATTX.err === 'auth') { el.innerHTML = '<p class="muted" style="font-size:15px">🔒 MES는 ERP 근태를 읽을 권한이 없어 노동생산성을 계산할 수 없습니다. (근태는 ERP 근태 담당자만 볼 수 있음)</p>'; return; }
     if (noAtt) toast(`ERP 근태가 없는 날 ${noAtt}일은 합계에서 뺐습니다${skipAtt ? ' (그날 완성품 ' + N(skipAtt) + '개 포함)' : ''} — ERP 근태 탭에서 입력하면 들어갑니다`, 6000);
   } else if (RP.tab === 'pm') {
     const y = RP.from.slice(0, 4), [r, it] = await Promise.all([sb.from('pm_records').select('*').gte('done_on', y + '-01-01').lte('done_on', y + '-12-31').order('done_on').limit(20000), sb.from('pm_items').select('*').order('machine_code').order('seq')]);
