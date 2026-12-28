@@ -329,7 +329,12 @@ async function attFetch(){
   const now = new Date(), lo = ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)).slice(0, 7), out = {};
   (r.data || []).forEach(x => { const m = /^a\|(\d{4}-\d{2})\|(.+)$/.exec(String(x.id || '')); if (m && m[1] >= lo && !x.removed) out[m[1] + '|' + m[2]] = {d: x.d || {}, od: x.od || {}, on: x.on || {}}; });
   ATTX.rows = out; ATTX.at = Date.now(); try { localStorage.setItem('mes_att', JSON.stringify(out)); } catch (e) {}
-}
+}// ✅ [2026-12-28] 근태 원본 권한이 없을 때: ERP가 저장한 날짜·부서별 합계(matcfg atthrs|YYYY-MM)로 노동생산성 계산
+async function attHrsFetch(){ const r = await erpCall('getHQStore', {store: 'matcfg'}); if (!r || !r.ok) return; ATTX.agg = {}; ATTX.aggAt = '';
+  (r.data || []).filter(x => x.kind === 'atthrs' && x.ym).forEach(x => { Object.entries(x.days || {}).forEach(([d, o]) => ATTX.agg[x.ym + '-' + String(d).padStart(2, '0')] = o); if (!ATTX.aggAt || x.at < ATTX.aggAt) ATTX.aggAt = x.at; }); }
+const ATT_PROD_DEPT = /^(PD|P|생산|SX|sản xuất|SẢN XUẤT|PRODUCTION|PROD)$/i;   // 생산 부서만 (품질·사무·창고 제외)
+function attAggDay(day){ const o = (ATTX.agg || {})[day]; if (!o) return null; let h = 0, n = 0; Object.entries(o).forEach(([dp, v]) => { if (ATT_PROD_DEPT.test(dp.trim())) { h += +v.h || 0; n += +v.n || 0; } }); return {h, n, depts: Object.keys(o)}; }
+
 try { const c = JSON.parse(localStorage.getItem('mes_qm_erp') || 'null'); if (c) Object.assign(QME, c, {at: 0}); } catch (e) {}
 async function qmErpFetch(){
   attFetch().catch(() => {});
@@ -1749,6 +1754,7 @@ async function loadReport(){
   } else if (RP.tab === 'mh') {
     // ✅ [2026-12-12] 노동생산성(인시당 생산량) = 완성 양품(완제품 최종 공정, 반제품 제외) ÷ 근무시간(ERP 근태: 출근 8h·반일 4h + 잔업, MES 작업자만)
     if (Date.now() - ATTX.at > 5 * 60000) await attFetch().catch(() => {});
+    if (ATTX.err === 'auth') await attHrsFetch().catch(() => {});
     const r = await sb.from('prod_records').select('*').eq('status','done').gte('created_at', fromIso).lte('created_at', toIso).limit(20000);
     const isBtpRec = x => /-BTP$/i.test(String(x.item_code || '')) || String((woOf(x.wo_id) || {}).cat || '').toUpperCase() === 'BTP';   // ✅ [2026-12-26] 반제품의 마지막 공정은 완성품이 아님 — 완제품만 센다
     const g = {}; (r.data || []).filter(x => !isBtpRec(x) && isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const d = ymd(x.created_at), o = g[d] = g[d] || {}; o[x.item_name] = (o[x.item_name] || 0) + (+x.good_qty || 0); });
@@ -1756,7 +1762,7 @@ async function loadReport(){
     // ✅ [2026-12-28] MES 실적이 시작된 날부터만 본다 (그 전은 근태만 있고 MES 실적이 없어 0으로 보임). 근태가 없는 날은 합계에서 뺀다 (시간·생산 날짜가 어긋나 합계가 틀어지지 않게)
     const mesDays = (r.data || []).map(x => ymd(x.created_at)).sort(), d0 = mesDays[0] || RP.to; let skipAtt = 0;
     for (let d = new Date((d0 > RP.from ? d0 : RP.from) + 'T00:00:00'); ymd(d) <= RP.to; d.setDate(d.getDate() + 1)) { const day = ymd(d), it = g[day] || {}, good = Object.values(it).reduce((a, b) => a + b, 0), work = mesDays.includes(day);
-      const hs = ws.map(w => attHours(w.code, day)), h = hs.reduce((a, b) => a + (b || 0), 0), ppl = hs.filter(x => x > 0).length;
+      const ag = ATTX.err === 'auth' ? attAggDay(day) : null, hs = ag ? [] : ws.map(w => attHours(w.code, day)), h = ag ? ag.h : hs.reduce((a, b) => a + (b || 0), 0), ppl = ag ? ag.n : hs.filter(x => x > 0).length;
       if (!h && !good && !work) continue;   // 근무 0시간(휴일)이고 MES 실적도 없는 날은 뺀다
       if (!h) { noAtt++; if (good) skipAtt += good; rows.push([day, '-', '근태 미입력', good, Object.entries(it).map(([k, v]) => k + ' ' + N(v)).join(' · '), '-', '-']); continue; }
       tH += h; tD++; tG += good; Object.entries(it).forEach(([k, v]) => tI[k] = (tI[k] || 0) + v);
@@ -1764,7 +1770,7 @@ async function loadReport(){
     // ✅ [2026-12-26] 기간 합계 — 반제품만 만든 날은 그날 완성품이 0이라, 노동생산성은 기간으로 묶어 본다. HPU = 투입 인시 ÷ 완성품 (자동차 업계 지표)
     if (rows.length) rows.push(['합계 (근태 있는 ' + tD + '일)', '-', tH, tG, Object.entries(tI).map(([k, v]) => k + ' ' + N(v)).join(' · '), tH && tG ? N(tG / tH) : '-', tH && tG ? (tH / tG).toFixed(2) : '-']);
     cols = ['일자','출근 인원','근무시간 (잔업 포함, h)','완성 양품 (완제품)','품목별','인시당 생산량 (개/인시)','HPU (인시/개)'];
-    if (ATTX.err === 'auth') { el.innerHTML = '<p class="muted" style="font-size:15px">🔒 MES는 ERP 근태를 읽을 권한이 없어 노동생산성을 계산할 수 없습니다. (근태는 ERP 근태 담당자만 볼 수 있음)</p>'; return; }
+    if (ATTX.err === 'auth' && !Object.keys(ATTX.agg || {}).length) { el.innerHTML = '<p class="muted" style="font-size:15px">🔒 근무시간 합계가 아직 없습니다. ERP 근태 담당자가 ERP 근태 탭을 한 번 열면(또는 저장하면) 날짜별 합계가 MES로 넘어옵니다.</p>'; return; }
     if (noAtt) toast(`ERP 근태가 없는 날 ${noAtt}일은 합계에서 뺐습니다${skipAtt ? ' (그날 완성품 ' + N(skipAtt) + '개 포함)' : ''} — ERP 근태 탭에서 입력하면 들어갑니다`, 6000);
   } else if (RP.tab === 'pm') {
     const y = RP.from.slice(0, 4), [r, it] = await Promise.all([sb.from('pm_records').select('*').gte('done_on', y + '-01-01').lte('done_on', y + '-12-31').order('done_on').limit(20000), sb.from('pm_items').select('*').order('machine_code').order('seq')]);

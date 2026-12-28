@@ -23132,7 +23132,7 @@ function attTabUI(){
 }
 async function attLoad(){
   const r = await api('getHQStore', {store: 'att'});
-  if (r && r.ok) { HQS.att = r.data || []; ATT.loaded = true; ATT.err = ''; }
+  if (r && r.ok) { HQS.att = r.data || []; ATT.loaded = true; ATT.err = ''; if (!ATT._hrsPub && attCanView()) { ATT._hrsPub = true; const n = new Date(); attHrsPublish([attYM(n), attYM(new Date(n.getFullYear(), n.getMonth() - 1, 1))]); } }
   else ATT.err = /bad store/i.test((r && r.error) || '') ? '서버(Code.gs)에 근태 저장소(att)가 아직 없습니다 — 새 버전 배포가 필요합니다. · Máy chủ chưa có kho chấm công.' : '근태 자료를 불러오지 못했습니다 · Không tải được dữ liệu chấm công: ' + ((r && r.error) || '서버 응답 없음 / Máy chủ không phản hồi');
 }
 // ── 날짜 도우미
@@ -23493,6 +23493,18 @@ async function attSave(){
     if (!res || !res.ok) { alert('저장 실패 · Lưu thất bại: ' + ((res && res.error) || '서버 응답 없음 / Máy chủ không phản hồi') + (/bad store/i.test((res && res.error) || '') ? '\n서버(Code.gs)를 새 버전으로 배포해야 합니다.' : '') + (ok ? `\n(${ok}건은 저장됨 · Đã lưu ${ok})` : '')); renderAtt({local: true}); return; }
     const arr = HQS.att = HQS.att || []; part.forEach(r => { const k = arr.findIndex(x => String(x.id) === String(r.id)); if (k >= 0) arr[k] = r; else arr.push(r); delete ATT.chg[r.id]; ok++; }); }
   hqToast ? hqToast(`💾 근태 ${ok}건 저장 · Đã lưu ${ok}`) : alert(`💾 근태 ${ok}건 저장 · Đã lưu ${ok}`); renderAtt({local: true});
+  attHrsPublish(recs.map(r => (/^a\|(\d{4}-\d{2})\|/.exec(String(r.id)) || [])[1]).concat(recs.some(r => String(r.id).startsWith('e|')) ? [attYM(), ATT.ym] : []));
+}
+// ✅ [2026-12-28] MES 노동생산성용 — 근태 원본은 권한자만 보므로, 날짜·부서별 인원수와 근무시간 합계만 따로 저장 (개인별 근태·급여는 넘기지 않음)
+const ATT_HALF_MES = new Set(['F/2', 'Ro/2', 'N/2']);
+function attHrsOf(r, d){ const c = String((r.d || {})[d] || ''), n = parseFloat(c);
+  const dh = c === 'X' ? 8 : c === 'F/4' ? 6 : ATT_HALF_MES.has(c) ? 4 : c === 'V1' ? 8 : (isFinite(n) && String(n) === c ? n : 0); return dh + (+(r.od || {})[d] || 0) + (+(r.on || {})[d] || 0); }
+async function attHrsPublish(yms){
+  try { for (const ym of [...new Set(yms)].filter(Boolean)) {
+    const days = {}; attRecs().filter(r => String(r.id).startsWith('a|' + ym + '|') && !r.removed).forEach(r => { const code = String(r.id).split('|')[2], e = attGet('e|' + code) || {}, dp = String(e.dept || '-').trim() || '-';
+      for (let d = 1; d <= 31; d++) { const h = attHrsOf(r, d); if (!h) continue; const o = (days[d] = days[d] || {})[dp] = days[d][dp] || {h: 0, n: 0}; o.h += h; o.n++; } });
+    await api('saveHQStore', {store: 'matcfg', rec: {id: 'atthrs|' + ym, kind: 'atthrs', ym, days, at: new Date().toISOString(), by: CURRENT_USER || ''}}); } }
+  catch (e) { console.warn('attHrsPublish', e); }
 }
 function attLvSet(code, k, m, v){
   const e = attTouch(attCur('e|' + code)); const y = ATT.y; e.lv = e.lv || {}; const L = e.lv[y] = e.lv[y] || {};
