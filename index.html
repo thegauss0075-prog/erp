@@ -19147,7 +19147,10 @@ async function lotReport(lang){
   const incOf0 = (m, L2) => (QC || []).find(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code) && /수입/.test(q.inspType || '')) || (QC || []).find(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code));
   const incOf = m => incOf0(m, lotNorm(m.lot)) || incOf0(m, lotNorm(qcLotBase(m.lot)));
   // ✅ [2026-12-28] 반제품(BTP) 줄: 반제품 LOT의 검사 기록(반제품 출하검사)을 보여 준다 — 전에는 비워 둠
-  const btpQcOf = m => { const L2 = lotNorm(m.lot), hit = (QC || []).filter(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code)); return hit.find(q => /출하|반제품|BTP|최종/i.test(q.inspType || '')) || hit[0] || null; };
+  // 반제품 LOT은 여러 번 나눠 검사하므로 전부 모아 "합격 (출하검사 5회)"로, 날짜·검사자는 가장 최근 것
+  const btpQcOf = m => { const L2 = lotNorm(m.lot), hit = (QC || []).filter(q => lotNorm(q.lot) === L2 && (!q.code || q.code === m.code)).sort((x, y) => String(y.inspDate || y.createdAt || '').localeCompare(String(x.inspDate || x.createdAt || '')));
+    if (!hit.length) return null; const bad = hit.filter(q => /불합격|NG|fail/i.test(q.result || ''));
+    return {...hit[0], result: bad.length ? bad[0].result : hit[0].result, inspType: `${hit[0].inspType || ''} ${hit.length}회${bad.length ? ' · 불합격 ' + bad.length : ''}`}; };
   // 특성검사 통계
   let trHtml = '';
   if (mes && mes.tr.length) {
