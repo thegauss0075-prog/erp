@@ -10372,19 +10372,51 @@ function openNGHist(code){
   const mrows = moved.map(t => `<tr><td style="white-space:nowrap;color:#5D6977">${fmtDt(t.dt)}</td><td>${t.lot && t.lot!=='__nolot__' ? t.lot : '—'}</td><td style="text-align:right;font-weight:600">${f(t.qty)}</td><td style="white-space:normal;color:#5D6977">${t.note||''}</td><td style="color:#8A95A3">${t.user||''}</td></tr>`).join('');
   let ov = document.getElementById('ng-hist-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'ng-hist-ov'; ov.className = 'ov-bg'; ov.onclick = e => { if (e.target === ov) ov.classList.remove('show'); }; document.body.appendChild(ov); }
-  ov.innerHTML = `<div class="ov-box" style="max-width:860px;max-height:86vh;overflow:auto">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-      <h3 style="margin-bottom:4px">${it.name}<span style="font-family:monospace;font-size:12px;color:#8A95A3;margin-left:8px">${code}</span></h3>
-      <button onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="border:none;background:#F1F5F9;border-radius:8px;padding:6px 12px;cursor:pointer">닫기 / Đóng</button></div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:6px 0 14px;color:#5D6977">
-      <span>현재 불량 재고 / Tồn NG: <b style="color:#b91c1c;font-size:15px">${f(it.cur)} ${it.unit||''}</b></span>
-      <span>불량 등록 합계 / Tổng nhập: <b>${f(tin)}</b></span><span>불량 처리 합계 / Tổng xuất: <b>${f(tout)}</b></span></div>
-    <h4 style="font-size:13.5px;margin:0 0 6px">불량 입출고 내역 / Lịch sử nhập xuất NG <span style="font-weight:400;color:#8A95A3">(${logs.length}건, 최신순)</span></h4>
-    <div class="tw"><table><thead><tr><th>일시 / Ngày</th><th>구분 / Loại</th><th style="text-align:right">수량 / SL</th><th style="text-align:right">누계 / Lũy kế</th><th>사유·비고 / Lý do</th><th>등록 / Người</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">불량 입출고 내역이 없습니다 / Không có dữ liệu</td></tr>'}</tbody></table></div>
-    ${moved.length ? `<h4 style="font-size:13.5px;margin:16px 0 6px">재고에서 불량으로 이동한 출고 / Xuất từ kho sang NG <span style="font-weight:400;color:#8A95A3">(${moved.length}건)</span></h4>
-    <div class="tw"><table><thead><tr><th>일시 / Ngày</th><th>LOT</th><th style="text-align:right">수량 / SL</th><th>비고 / Ghi chú</th><th>등록 / Người</th></tr></thead><tbody>${mrows}</tbody></table></div>` : ''}
-    <div style="font-size:11.5px;color:#8A95A3;margin-top:10px">누계는 이 화면에 있는 불량 입출고 기록만으로 계산한 값입니다. 기록 이전 재고나 재고조정이 있으면 현재 불량 재고와 다를 수 있습니다.</div>
+  // ✅ [2026-12-29] 재고 이력 창(openTrace)과 같은 크기·양식 — 요약 카드 4개 + 기간 버튼 + 일시/구분/수량/LOT/등록자/비고 표
+  window._ngHistDays = window._ngHistDays === undefined ? null : window._ngHistDays;
+  const days = window._ngHistDays, cut = days ? Date.now() - days*864e5 : null;
+  const tms = l => { const t = l.id && +l.id > 1e12 ? +l.id : Date.parse(String(l.dt||'').replace(' ','T')); return isNaN(t) ? 0 : t; };
+  const TH = 'padding:6px 8px;text-align:left;border-bottom:1px solid #e0e0e8';
+  const lotV = l => (!l.lot || l.lot === '__nolot__') ? 'LOT 미지정' : l.lot;
+  let bal2 = 0;
+  const all = logs.map(l => { const inn = l.type === 'ng-in'; bal2 += inn ? (+l.qty||0) : -(+l.qty||0); return {l, inn, bal: bal2}; }).reverse();
+  const shown = cut ? all.filter(x => tms(x.l) >= cut) : all, hid = all.length - shown.length;
+  const pb = a => `padding:4px 10px;border-radius:6px;border:1px solid ${a?'#185FA5':'#ddd'};background:${a?'#185FA5':'#fff'};color:${a?'#fff':'#555'};font-size:12px;cursor:pointer;font-weight:${a?'700':'500'}`;
+  const setD = d => `window._ngHistDays=${d};openNGHist('${String(code).replace(/'/g,"\\'")}')`;
+  const card = (bg, c, v, lb) => `<div style="background:${bg};border-radius:8px;padding:10px;text-align:center"><div style="font-size:22px;font-weight:800;color:${c}">${v}</div><div style="font-size:11px;color:#555">${lb}</div></div>`;
+  ov.innerHTML = `<div class="ov-box" style="max-width:1100px;width:94vw;max-height:92vh;overflow-y:auto;padding-top:0;font-size:14px">
+    <div style="position:sticky;top:0;z-index:5;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 0 10px;border-bottom:1px solid #E5E7EB">
+      <h3 style="margin:0;flex:1">🔍 ${it.name} <span style="font-family:monospace;font-size:12px;color:#8A95A3">${code}</span> <span class="badge b-ng" style="font-size:11px">불량 / NG</span></h3>
+      <button onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="flex:none;padding:7px 16px;border-radius:8px;border:none;background:#555;color:#fff;font-weight:700;cursor:pointer">✕ 닫기</button></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0">
+      ${card('#fef2f2','#b91c1c', f(it.cur), '현재 불량 재고 · ' + (it.unit||''))}
+      ${card('#f0fdf4','#166534', '+' + f(tin), `불량 등록 합계 (${logs.filter(l=>l.type==='ng-in').length}건)`)}
+      ${card('#fff7ed','#92400e', '-' + f(tout), `불량 처리 합계 (${logs.filter(l=>l.type!=='ng-in').length}건)`)}
+      ${card('#fdf4ff','#7c3aed', moved.length, '재고 → 불량 이동')}
+    </div>
+    <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin:8px 0;padding-bottom:6px;border-bottom:2px solid #e0e0e8">🕐 불량 입출고 내역 / Lịch sử nhập xuất NG (${shown.length}건${hid>0?` · 전체 ${all.length}건 중 ${hid}건 숨김`:''})</div>
+    <div style="display:flex;gap:6px;margin-bottom:10px">
+      <button onclick="${setD(7)}" style="${pb(days===7)}">최근 1주일</button>
+      <button onclick="${setD(30)}" style="${pb(days===30)}">최근 1개월</button>
+      <button onclick="${setD(null)}" style="${pb(days===null)}">전체</button></div>
+    <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f5f6f8">
+      <th style="${TH}">일시</th><th style="${TH}">구분</th><th style="${TH};text-align:right">수량</th><th style="${TH};text-align:right">누계</th><th style="${TH}">LOT</th><th style="${TH}">등록자</th><th style="${TH}">비고</th></tr></thead><tbody>
+      ${shown.length ? shown.map(({l, inn, bal}) => `<tr style="border-bottom:1px solid #f5f5f8">
+        <td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(l.dt)}</td>
+        <td style="padding:6px 8px"><span style="color:${inn?'#b91c1c':'#92400e'};font-weight:600">${inn?'⚠️ 불량 등록':'🗑️ 불량 처리'}</span></td>
+        <td style="padding:6px 8px;text-align:right;font-weight:700;color:${inn?'#166534':'#b91c1c'}">${inn?'+':'-'}${f(l.qty)} ${it.unit||''}</td>
+        <td style="padding:6px 8px;text-align:right;color:#5D6977">${f(bal)}</td>
+        <td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${lotV(l)}</td>
+        <td style="padding:6px 8px;color:#555">${l.user||'-'}</td>
+        <td style="padding:6px 8px;color:#888;white-space:normal">${[l.reason, noteView(l.note)].filter(Boolean).join(' · ')||'-'}</td></tr>`).join('')
+        : `<tr><td colspan="7" style="padding:16px;text-align:center;color:#aaa">${all.length ? "선택한 기간에는 이력이 없습니다. '전체'를 눌러 확인해보세요." : '불량 입출고 내역이 없습니다 / Không có dữ liệu'}</td></tr>`}
+    </tbody></table>
+    ${moved.length ? `<div style="font-size:13px;font-weight:700;color:#1a1a2e;margin:16px 0 8px;padding-bottom:6px;border-bottom:2px solid #e0e0e8">📤 재고에서 불량으로 이동한 출고 / Xuất từ kho sang NG (${moved.length}건)</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f5f6f8"><th style="${TH}">일시</th><th style="${TH}">구분</th><th style="${TH};text-align:right">수량</th><th style="${TH}">LOT</th><th style="${TH}">등록자</th><th style="${TH}">비고</th></tr></thead><tbody>
+      ${moved.map(t => `<tr style="border-bottom:1px solid #f5f5f8"><td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td><td style="padding:6px 8px"><span style="color:#b45309;font-weight:600">📤 불량 이동</span></td><td style="padding:6px 8px;text-align:right;font-weight:700;color:#b91c1c">-${f(t.qty)} ${t.unit||it.unit||''}</td><td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${lotV(t)}</td><td style="padding:6px 8px;color:#555">${t.user||'-'}</td><td style="padding:6px 8px;color:#888;white-space:normal">${noteView(t.note)||'-'}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+    <div style="font-size:11.5px;color:#8A95A3;margin-top:10px">누계는 이 화면의 불량 입출고 기록만으로 계산한 값입니다. 기록 이전 재고나 재고조정이 있으면 현재 불량 재고와 다를 수 있습니다.</div>
+    <div class="ov-actions" style="margin-top:12px"><button class="ov-save" onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="background:#555">닫기</button></div>
   </div>`;
   ov.classList.add('show');
 }
@@ -15270,7 +15302,7 @@ else location.reload();
 
 <!-- ── 자재 이력 추적 모달 ── -->
 <div class="ov-bg" id="trace-ov">
-  <div class="ov-box" style="max-width:700px;max-height:80vh;overflow-y:auto;padding-top:0">
+  <div class="ov-box" style="max-width:1100px;width:94vw;max-height:92vh;overflow-y:auto;padding-top:0;font-size:14px">
     <div style="position:sticky;top:0;z-index:5;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 0 10px;border-bottom:1px solid #E5E7EB">
       <h3 id="trace-title" style="margin:0;flex:1">🔍 자재 이력 추적</h3>
       <button onclick="closeOv('trace-ov')" style="flex:none;padding:7px 16px;border-radius:8px;border:none;background:#555;color:#fff;font-weight:700;cursor:pointer">✕ 닫기</button>
