@@ -10380,8 +10380,9 @@ function openNGHist(code){
   // ✅ [2026-12-29] LOT이 비어 있으면 사유·비고에 적힌 작업지시서(WO…)의 LOT을 보여 준다
   const lotV = l => { if (l.lot && l.lot !== '__nolot__') return l.lot;
     const m = String((l.reason||'') + ' ' + (l.note||'')).match(/WO\d{6}-\d{6}/);
-    const w = m && (typeof WO !== 'undefined' ? WO : []).find(x => x.id === m[0] || x.woNo === m[0] || x.no === m[0]);
-    if (w && w.lot) return `${w.lot}<div style="font-family:inherit;color:#8A95A3;font-size:10.5px">${m[0]}</div>`;
+    const w = m && (typeof WO !== 'undefined' ? WO : []).find(x => x.orderNo === m[0] || x.id === m[0]);
+    const ml = String(l.note||'').match(/(?:와이어|자재) LOT ([^\s·]+)/);
+    if (w && w.lot) return `${w.lot}<div style="font-family:inherit;color:#8A95A3;font-size:10.5px">${m[0]}${ml ? ' · 자재 ' + ml[1] : ''}</div>`;
     return m ? `<span style="color:#8A95A3">${m[0]}</span>` : 'LOT 미지정'; };
   let bal2 = 0;
   const all = logs.map(l => { const inn = l.type === 'ng-in'; bal2 += inn ? (+l.qty||0) : -(+l.qty||0); return {l, inn, bal: bal2}; }).reverse();
