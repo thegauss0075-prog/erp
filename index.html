@@ -10385,7 +10385,10 @@ function openNGHist(code){
     if (w && w.lot) return `${w.lot}<div style="font-family:inherit;color:#8A95A3;font-size:10.5px">${m[0]}${ml ? ' · 자재 ' + ml[1] : ''}</div>`;
     return m ? `<span style="color:#8A95A3">${m[0]}</span>` : 'LOT 미지정'; };
   let bal2 = 0;
-  const all = logs.map(l => { const inn = l.type === 'ng-in'; bal2 += inn ? (+l.qty||0) : -(+l.qty||0); return {l, inn, bal: bal2}; }).reverse();
+  // ✅ [2026-12-29] 불량 재고조정(재고 실사·오입력 수정)도 내역에 넣는다 — 빠지면 누계가 현재 불량 재고와 달라 보인다 (CORE H5032178CQC 사례)
+  const adjs = (txLog||[]).filter(t => t.code === code && t.cat === 'NG' && (t.type === 'adjust' || t.type === 'sync-fix'));
+  const merged = logs.map(l => ({l, k: l.type === 'ng-in' ? 'in' : 'out'})).concat(adjs.map(t => ({l: t, k: 'adj'}))).sort((x, y) => tms(x.l) - tms(y.l));
+  const all = merged.map(({l, k}) => { const d = k === 'in' ? (+l.qty||0) : k === 'out' ? -(+l.qty||0) : (+l.qty||0); bal2 += d; return {l, k, inn: d >= 0, d, bal: bal2}; }).reverse();
   const shown = cut ? all.filter(x => tms(x.l) >= cut) : all, hid = all.length - shown.length;
   const pb = a => `padding:4px 10px;border-radius:6px;border:1px solid ${a?'#185FA5':'#ddd'};background:${a?'#185FA5':'#fff'};color:${a?'#fff':'#555'};font-size:12px;cursor:pointer;font-weight:${a?'700':'500'}`;
   const setD = d => `window._ngHistDays=${d};openNGHist('${String(code).replace(/'/g,"\\'")}')`;
@@ -10407,10 +10410,10 @@ function openNGHist(code){
       <button onclick="${setD(null)}" style="${pb(days===null)}">전체</button></div>
     <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f5f6f8">
       <th style="${TH}">일시</th><th style="${TH}">구분</th><th style="${TH};text-align:right">수량</th><th style="${TH};text-align:right">누계</th><th style="${TH}">LOT</th><th style="${TH}">등록자</th><th style="${TH}">비고</th></tr></thead><tbody>
-      ${shown.length ? shown.map(({l, inn, bal}) => `<tr style="border-bottom:1px solid #f5f5f8">
+      ${shown.length ? shown.map(({l, k, inn, d, bal}) => `<tr style="border-bottom:1px solid #f5f5f8">
         <td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(l.dt)}</td>
-        <td style="padding:6px 8px"><span style="color:${inn?'#b91c1c':'#92400e'};font-weight:600">${inn?'⚠️ 불량 등록':'🗑️ 불량 처리'}</span></td>
-        <td style="padding:6px 8px;text-align:right;font-weight:700;color:${inn?'#166534':'#b91c1c'}">${inn?'+':'-'}${f(l.qty)} ${it.unit||''}</td>
+        <td style="padding:6px 8px"><span style="color:${k==='adj'?'#0f766e':inn?'#b91c1c':'#92400e'};font-weight:600">${k==='adj'?'🔧 재고 조정':k==='in'?'⚠️ 불량 등록':'🗑️ 불량 처리'}</span></td>
+        <td style="padding:6px 8px;text-align:right;font-weight:700;color:${inn?'#166534':'#b91c1c'}">${d>=0?'+':'-'}${f(Math.abs(d))} ${it.unit||''}</td>
         <td style="padding:6px 8px;text-align:right;color:#5D6977">${f(bal)}</td>
         <td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${lotV(l)}</td>
         <td style="padding:6px 8px;color:#555">${l.user||'-'}</td>
@@ -10421,7 +10424,7 @@ function openNGHist(code){
     <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f5f6f8"><th style="${TH}">일시</th><th style="${TH}">구분</th><th style="${TH};text-align:right">수량</th><th style="${TH}">LOT</th><th style="${TH}">등록자</th><th style="${TH}">비고</th></tr></thead><tbody>
       ${moved.map(t => `<tr style="border-bottom:1px solid #f5f5f8"><td style="padding:6px 8px;color:#888;white-space:nowrap">${fmtDt(t.dt)}</td><td style="padding:6px 8px"><span style="color:#b45309;font-weight:600">📤 불량 이동</span></td><td style="padding:6px 8px;text-align:right;font-weight:700;color:#b91c1c">-${f(t.qty)} ${t.unit||it.unit||''}</td><td style="padding:6px 8px;font-family:monospace;color:#1d4ed8;font-size:11px">${lotV(t)}</td><td style="padding:6px 8px;color:#555">${t.user||'-'}</td><td style="padding:6px 8px;color:#888;white-space:normal">${noteView(t.note)||'-'}</td></tr>`).join('')}
     </tbody></table>` : ''}
-    <div style="font-size:11.5px;color:#8A95A3;margin-top:10px">누계는 이 화면의 불량 입출고 기록만으로 계산한 값입니다. 기록 이전 재고나 재고조정이 있으면 현재 불량 재고와 다를 수 있습니다.</div>
+    <div style="font-size:11.5px;color:#8A95A3;margin-top:10px">누계는 불량 등록·처리·재고조정을 차례로 더한 값입니다. 마지막 누계가 현재 불량 재고와 다르면 이력 없이 바뀐 수량이 있다는 뜻입니다.</div>
     <div class="ov-actions" style="margin-top:12px"><button class="ov-save" onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="background:#555">닫기</button></div>
   </div>`;
   ov.classList.add('show');
