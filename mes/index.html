@@ -1714,8 +1714,17 @@ async function loadReport(){
     const recs = r.data || [];
     if (RP.tab === 'out') { const g = {}; recs.forEach(x => { const k = ymd(x.created_at) + '|' + x.process_code + '|' + x.item_name; const o = g[k] = g[k] || [ymd(x.created_at), procName(x.process_code), x.item_name, 0, 0]; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0; });
       cols = ['일자','공정','품목','양품','불량','불량률']; rows = Object.values(g).map(o => [...o, o[3] + o[4] ? (o[4] / (o[3] + o[4]) * 100).toFixed(2) + '%' : '-']); }
-    else if (RP.tab === 'worker') { const g = {}; recs.forEach(x => recWks(x).forEach(wc => { const k = wc + '|' + x.process_code; const o = g[k] = g[k] || [workName(wc), procName(x.process_code), 0, 0, 0, 0]; o[2]++; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0; if (x.start_at && x.end_at) o[5] += new Date(x.end_at) - new Date(x.start_at); }));
-      cols = ['작업자','공정','건수','양품','불량','작업 시간','시간당 양품']; rows = Object.values(g).map(o => [o[0], o[1], o[2], o[3], o[4], o[5] ? dur(o[5]) : '-', o[5] ? N(o[3] / (o[5] / 3600e3)) : '-']).sort((a,b) => b[3] - a[3]); }
+    else if (RP.tab === 'worker') {
+      // ✅ [2026-12-29] 완제품 환산(반제품 ÷ BTP_PER_TP) 시간당 생산량 + 같은 공정 평균 대비 % (작업 시간 있는 기록만). 경화로 등 배치 공정은 대기 시간이 포함돼 사람 생산성 비교에서 뺀다
+      const conv = x => { const isB = /-BTP$/i.test(String(x.item_code || '')) || String((woOf(x.wo_id) || {}).cat || '').toUpperCase() === 'BTP'; return isB ? 1 / (BTP_PER_TP[String(x.item_code || '').replace(/-BTP$/i, '')] || 1) : 1; };
+      const batchP = pc => (M.mach || []).some(m => m.batch && (m.process_code === pc || (m.extra_procs || []).includes(pc)));
+      const g = {}, pa = {}; recs.forEach(x => recWks(x).forEach(wc => { const k = wc + '|' + x.process_code; const o = g[k] = g[k] || [workName(wc), procName(x.process_code), 0, 0, 0, 0, 0, x.process_code]; o[2]++; o[3] += +x.good_qty||0; o[4] += +x.ng_qty||0;
+        if (x.start_at && x.end_at) { const ms = new Date(x.end_at) - new Date(x.start_at); if (ms > 0) { o[5] += ms; o[6] += (+x.good_qty||0) * conv(x); const q = pa[x.process_code] = pa[x.process_code] || [0, 0]; q[0] += (+x.good_qty||0) * conv(x); q[1] += ms; } } }));
+      cols = ['작업자','공정','건수','양품','불량','작업 시간','시간당 양품','완제품 환산/h','공정 평균 대비'];
+      rows = Object.values(g).map(o => { const h = o[5] / 3600e3, tp = h ? o[6] / h : 0, q = pa[o[7]], avg = q && q[1] ? q[0] / (q[1] / 3600e3) : 0, bt = batchP(o[7]);
+        return [o[0], o[1] + (bt ? ' ⏲' : ''), o[2], o[3], o[4], o[5] ? dur(o[5]) : '-', o[5] ? N(o[3] / h) : '-', o[5] ? (Math.round(tp * 10) / 10).toLocaleString() : '-', o[5] && avg && !bt ? Math.round(tp / avg * 100) + '%' : (bt ? '배치(경화 포함)' : '-')]; })
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1])) || b[3] - a[3]);
+      setTimeout(() => toast('완제품 환산 = 반제품 수 ÷ 5 (3.2KW) · ⏲ 경화로 공정은 경화 대기 시간이 포함돼 평균 비교 제외 · 작업 시간 없는 "실적만 입력" 기록은 시간당 계산에서 빠짐', 6000), 300); }
     else { const g = {}; recs.filter(x => isFinalFor(woOf(x.wo_id) || {code: x.item_code}, x.process_code)).forEach(x => { const o = g[x.wo_id] = g[x.wo_id] || [x.order_no, x.item_name, 0, 0, 0, 0]; o[2] += +x.good_qty||0; o[3] += +x.ng_qty||0; if (x.erp_sent_at) o[4] += +x.good_qty||0; else o[5] += +x.good_qty||0; });
       cols = ['작업지시','품목','완성 양품','불량','ERP 반영','미반영']; rows = Object.values(g); }
   } else if (RP.tab === 'down') {
