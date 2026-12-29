@@ -1302,7 +1302,7 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <div id="wo-trace-info" style="font-size:13px;color:#555;margin-bottom:1rem;line-height:1.6;background:#f5f3ff;border-radius:8px;padding:.75rem 1rem;border-left:4px solid #7c3aed"></div>
 
     <div id="wo-trace-docs-wrap" style="margin-bottom:16px;background:#fefce8;border-radius:8px;padding:10px 12px;border-left:4px solid #ca8a04">
-      <div style="font-weight:700;font-size:13px;margin-bottom:6px;color:#854d0e">📎 첨부 문서 (수입검사 성적서 · 공정검사 특성데이터 · 출하검사 특성데이터)</div>
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px;color:#854d0e">📎 첨부 문서 (수입검사 성적서 · 반제품 검사 성적서 · 공정검사 특성데이터 · 출하검사 특성데이터)</div>
       <div id="wo-trace-docs-list" style="font-size:12px"></div>
     </div>
 
@@ -7714,6 +7714,17 @@ function renderWOTraceDocs(materials) {
     }
   });
 
+  // ✅ [2026-12-29] 반제품 LOT: 그 반제품의 출하검사(반제품 검사) 성적서·특성데이터 — 반제품 작업지시에 연결된 기록 또는 같은 코드·LOT의 출하검사 (여러 회 나눠 검사하므로 전부)
+  { const seenB = new Set();
+    (materials || []).filter(m => m.lot && String(m.cat || '').toUpperCase() === 'BTP').forEach(m => {
+      const bw = (WO || []).find(w => String(w.lot || '') === String(m.lot) && String(w.cat || '').toUpperCase() === 'BTP');
+      QC.filter(q => q.inspType === '출하검사' && ((bw && String(q.workOrderId) === String(bw.id)) || (q.code === m.code && String(q.lot || '') === String(m.lot))))
+        .sort((x, y) => String(x.inspDate || '').localeCompare(String(y.inspDate || '')))
+        .forEach(q => { if (seenB.has(q.id)) return; seenB.add(q.id); const ex = `${m.name} · LOT ${m.lot}`;
+          if (q.attachmentUrl2) docs.push({ ...q, attachmentUrl: q.attachmentUrl2, attachmentName: q.attachmentName2, typeLabel: '반제품 검사·성적서', typeColor: '#b45309', extra: ex });
+          if (q.attachmentUrl) docs.push({ ...q, typeLabel: '반제품 검사·특성데이터', typeColor: '#b45309', extra: ex });
+          if (!q.attachmentUrl && !q.attachmentUrl2) docs.push({ ...q, attachmentUrl: '', attachmentName: '', typeLabel: '반제품 검사', typeColor: '#b45309', extra: ex + ` · ${q.result || ''} (첨부 없음)` }); }); }); }
+
   // 공정검사·출하검사: 이 작업지시에 직접 연결된 기록
   const seenDocKeys = new Set();
   QC.filter(q => (q.inspType === '공정검사' || q.inspType === '출하검사') && String(q.workOrderId) === String(wo.id))
@@ -7738,7 +7749,7 @@ function renderWOTraceDocs(materials) {
   listEl.innerHTML = docs.map(d => `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #fef3c7">
       <span><span style="color:${d.typeColor};font-weight:700">[${d.typeLabel}]</span> ${d.extra} <span style="color:#aaa;font-size:11px">${fmtDt(d.inspDate)}</span></span>
-      <a href="${d.attachmentUrl}" target="_blank" style="text-decoration:none;color:#1d4ed8;font-weight:600">📎 ${d.attachmentName||'파일 보기'}</a>
+      ${d.attachmentUrl ? `<a href="${d.attachmentUrl}" target="_blank" style="text-decoration:none;color:#1d4ed8;font-weight:600">📎 ${d.attachmentName||'파일 보기'}</a>` : '<span style="color:#aaa">첨부 없음</span>'}
     </div>`).join('');
 }
 
