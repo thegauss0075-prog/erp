@@ -5953,13 +5953,19 @@ function iqmPreview(){ if (!IQM) return; const w = window.open('', '_blank'); if
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>수입검사 성적서 ${hqE(IQM.code)}</title><style>@page{size:A4;margin:10mm}body{margin:0}</style></head><body>${iqmReportHtml(iqmHead())}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
 let _h2p = null;
 function iqmLoadPdf(){ return _h2p || (_h2p = new Promise((ok, no) => { if (window.html2pdf) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = () => ok(); sc.onerror = () => { _h2p = null; no(new Error('PDF 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
+let _h2c = null;
+function iqmLoadH2C(){ return _h2c || (_h2c = new Promise((ok, no) => { if (window.html2canvas) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; sc.onload = () => ok(); sc.onerror = () => { _h2c = null; no(new Error('PDF 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
 async function iqmPdf(){
-  await iqmLoadPdf();
-  const el = document.createElement('div'); el.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
-  // 화면이 스크롤된 상태에서도 위·아래가 잘리지 않게 scrollX/Y=0으로 그리고, A4 한 장에 맞춰 축소해서 넣는다
-  try { const wk = html2pdf().set({html2canvas: {scale: 2, backgroundColor: '#fff', useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 1200}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}}).from(el.firstElementChild);
-    // ✅ [2026-12-26] html2pdf가 만든 jsPDF 문서를 그대로 쓴다 (constructor로 새로 만들면 addImage가 없는 객체가 돼 실패했다)
-    const cv = await wk.toCanvas().get('canvas'), doc = await wk.toPdf().get('pdf');
+  await iqmLoadPdf(); await iqmLoadH2C();
+  // ✅ [2026-12-29] 성적서 오른쪽이 잘리던 문제 — html2pdf 내부 캔버스는 PC 화면 폭·배율에 따라 성적서를 옆으로 밀거나 반만 그렸다.
+  //    성적서 크기(190mm) 그대로 html2canvas로 직접 그리고, A4 한 장에 맞춰 넣는다.
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;z-index:-1;background:#fff'; el.innerHTML = iqmReportHtml(iqmHead()); document.body.appendChild(el);
+  try { const t = el.firstElementChild;
+    await Promise.all([...t.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    const W = Math.ceil(t.scrollWidth), H = Math.ceil(t.scrollHeight);
+    const cv = await html2canvas(t, {scale: 2, backgroundColor: '#fff', useCORS: true, x: 0, y: 0, scrollX: 0, scrollY: 0, width: W, height: H, windowWidth: W, windowHeight: H});
+    const blank = document.createElement('div'); blank.style.cssText = 'width:10px;height:10px;background:#fff';
+    const doc = await html2pdf().set({jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}, html2canvas: {scale: 1}}).from(blank).toPdf().get('pdf');
     for (let pg = doc.internal.getNumberOfPages(); pg > 1; pg--) doc.deletePage(pg);
     doc.setPage(1); doc.setFillColor(255, 255, 255); doc.rect(0, 0, 210, 297, 'F');
     const pr = Math.min(190 / cv.width, 277 / cv.height), pw = cv.width * pr, ph = cv.height * pr;
