@@ -155,7 +155,7 @@ select{padding:8px 10px;font-size:13px;border-radius:8px;border:1px solid #dde;b
 /* overlay modal */
 .ov-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;align-items:center;justify-content:center}
 .ov-bg.show{display:flex!important}
-.ov-box{background:#fff;border-radius:14px;padding:1.6rem;width:90%;max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,.18)}
+.ov-box{background:#fff;border-radius:14px;padding:1.6rem;width:90%;max-width:640px;font-size:14px;box-shadow:0 8px 32px rgba(0,0,0,.18)}
 .ov-box h3{font-size:16px;font-weight:700;margin-bottom:1rem;color:#1a1a2e}
 .ov-fr{margin-bottom:10px}
 .ov-fr label{display:block;font-size:12px;color:#666;margin-bottom:4px;font-weight:600}
@@ -24508,6 +24508,18 @@ async function payGo(k){ if (PAY.dirty && !confirm('저장하지 않은 변경�
 <script>
 // ✅ [2026-12-26] 숫자 입력칸 위에서 마우스 휠을 굴리면 값이 +/- 되던 문제 — 휠은 화면 스크롤만 (모든 화면 공통)
 document.addEventListener('wheel', function (e) { var el = e.target; if (el && el.tagName === 'INPUT' && el.type === 'number' && document.activeElement === el) el.blur(); }, {passive: true, capture: true});
+</script>
+<script>
+// ✅ [2026-12-29] 팝업 창 크기 통일 (법인장 요청: 수입검사 입력처럼 크게) — 작은 창은 최소 640px, 표·이력을 보여주는 창(원래 560px 이상)은 화면 94%·최대 1100px. 글자 14px.
+(function(){
+  const fix = el => { if (!el || el._szFix) return; el._szFix = 1; const mw = parseInt(el.style.maxWidth || '', 10);
+    if (!mw || mw < 640) { el.style.maxWidth = '640px'; }
+    else if (mw < 1100) { el.style.maxWidth = '1100px'; el.style.width = '94vw'; }
+    if (!el.style.maxHeight) { el.style.maxHeight = '92vh'; el.style.overflowY = 'auto'; } };
+  const run = root => { (root.querySelectorAll ? root.querySelectorAll('.ov-box') : []).forEach(fix); if (root.classList && root.classList.contains('ov-box')) fix(root); };
+  const go = () => { run(document); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && run(n)))).observe(document.body, {childList: true, subtree: true}); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
 </script>
 </body>
 </html>
