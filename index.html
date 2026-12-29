@@ -10377,7 +10377,12 @@ function openNGHist(code){
   const days = window._ngHistDays, cut = days ? Date.now() - days*864e5 : null;
   const tms = l => { const t = l.id && +l.id > 1e12 ? +l.id : Date.parse(String(l.dt||'').replace(' ','T')); return isNaN(t) ? 0 : t; };
   const TH = 'padding:6px 8px;text-align:left;border-bottom:1px solid #e0e0e8';
-  const lotV = l => (!l.lot || l.lot === '__nolot__') ? 'LOT 미지정' : l.lot;
+  // ✅ [2026-12-29] LOT이 비어 있으면 사유·비고에 적힌 작업지시서(WO…)의 LOT을 보여 준다
+  const lotV = l => { if (l.lot && l.lot !== '__nolot__') return l.lot;
+    const m = String((l.reason||'') + ' ' + (l.note||'')).match(/WO\d{6}-\d{6}/);
+    const w = m && (typeof WO !== 'undefined' ? WO : []).find(x => x.id === m[0] || x.woNo === m[0] || x.no === m[0]);
+    if (w && w.lot) return `${w.lot}<div style="font-family:inherit;color:#8A95A3;font-size:10.5px">${m[0]}</div>`;
+    return m ? `<span style="color:#8A95A3">${m[0]}</span>` : 'LOT 미지정'; };
   let bal2 = 0;
   const all = logs.map(l => { const inn = l.type === 'ng-in'; bal2 += inn ? (+l.qty||0) : -(+l.qty||0); return {l, inn, bal: bal2}; }).reverse();
   const shown = cut ? all.filter(x => tms(x.l) >= cut) : all, hid = all.length - shown.length;
