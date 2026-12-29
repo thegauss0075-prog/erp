@@ -9239,14 +9239,25 @@ async function itemVerifySaved(code, cat, cur) {
 //       (6/30 라벨 5,000 사용 3번, 8/7 코어 240 사용 2번 같은 재입력 사고)
 const TX_DUP_MIN = 10;
 const TX_DUP_LBL = {in:'입고', omt:'자재 출고(사용)', otp:'완제품 출고', 'tp-in':'완제품 입고', adjust:'재고조정'};
+// ✅ [2026-12-29] 중복 확인 범위: 10분 → 같은 날(베트남 시간) — 6/24 CORE H5032178CQC 불량 1,538개가 1시간 간격으로 4번 등록된 사례
+const txSameVnDay = (a, b) => new Date(a + 7*36e5).toISOString().slice(0,10) === new Date(b + 7*36e5).toISOString().slice(0,10);
+const txHM = id => new Date(+id + 7*36e5).toISOString().slice(11,16);
+function ngDupOK(type, code, qty) {
+  const now = Date.now(), q = +qty || 0;
+  const hit = (ngLog || []).filter(l => l.type === type && l.code === code && Math.abs((+l.qty || 0) - q) < 1e-9 && now - (+l.id || 0) >= 0 && txSameVnDay(+l.id, now)).sort((a, b) => +b.id - +a.id)[0];
+  if (!hit) return true;
+  return confirm(`⚠️ 오늘 ${txHM(hit.id)}에 같은 불량이 이미 등록되었습니다.\nHôm nay lúc ${txHM(hit.id)} đã đăng ký NG giống hệt.\n\n` +
+    `${type === 'ng-in' ? '불량 등록' : '불량 처리'} · ${code} · ${q.toLocaleString()} · ${hit.user || ''}${hit.reason || hit.note ? ' · ' + (hit.reason || hit.note) : ''}\n\n` +
+    `한 번 더 등록할까요? (중복이면 [취소])\nĐăng ký thêm lần nữa? (Nếu trùng, bấm [Hủy])`);
+}
 function txDupOK(type, code, qty, lot) {
   const now = Date.now(), q = +qty || 0, L = String(lot || '');
   const hit = (txLog || []).filter(t => t.type === type && t.code === code && Math.abs((+t.qty || 0) - q) < 1e-9
-    && (!L || L === '__nolot__' || String(t.lot || '') === L) && now - (+t.id || 0) >= 0 && now - (+t.id || 0) < TX_DUP_MIN * 60000)
+    && (!L || L === '__nolot__' || String(t.lot || '') === L) && now - (+t.id || 0) >= 0 && txSameVnDay(+t.id, now))
     .sort((a, b) => +b.id - +a.id)[0];
   if (!hit) return true;
   const min = Math.max(0, Math.round((now - +hit.id) / 60000));
-  return confirm(`⚠️ 같은 내용이 ${min ? min + '분' : '방금'} 전에 이미 등록되었습니다.\nĐã có giao dịch giống hệt ${min ? min + ' phút' : 'vừa'} trước.\n\n` +
+  return confirm(`⚠️ 오늘 ${txHM(hit.id)}에 같은 내용이 이미 등록되었습니다${min < 60 ? ' (' + (min ? min + '분 전' : '방금') + ')' : ''}.\nHôm nay lúc ${txHM(hit.id)} đã có giao dịch giống hệt.\n\n` +
     `${TX_DUP_LBL[type] || type} · ${code}${hit.lot ? ' · LOT ' + hit.lot : ''} · ${q.toLocaleString()} · ${hit.user || ''}\n\n` +
     `한 번 더 등록할까요? (중복이면 [취소])\nĐăng ký thêm lần nữa? (Nếu trùng, bấm [Hủy])`);
 }
@@ -10276,6 +10287,7 @@ async function doSubmitNG__(dir) {
       return;
     }
   }
+  if (!ngDupOK(isIn ? 'ng-in' : 'ng-out', code, qty)) return;
 
   const dt=vnDt();
   const cat=(codeEl&&codeEl.dataset&&codeEl.dataset.invcat?codeEl.dataset.invcat:'').toUpperCase()||savedType||'KR';
