@@ -10390,8 +10390,8 @@ function openNGHist(code){
       <button onclick="document.getElementById('ng-hist-ov').classList.remove('show')" style="flex:none;padding:7px 16px;border-radius:8px;border:none;background:#555;color:#fff;font-weight:700;cursor:pointer">✕ 닫기</button></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0">
       ${card('#fef2f2','#b91c1c', f(it.cur), '현재 불량 재고 · ' + (it.unit||''))}
-      ${card('#f0fdf4','#166534', '+' + f(tin), `불량 등록 합계 (${logs.filter(l=>l.type==='ng-in').length}건)`)}
-      ${card('#fff7ed','#92400e', '-' + f(tout), `불량 처리 합계 (${logs.filter(l=>l.type!=='ng-in').length}건)`)}
+      ${card('#f0fdf4','#166534', (tin?'+':'') + f(tin), `불량 등록 합계 (${logs.filter(l=>l.type==='ng-in').length}건)`)}
+      ${card('#fff7ed','#92400e', (tout?'-':'') + f(tout), `불량 처리 합계 (${logs.filter(l=>l.type!=='ng-in').length}건)`)}
       ${card('#fdf4ff','#7c3aed', moved.length, '재고 → 불량 이동')}
     </div>
     <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin:8px 0;padding-bottom:6px;border-bottom:2px solid #e0e0e8">🕐 불량 입출고 내역 / Lịch sử nhập xuất NG (${shown.length}건${hid>0?` · 전체 ${all.length}건 중 ${hid}건 숨김`:''})</div>
