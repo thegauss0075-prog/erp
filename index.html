@@ -3896,6 +3896,7 @@ async function renderWO(opts) {
   await Promise.all([loadWO(), _isFresh(['qc']) ? null : loadQC().catch(() => {}), loadVNCPO().catch(() => {})]);
   _renderWOBody(); renderWOCPO();
   woAutoIssuePending().catch(() => {});
+  setTimeout(() => lotGhostDailyCheck().catch(() => {}), 4000);
 }
 // 📥 [2026-11-11] 본사 영업이 확정한 고객 PO를 베트남 작업지시 화면에서 본다 (미출하 잔량·납기 → 작업지시 만들기)
 //    단가·금액은 보여 주지 않는다. 출하 수량은 본사 화면과 같은 계산(완제품 출고를 접수일 순으로 채움)을 쓴다.
@@ -5010,6 +5011,49 @@ function woAutoIssueMsg(r){
 }
 // 08:00 자동 발행 작업지시: 관리자 화면에서 한 번만 자재 출고 (먼저 표시를 남기고 2.5초 뒤 다시 읽어 내 표시일 때만 진행)
 let _woAutoIssueRun = false;
+
+// ════════════════════════════════════════════════════════════════════
+// 👻 [2026-12-29] 유령 LOT 방지 — LOT 장부(입고−출고)와 현재고 기준 LOT 잔량(computeActiveLots)의 차이
+//    · lotGhosts(code, cat): 장부에만 남은 LOT 목록 [{lot, q}]
+//    · lotGhostFix(code, cat, why): 그 LOT을 0으로 (−LOT / +LOT 미지정 짝 — 재고 합계 변동 없음)
+//    · LOT 없이 재고를 줄이는 재고조정·재고진단 복구 뒤에 자동 호출, 관리자 화면에서 하루 한 번 전체 점검
+function lotGhosts(code, cat){
+  cat = String(cat || '').toUpperCase(); const rows = allRows(), lt = woMatLotTypes(cat), cf = rows.filter(x => x.code === code).length > 1 ? cat : null;
+  const tx = [...(txLog || []), ...(typeof ngLog !== 'undefined' ? ngLog : [])].filter(t => t.code === code && (!cf || String(t.cat || '').toUpperCase() === cf));
+  const inT = lt.inType === 'tp-in' ? ['tp-in', 'in'] : [lt.inType], m = {};
+  tx.filter(t => (t.type === 'adjust' || t.type === 'sync-fix') && t.lot && t.lot !== '__nolot__' && +t.qty).forEach(t => { m[t.lot] = (m[t.lot] || 0) + (+t.qty); });
+  tx.filter(t => inT.includes(t.type) && t.lot).forEach(t => { m[t.lot] = (m[t.lot] || 0) + (+t.qty || 0); });
+  tx.filter(t => t.type === lt.outType && t.lot).forEach(t => { if (t.lot in m) m[t.lot] -= +t.qty || 0; });
+  const act = {}; try { (computeActiveLots(code, lt.inType, lt.outType, cat).activeLots || []).forEach(l => act[l.lot] = +l.remain || 0); } catch (e) { return []; }
+  return Object.entries(m).map(([lot, v]) => ({lot, q: Math.round((v - (act[lot] || 0)) * 1000) / 1000})).filter(x => x.q > 0.0005 && x.lot !== '__nolot__');
+}
+async function lotGhostFix(code, cat, why){
+  const g = lotGhosts(code, cat); if (!g.length) return 0;
+  const it = allRows().find(r => r.code === code && String(r.cat || '').toUpperCase() === String(cat || '').toUpperCase()) || {};
+  const base = {code, name: it.name || '', cat: String(cat || '').toUpperCase(), unit: it.unit || '', dest: '', user: CURRENT_USER || '', token: ADMIN_TOKEN};
+  const note = `[유령 LOT 자동 정리] ${why || ''} — 현재고 기준 LOT 잔량에 맞춤 (재고 합계 변동 없음)`; let id = Date.now(), n = 0;
+  for (const x of g) { const t1 = {...base, id: id++, type: 'adjust', qty: -x.q, lot: x.lot, note, dt: vnDt()}, t2 = {...base, id: id++, type: 'adjust', qty: x.q, lot: '', note, dt: vnDt()};
+    const r1 = await api('addTx', t1); if (!(r1 && r1.ok)) continue; const r2 = await api('addTx', t2);
+    const {token: _a, ...l1} = t1, {token: _b, ...l2} = t2; txLog.unshift(l1); if (r2 && r2.ok) txLog.unshift(l2); n++; }
+  return n;
+}
+let _ghostChkDay = '';
+async function lotGhostDailyCheck(){
+  if (!isAdmin || ['viewer', 'hq'].includes(USER_ROLE) || QC_SITE === 'HQ') return; const day = vnDt().slice(0, 10);
+  if (_ghostChkDay === day) return; _ghostChkDay = day; try { if (localStorage.getItem('ghostChk') === day) return; localStorage.setItem('ghostChk', day); } catch (e) {}
+  const seen = new Set(), bad = [];
+  allRows().forEach(r => { const cat = String(r.cat || '').toUpperCase(), k = r.code + '|' + cat; if (seen.has(k)) return; seen.add(k); const g = lotGhosts(r.code, cat); if (g.length) bad.push({r, cat, g}); });
+  try { await api('saveHQStore', {store: 'matcfg', rec: {id: 'ghostchk|' + day, kind: 'ghostchk', day, n: bad.length, items: bad.slice(0, 50).map(b => ({code: b.r.code, cat: b.cat, lots: b.g})), by: CURRENT_USER || '', at: new Date().toISOString()}}); } catch (e) {}
+  if (!bad.length) return;
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:99999;max-width:520px;max-height:55vh;overflow:auto;background:#fffbeb;border:1px solid #f59e0b;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:12px 14px;font-size:12px;line-height:1.5';
+  const E2 = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  d.innerHTML = `<b>👻 유령 LOT 점검 (${day}) — ${bad.length}개 품목</b><br><span style="color:#92400e">LOT 장부가 현재고보다 많습니다. 자동 출고 때 장부에만 있는 LOT이 잡힐 수 있습니다.<br>현재고가 맞으면 [정리], 실물이 더 있으면 먼저 재고를 고치세요.</span>
+    <div style="margin:6px 0">${bad.map(b => `• ${E2(b.r.name || b.r.code)} <span style="color:#666">(${E2(b.r.code)} · 재고 ${(+b.r.cur || 0).toLocaleString()})</span>: ${b.g.map(x => E2(x.lot) + ' ' + x.q.toLocaleString()).join(', ')}`).join('<br>')}</div>
+    <button id="ghost-fix" style="padding:4px 10px">정리 (현재고 기준)</button> <button id="ghost-x" style="padding:4px 10px">닫기</button>`;
+  document.body.appendChild(d); d.querySelector('#ghost-x').onclick = () => d.remove();
+  d.querySelector('#ghost-fix').onclick = async () => { if (!confirm(`${bad.length}개 품목의 유령 LOT을 0으로 정리합니다 (재고 합계는 그대로).\n현재고가 맞는지 확인했나요?`)) return;
+    let n = 0; for (const b of bad) n += await lotGhostFix(b.r.code, b.cat, '일일 점검'); d.remove(); alert(`✅ ${n}개 LOT을 정리했습니다.`); };
+}
 async function woAutoIssuePending(){
   if (_woAutoIssueRun || !isAdmin || ['viewer', 'hq'].includes(USER_ROLE) || QC_SITE === 'HQ') return;
   const since = Date.now() - 3 * 864e5;
@@ -9252,6 +9296,11 @@ async function doSubmit__(dir){
     note = note ? `[샘플] ${pu} / ${note}` : `[샘플] ${pu}`;
   }
 
+  // ✅ [2026-12-29] LOT이 있는 자재는 LOT을 골라야 출고 가능 — LOT 없이 출고하면 그 LOT들이 장부에만 남는다 (유령 LOT)
+  if (['omt','otp'].includes(dir) && (!lot || lot === '__nolot__')) {
+    const it0 = [...DB.tp,...DB.btp,...DB.kr,...DB.vn,...DB.vtth].find(r => r.code === code);
+    if (it0) { const lt0 = woMatLotTypes(it0.cat); let al = []; try { al = (computeActiveLots(code, lt0.inType, lt0.outType, String(it0.cat || '').toUpperCase()).activeLots || []).filter(l => l.lot && l.lot !== '__nolot__'); } catch (e) {}
+      if (al.length) { alert(`⛔ 이 자재는 LOT으로 관리됩니다. 출고할 LOT을 고르세요.\nChọn LOT để xuất.\n\n남은 LOT: ${al.slice(0, 6).map(l => l.lot + ' (' + (+l.remain).toLocaleString() + ')').join(', ')}${al.length > 6 ? ' …' : ''}`); return; } } }
   // ✅ 출고 시 현재 DB 재고로 1차 검증 (서버 호출 전)
   const isOutType = ['omt','otp'].includes(dir);
   if(isOutType){
@@ -13048,6 +13097,8 @@ async function saveItemEdit__() {
     // 이력도 서버에 저장
     if (API_URL || IS_GAS) {
       await api('addTx', {...adjLog, token: ADMIN_TOKEN});
+      // ✅ [2026-12-29] 재고를 줄인 조정이면 LOT 장부도 현재고에 맞춘다 (유령 LOT 방지)
+      if (adjLog.qty < 0) { try { await lotGhostFix(orig.code, newCat.toUpperCase(), '재고조정: ' + reason); } catch (e) {} }
     }
   }
 
@@ -13627,8 +13678,10 @@ async function applyStockDiagnosisFix(code, cat) {
   txLog.unshift(adjLog);
   let logRes = await api('addTx', { ...adjLog, token: ADMIN_TOKEN });
   if (!logRes || !logRes.ok) await api('addTx', { ...adjLog, token: ADMIN_TOKEN });
+  // ✅ [2026-12-29] LOT 없이 재고를 줄였으면 LOT 장부도 맞춘다 (30KW PFC 반제품 11/03 −7,100 유령 LOT 사례)
+  let gx = 0; if (delta < 0) { try { gx = await lotGhostFix(code, cat, '재고진단 복구'); } catch (e) {} }
 
-  alert('✅ 현재고가 수정되었습니다.');
+  alert('✅ 현재고가 수정되었습니다.' + (gx ? `\n(LOT 장부 ${gx}건도 맞췄습니다)` : ''));
   openTrace(code, cat);
 }
 
