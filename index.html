@@ -7722,7 +7722,7 @@ function renderWOTraceDocs(materials) {
         .sort((x, y) => String(x.inspDate || '').localeCompare(String(y.inspDate || '')))
         .forEach(q => { if (seenB.has(q.id)) return; seenB.add(q.id); const ex = `${m.name} · LOT ${m.lot}`;
           if (q.attachmentUrl2) docs.push({ ...q, attachmentUrl: q.attachmentUrl2, attachmentName: q.attachmentName2, typeLabel: '반제품 검사·성적서', typeColor: '#b45309', extra: ex });
-          if (q.attachmentUrl) docs.push({ ...q, typeLabel: '반제품 검사·특성데이터', typeColor: '#b45309', extra: ex });
+          if (q.attachmentUrl) docs.push({ ...q, typeLabel: /성적서/.test(q.attachmentName || '') ? '반제품 검사·성적서' : '반제품 검사·특성데이터', typeColor: '#b45309', extra: ex });
           if (!q.attachmentUrl && !q.attachmentUrl2) docs.push({ ...q, attachmentUrl: '', attachmentName: '', typeLabel: '반제품 검사', typeColor: '#b45309', extra: ex + ` · ${q.result || ''} (첨부 없음)` }); }); }); }
 
   // 공정검사·출하검사: 이 작업지시에 직접 연결된 기록
