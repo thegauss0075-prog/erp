@@ -4910,8 +4910,13 @@ async function woAutoIssue(wo, opt){
     if (q > 0) lines.push({code, cat, name: b.materialName || it.name || code, unit, qty: Math.round(q * 1000) / 1000});
   });
   if (!lines.length) return {rows: [], short};
-  const sp = allocateSetAware(lines), rows = [];
-  lines.forEach((l, i) => (sp.allocs[i] || []).forEach(a => { if (a.qty > 0) rows.push({code: l.code, cat: l.cat, name: l.name, unit: l.unit, lot: a.lot, qty: Math.round(a.qty * 1000) / 1000}); }));
+  // ✅ [2026-12-29] opt.lot: 그 LOT을 먼저 쓴다 (반제품 출하검사 합격 → 방금 합격한 LOT으로 출고. 전에는 선입선출로 장부에만 남은 9월 LOT이 잡혔음)
+  const pre = [];
+  if (opt && opt.lot) lines.forEach(l => { if (opt.only && l.code !== opt.only) return;
+    const lt = woMatLotTypes(l.cat), al = computeActiveLots(l.code, lt.inType, lt.outType, l.cat), hit = (al.activeLots || []).find(x => lotNorm(x.lot) === lotNorm(opt.lot));
+    const q1 = hit ? Math.min(l.qty, +hit.remain || 0) : 0; if (q1 > 0) { pre.push({code: l.code, cat: l.cat, name: l.name, unit: l.unit, lot: hit.lot, qty: Math.round(q1 * 1000) / 1000}); l.qty = Math.round((l.qty - q1) * 1000) / 1000; } });
+  const sp = allocateSetAware(lines.filter(l => l.qty > 0)), rows = [...pre];
+  lines.filter(l => l.qty > 0).forEach((l, i) => (sp.allocs[i] || []).forEach(a => { if (a.qty > 0) rows.push({code: l.code, cat: l.cat, name: l.name, unit: l.unit, lot: a.lot, qty: Math.round(a.qty * 1000) / 1000}); }));
   if (!rows.length) return {rows: [], short};
   if (opt && opt.dry) return {dry: true, rows, short};
   const body = {workOrderId: wo.id, orderNo: wo.orderNo, productCode: wo.code, rows: rows.map(r => ({...r, ngRefId: '', ngRefLabel: ''}))};
@@ -4979,7 +4984,7 @@ async function woRepMerge(woId){
   finally { tip.remove(); }
 }
 // 반제품 출하검사 합격 시: 이 반제품이 덜 출고된 진행 중 완제품 작업지시(오래된 것부터)에 남은 필요량만큼 출고
-async function woFeedBTP(btpCode){
+async function woFeedBTP(btpCode, lot){
   if (!(BOM && BOM.length)) await loadBOM();
   await loadWOMaterials().catch(() => {});
   const per = c => +((BOM || []).find(b => b.productCode === c && b.materialCode === btpCode && effectiveBOMCat(b) === 'TP') || {}).qtyPerUnit || 0;
@@ -4989,7 +4994,7 @@ async function woFeedBTP(btpCode){
   let out = '';
   for (const w of tps) {
     if (!(capStock(btpCode, 'BTP') > 0)) break;
-    const r = await woAutoIssue(w, {only: btpCode});
+    const r = await woAutoIssue(w, {only: btpCode, lot});
     if (r && (r.rows || []).length) out += `\n\n➡️ 완제품 작업지시 ${w.orderNo} (LOT ${w.lot || '-'})` + woAutoIssueMsg(r).replace('📤 자재 자동 출고 (BOM × 계획수량, 오래된 LOT부터 · 에폭시 제외)', '📤 반제품 자동 출고');
   }
   return out;
@@ -5018,7 +5023,7 @@ async function woAutoIssuePending(){
       const id = 'woiss|' + w.id, cur = cfg.find(x => x.id === id);
       if (cur && (cur.done || Date.now() - new Date(cur.at || 0) < 10 * 60e3)) continue;   // 처리됨 · 다른 화면이 처리 중
       await loadWOMaterials().catch(() => {});
-      if ((WO_MAT || []).some(m => String(m.workOrderId) === String(w.id))) { await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, done: true, note: '이미 투입 기록 있음', by: me, at: new Date().toISOString()}}); continue; }
+      // ✅ [2026-12-29] 투입 기록이 이미 있어도(예: 반제품 출하검사 합격으로 반제품만 먼저 출고) 건너뛰지 않는다 — woAutoIssue가 이미 투입한 양은 빼고 빠진 BOM 자재만 출고
       const s1 = await api('saveHQStore', {store: 'matcfg', rec: {id, kind: 'woiss', woId: w.id, by: me, at: new Date().toISOString()}}); if (!s1 || !s1.ok) continue;
       await new Promise(r => setTimeout(r, 2500)); cfg = await get();
       if (((cfg.find(x => x.id === id) || {}).by) !== me) continue;
@@ -6605,7 +6610,7 @@ async function submitQC() {
       }
       // ✅ [2026-12-25] 반제품 합격분 → 반제품이 모자란 채로 발행된 완제품 작업지시에 자동 출고
       if (inboundOk && inspType === '출하검사' && String(qcSelectedItem.cat || '').toUpperCase() === 'BTP') {
-        try { msg += await woFeedBTP(qcSelectedItem.code); } catch (e) { msg += '\n\n⚠️ 완제품 작업지시로 반제품 자동 출고 실패: ' + e.message; }
+        try { msg += await woFeedBTP(qcSelectedItem.code, String(body.lot || '').trim()); } catch (e) { msg += '\n\n⚠️ 완제품 작업지시로 반제품 자동 출고 실패: ' + e.message; }
       }
       alert(msg);
     } else if (qcExisting && result === '합격') {
