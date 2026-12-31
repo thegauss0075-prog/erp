@@ -1181,6 +1181,8 @@ body:not(.printing-wo) #wo-print-area { display: none !important; }
     <button class="period-btn on" id="qc-period-7"  onclick="setQCPeriod(7)">최근 1주일</button>
     <button class="period-btn" id="qc-period-30" onclick="setQCPeriod(30)">최근 1개월</button>
     <button class="period-btn" id="qc-period-0"  onclick="setQCPeriod(null)">전체</button>
+    <span style="flex:1"></span>
+    <button id="qc-apv-btn" class="period-btn" onclick="qcApvOpen()" style="font-weight:700;color:#7c3aed;border-color:#c4b5fd">✍️ 출하검사 전자 결재</button>
   </div>
 
   <div id="qc-summary" style="background:#fff;border:1px solid #e0e0e8;border-radius:12px;padding:1.1rem;margin-bottom:1.25rem">
@@ -5477,12 +5479,131 @@ function suggestQCResult() {
   if (defect === 0 && sel.value === '불합격') sel.value = '합격';
 }
 
+// ════════════════════════════════════════════════════════════
+// ✍️ [2026-12-31] 출하검사 전자 결재: 품질 검토 → 법인장 승인
+//    전 LOT 출하 성적서는 ERP에 전자 보관(누가·언제 검토/승인했는지 기록), 종이는 출고 LOT만 출력해 직접 서명.
+//    저장: matcfg 'qcapv|<검사id>|rv'(검토) · 'qcapv|<검사id>|ap'(승인) — 따로 저장해서 서로 덮어쓰지 않게.
+//    승인 때 판정·수량·LOT을 같이 적어 두고, 나중에 검사 기록이 바뀌면 '결재 후 수정됨'으로 표시한다.
+// ════════════════════════════════════════════════════════════
+const qcApvE = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const qcApvTarget = r => r && r.inspType === '출하검사' && r.site !== 'HQ';
+const qcApvRec = (id, k) => (MATCFG || []).find(x => x && x.id === `qcapv|${id}|${k}` && x.by && x.at);
+const qcApvSnap = r => [r.result || '', +r.totalQty || 0, +r.defectQty || 0, r.lot || ''].join('|');
+const qcApvCanRv = () => !!(isMaster || isAdmin || USER_ROLE === 'admin' || USER_ROLE === 'user');
+const qcApvCanAp = () => !!isMaster;
+const qcApvDay = at => { const d = new Date(at); return isNaN(d) ? '' : new Date(d.getTime() + 7*3600e3).toISOString().slice(5, 10).replace('-', '/'); };
+function qcApvState(r){
+  const rv = qcApvRec(r.id, 'rv'), ap = qcApvRec(r.id, 'ap');
+  const chg = [rv, ap].some(x => x && x.snap && x.snap !== qcApvSnap(r));
+  return {rv, ap, chg, st: chg ? 'chg' : ap ? 'ap' : rv ? 'rv' : 'none'};
+}
+function qcApvCell(r){
+  if (!qcApvTarget(r) || MATCFG === null) return '';
+  const {rv, ap, chg} = qcApvState(r);
+  const one = (x, lbl) => x ? `<div style="font-size:10.5px;color:#166534;white-space:nowrap" title="${qcApvE(x.by)} · ${qcApvE(x.at)}">✔ ${lbl} ${qcApvE(x.by)} ${qcApvDay(x.at)}</div>`
+                            : `<div style="font-size:10.5px;color:#94a3b8;white-space:nowrap">${lbl} 대기</div>`;
+  return `<div style="margin-top:3px;cursor:pointer" onclick="qcApvOpen('${String(r.id).replace(/'/g, '')}')" title="전자 결재 보기">${one(rv, '검토')}${one(ap, '승인')}${chg ? '<div style="font-size:10.5px;color:#b91c1c;font-weight:700">⚠ 결재 후 수정됨</div>' : ''}</div>`;
+}
+function qcApvBadge(){
+  const b = document.getElementById('qc-apv-btn'); if (!b || MATCFG === null) return;
+  const L = (QC || []).filter(qcApvTarget).map(qcApvState);
+  const nRv = L.filter(x => x.st === 'none' || x.st === 'chg').length, nAp = L.filter(x => x.st === 'rv').length;
+  b.textContent = `✍️ 출하검사 전자 결재 · 검토 대기 ${nRv} · 승인 대기 ${nAp}`;
+}
+const QCAPV = {f: 'todo', sel: new Set()};
+async function qcApvOpen(oneId){
+  try { const r = await apiNet('getHQStore', {store: 'matcfg'}); if (r && r.ok) MATCFG = r.data || []; } catch (e) { if (MATCFG === null) await loadMatCfg(); }
+  QCAPV.sel = new Set(); QCAPV.one = oneId || '';
+  if (oneId) { QCAPV.f = 'all'; QCAPV.sel.add(String(oneId)); }
+  qcApvRender();
+}
+function qcApvRows(){
+  let L = (QC || []).filter(qcApvTarget).map(r => ({r, ...qcApvState(r)}));
+  if (QCAPV.one) L = L.filter(x => String(x.r.id) === String(QCAPV.one));
+  else if (QCAPV.f === 'todo') L = L.filter(x => x.st !== 'ap');
+  return L.sort((a, b) => (+b.r.id || 0) - (+a.r.id || 0));
+}
+function qcApvRender(){
+  const L = qcApvRows(), canRv = qcApvCanRv(), canAp = qcApvCanAp();
+  const stL = {none: '<span style="color:#b45309">검토 대기</span>', rv: '<span style="color:#1d4ed8">승인 대기</span>', ap: '<span style="color:#166534;font-weight:700">✅ 승인 완료</span>', chg: '<span style="color:#b91c1c;font-weight:700">⚠ 결재 후 수정됨 — 다시 결재</span>'};
+  const who = x => x ? `${qcApvE(x.by)}<div style="font-size:10.5px;color:#888">${qcApvDay(x.at)} ${new Date(new Date(x.at).getTime() + 7*3600e3).toISOString().slice(11, 16)}</div>` : '<span style="color:#cbd5e1">—</span>';
+  const tr = L.map(x => { const r = x.r, id = String(r.id);
+    const pdf = r.attachmentUrl2 || r.attachmentUrl;
+    return `<tr style="border-bottom:1px solid #eef1f5">
+      <td style="padding:5px;text-align:center"><input type="checkbox" ${QCAPV.sel.has(id) ? 'checked' : ''} onchange="this.checked?QCAPV.sel.add('${id}'):QCAPV.sel.delete('${id}')"></td>
+      <td style="padding:5px;white-space:nowrap">${fmtDt(r.inspDate)}</td>
+      <td style="padding:5px">${qcApvE(r.name)}<div style="font-size:10.5px;color:#888;font-family:monospace">${qcApvE(r.code)}</div></td>
+      <td style="padding:5px;font-family:monospace;font-size:11.5px">${qcApvE(r.lot || '-')}</td>
+      <td style="padding:5px;text-align:right">${(+r.totalQty || 0).toLocaleString()}</td>
+      <td style="padding:5px">${qcApvE(r.result || '-')}</td>
+      <td style="padding:5px">${qcApvE(r.inspector || '-')}</td>
+      <td style="padding:5px;text-align:center">${pdf ? `<a href="${qcApvE(pdf)}" target="_blank" style="color:#7c3aed">📄 보기</a>` : '<span style="color:#cbd5e1">없음</span>'}</td>
+      <td style="padding:5px">${who(x.rv)}</td><td style="padding:5px">${who(x.ap)}</td><td style="padding:5px">${stL[x.st]}</td></tr>`; }).join('');
+  const fb = (k, l) => `<button class="period-btn ${QCAPV.f === k && !QCAPV.one ? 'on' : ''}" onclick="QCAPV.one='';QCAPV.f='${k}';QCAPV.sel=new Set();qcApvRender()">${l}</button>`;
+  qmModal(`<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><h3 style="margin:0">✍️ 출하검사 전자 결재 <span style="font-size:12px;color:#64748b;font-weight:400">품질 검토 → 법인장 승인</span></h3><span style="flex:1"></span><button onclick="qmClose()" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>
+    <div style="font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:8px 10px;margin-bottom:10px">전 LOT 출하 성적서는 ERP에 전자 보관합니다. 누가·언제 검토/승인했는지 기록이 남고, 결재 후 검사 기록이 바뀌면 "결재 후 수정됨"으로 표시됩니다.<br>종이는 <b>출고 LOT만</b> 출력해 직접 서명합니다.</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${fb('todo', '미결재')}${fb('all', '전체')}
+      <span style="flex:1"></span>
+      <button class="period-btn" onclick="document.querySelectorAll('#qm-modal tbody input[type=checkbox]').forEach(c=>{c.checked=true;c.onchange()})">전체 선택</button>
+      ${canRv ? `<button onclick="qcApvDo('rv')" style="padding:6px 12px;border-radius:7px;border:none;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer">🔍 선택 검토</button>` : ''}
+      ${canAp ? `<button onclick="qcApvDo('ap')" style="padding:6px 12px;border-radius:7px;border:none;background:#166534;color:#fff;font-weight:700;cursor:pointer">✅ 선택 승인</button>` : ''}
+      ${canAp ? `<button onclick="qcApvUndo()" style="padding:6px 10px;border-radius:7px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;cursor:pointer">결재 취소</button>` : ''}</div>
+    <div id="qcapv-msg" style="font-size:12px;color:#1d4ed8;min-height:16px;margin-bottom:4px"></div>
+    <div style="overflow:auto;max-height:60vh"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f1f5f9;position:sticky;top:0">
+      <th style="padding:5px"></th><th style="padding:5px;text-align:left">검사일</th><th style="padding:5px;text-align:left">품목</th><th style="padding:5px;text-align:left">LOT</th><th style="padding:5px;text-align:right">수량</th><th style="padding:5px;text-align:left">판정</th><th style="padding:5px;text-align:left">검사자</th><th style="padding:5px">성적서</th><th style="padding:5px;text-align:left">검토</th><th style="padding:5px;text-align:left">승인</th><th style="padding:5px;text-align:left">상태</th></tr></thead>
+      <tbody>${tr || '<tr><td colspan="11" style="padding:18px;text-align:center;color:#94a3b8">결재할 출하검사가 없습니다.</td></tr>'}</tbody></table></div>`);
+  const box = document.querySelector('#qm-modal > div'); if (box) box.style.width = 'min(1100px,100%)';
+}
+async function qcApvDo(k){
+  if (k === 'rv' ? !qcApvCanRv() : !qcApvCanAp()) { alert('권한이 없습니다.'); return; }
+  const ids = [...QCAPV.sel]; if (!ids.length) { alert('결재할 검사를 선택하세요.'); return; }
+  const me = CURRENT_USER || ''; if (!me) { alert('로그인 사용자 이름이 없습니다. 다시 로그인해 주세요.'); return; }
+  const lbl = k === 'rv' ? '검토' : '승인';
+  const todo = [], skip = [];
+  ids.forEach(id => { const r = (QC || []).find(x => String(x.id) === id); if (!r) return; const s = qcApvState(r);
+    if (k === 'rv' && s.rv && !s.chg) return skip.push(r.lot + ' 이미 검토');
+    if (k === 'ap' && s.ap && !s.chg) return skip.push(r.lot + ' 이미 승인');
+    if (k === 'ap' && (!s.rv || s.chg) && !confirm(`${r.lot}: 품질 검토 전입니다.\n검토 없이 승인할까요? (승인자가 검토도 함께 한 것으로 기록)`)) return skip.push(r.lot + ' 검토 전');
+    todo.push(r); });
+  if (!todo.length) { alert('결재할 항목이 없습니다.\n' + skip.join('\n')); return; }
+  if (!confirm(`${todo.length}건을 ${me} 이름으로 ${lbl}합니다.`)) return;
+  const msg = document.getElementById('qcapv-msg'); let ok = 0, fail = [];
+  for (const r of todo) {
+    if (msg) msg.textContent = `⏳ ${lbl} 저장 중 ${ok + fail.length + 1}/${todo.length} — ${r.lot}`;
+    const s = qcApvState(r), at = new Date().toISOString(), snap = qcApvSnap(r);
+    const steps = k === 'ap' && (!s.rv || s.chg) ? ['rv', 'ap'] : [k];
+    let good = true;
+    for (const st of steps) {
+      const rec = {id: `qcapv|${r.id}|${st}`, kind: 'qcapv', qcId: r.id, step: st, lot: r.lot || '', code: r.code || '', by: me, at, snap};
+      const res = await api('saveHQStore', {store: 'matcfg', rec}).catch(e => ({ok: false, error: e.message}));
+      if (!res || !res.ok) { good = false; fail.push(`${r.lot}: ${(res && res.error) || '응답 없음'}`); break; }
+      MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]);
+    }
+    if (good) ok++;
+  }
+  if (msg) msg.textContent = `✅ ${ok}건 ${lbl} 완료${fail.length ? ` · 실패 ${fail.length}건` : ''}`;
+  if (fail.length) alert(`${lbl} 실패:\n` + fail.join('\n'));
+  QCAPV.sel = new Set(); qcApvRender(); try { _renderQCBody(); } catch (e) {}
+}
+async function qcApvUndo(){
+  if (!qcApvCanAp()) return;
+  const ids = [...QCAPV.sel]; if (!ids.length) { alert('취소할 검사를 선택하세요.'); return; }
+  if (!confirm(`선택한 ${ids.length}건의 검토·승인 기록을 취소할까요? (다시 결재해야 합니다)`)) return;
+  for (const id of ids) for (const st of ['ap', 'rv']) {
+    const old = qcApvRec(id, st); if (!old) continue;
+    const rec = {...old, id: `qcapv|${id}|${st}`, by: '', at: '', snap: '', voidBy: CURRENT_USER || '', voidAt: new Date().toISOString()};
+    const res = await api('saveHQStore', {store: 'matcfg', rec}).catch(e => ({ok: false}));
+    if (res && res.ok) MATCFG = (MATCFG || []).filter(x => x.id !== rec.id);
+  }
+  QCAPV.sel = new Set(); qcApvRender(); try { _renderQCBody(); } catch (e) {}
+}
+
 async function renderQC(opts) {
   opts = opts || {};
   if (opts.local) { _renderQCBody(); return; }
   if (opts.soft) { _renderQCBody(); if (_isFresh(['qc','wo'])) return; }
   // 두 목록을 순서대로 기다리던 것을 동시에 요청 (대기 시간이 합이 아니라 긴 쪽 하나로 줄어듦)
-  await Promise.all([loadQC(), loadWO()]); // 작업지시 연결 드롭다운에서 최신 목록을 쓰기 위해 함께 갱신
+  await Promise.all([loadQC(), loadWO(), MATCFG === null ? loadMatCfg().catch(() => {}) : null]); // 작업지시 연결 드롭다운에서 최신 목록을 쓰기 위해 함께 갱신 (+ 출하검사 전자 결재 표시용 matcfg)
   _renderQCBody();
 }
 function _renderQCBody() {
@@ -5535,6 +5656,7 @@ function _renderQCBody() {
   const qcNoInbound = r => r.result === '합격' && ['출하검사', '수입검사'].includes(r.inspType) && r.site !== 'HQ' && r.lot && !/재고 미반영/.test(String(r.note || ''))
     && new Date(r.inspDate || r.createdAt).getTime() >= txOldest + 864e5
     && !(txLog || []).some(t => (t.type === 'tp-in' || t.type === 'in') && t.code === r.code && (lotNorm(t.lot) === lotNorm(r.lot) || lotNorm(qcLotBase(t.lot)) === lotNorm(r.lot)));   // 롤 단위 입고(LOT-R1…)도 입고 기록으로 본다
+  qcApvBadge();
   body.innerHTML = sorted.map(r => {
     if (!r.inboundFailed && qcNoInbound(r)) r = {...r, inboundFailed: 'nolog'};
     const attachIcon = r.attachmentUrl
@@ -5555,7 +5677,7 @@ function _renderQCBody() {
     <td style="text-align:right;font-weight:600;color:#1d4ed8">${(r.inspType==='수입검사'||r.inspType==='출하검사') ? (+r.totalQty||0).toLocaleString() : '-'}</td>
     <td style="text-align:right">${(+r.sampleQty||0).toLocaleString()}</td>
     <td style="text-align:right;color:${(+r.defectQty||0)>0?'#b91c1c':'#333'}">${(+r.defectQty||0).toLocaleString()}</td>
-    <td><span style="color:${resultColor[r.result]||'#555'};font-weight:600">${r.result||'-'}</span></td>
+    <td><span style="color:${resultColor[r.result]||'#555'};font-weight:600">${r.result||'-'}</span>${qcApvCell(r)}</td>
     <td style="font-size:12px;color:#666">${r.inspector||'-'}</td>
     <td style="font-size:12px;color:#666">${fmtDt(r.inspDate)}</td>
     <td style="font-size:12px;color:#888">${inboundFailedBadge}${qcInvLink(r)}${r.note||'-'}</td>
@@ -6019,7 +6141,7 @@ function oqcTplBox(code){
     ${t ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;flex-wrap:wrap;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:7px;padding:6px 8px">
       <b>RECEIPT NO (S/N)</b><input id="oqc-sn" value="${hqE(oqcSnRange())}" placeholder="0001 ~ 0192" style="width:150px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px">
       <button type="button" onclick="oqcPrint(this)" style="padding:6px 12px;border-radius:7px;border:none;background:#185FA5;color:#fff;font-weight:700;cursor:pointer">🖨 출하 성적서 PDF 만들기 (인쇄·서명용) / Tạo PDF để in·ký</button>
-      <span style="color:#475569;font-size:12px">① 값 입력 → ② PDF 인쇄 → ③ 서명 → ④ 스캔본을 아래 「출하검사 성적서」 첨부에 올리고 저장<br>① Nhập giá trị → ② In PDF → ③ Ký → ④ Scan, đính kèm vào 「Báo cáo kiểm tra xuất hàng」 bên dưới rồi lưu</span></div>` : ''}`;
+      <span style="color:#475569;font-size:12px">① 값 입력 → ② 저장 (성적서 PDF 자동 첨부) → ③ 「✍️ 출하검사 전자 결재」에서 검토·승인. 종이 출력·서명은 <b>출고 LOT만</b><br>① Nhập giá trị → ② Lưu (tự đính kèm PDF) → ③ Kiểm tra·duyệt điện tử. Chỉ in·ký <b>LOT xuất hàng</b></span></div>` : ''}`;
 }
 async function oqcTplUpload(code, el){
   const f = el.files && el.files[0]; if (!f) return;
@@ -6528,7 +6650,7 @@ async function submitQC() {
       if (st.ng && result0 === '합격') { errEl.textContent = `⚠️ NG 항목이 ${st.ng}개 있는데 판정이 합격입니다. 판정을 확인하세요. / Có ${st.ng} mục NG nhưng kết quả là Đạt — hãy kiểm tra lại.`; errEl.style.display='block'; return; }
       if (IQM.tpl) {   // ✅ [2026-12-25] 완제품: 서명한 스캔본을 올렸으면 그것을, 아니면 서명 전 PDF를 출하 성적서로 (나중에 수정에서 서명본으로 교체)
         if (!attachment2) {
-          if (!confirm('서명한 출하 성적서 스캔본이 첨부되지 않았습니다.\n\n서명 전 PDF를 첨부하고 저장할까요? (나중에 수정에서 서명본으로 바꿀 수 있습니다)\n취소를 누르면 저장하지 않습니다.\n\nChưa đính kèm bản scan đã ký.\nĐính kèm PDF chưa ký và lưu? (Sau này có thể sửa, thay bằng bản đã ký)\nBấm Hủy để không lưu.')) return;
+          // ✅ [2026-12-31] 전 LOT은 ERP 전자 결재(검토→승인)로 보관 — 서명 스캔본 없이 성적서 PDF를 그대로 첨부. 출고 LOT만 출력해 직접 서명
           try { attachment2 = IQM._pdf || await oqcPdf(); }
           catch (e) { if (!confirm('출하 성적서 PDF를 만들지 못했습니다: ' + e.message + '\n\n성적서 없이 검사 기록만 저장할까요?')) return; }
         }
