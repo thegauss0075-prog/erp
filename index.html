@@ -21443,7 +21443,7 @@ const QM_LBL = k => { if (k === 'process') return '적용 공정'; for (const d 
 const QM_NAV = [
   ['home','🏠 홈','Trang chủ'], ['insp','🔬 검사 및 결과','Kết quả kiểm tra'], ['cust','🏢 고객사별 검사','Theo khách hàng'], ['qfai','🧪 FAI 관리','FAI'], ['qecn','📐 설계변경 (ECN)','Thay đổi thiết kế'],
   ['ng','🚫 불량 관리','Quản lý NG'], ['qclaim','📮 고객사 부적합','Khiếu nại KH'],
-  ['-','품질관리'], ['qtool','🛠 검사설비·치공구·검교정','Thiết bị · Hiệu chuẩn'], ['qedu','🎓 교육훈련·자격인증','Đào tạo'], ['qdoc','📁 문서 관리','Tài liệu'], ['qaudit','🔍 내부 품질감사','Đánh giá nội bộ'], ['qkpi','🎯 품질목표·KPI','Mục tiêu chất lượng'], ['qmr','🧭 경영검토','Xem xét lãnh đạo'],
+  ['-','품질관리'], ['qtool','🛠 설비·검사설비·검교정','Thiết bị · Hiệu chuẩn'], ['qedu','🎓 교육훈련·자격인증','Đào tạo'], ['qdoc','📁 문서 관리','Tài liệu'], ['qaudit','🔍 내부 품질감사','Đánh giá nội bộ'], ['qkpi','🎯 품질목표·KPI','Mục tiêu chất lượng'], ['qmr','🧭 경영검토','Xem xét lãnh đạo'],
   ['-','품질관리현황'], ['cpk','📈 공정능력·관리도 (SPC)','Năng lực quá trình · SPC'], ['week','📰 주간 보고','Báo cáo tuần'], ['stat','📊 통계 및 분석','Thống kê'], ['audit','🧾 기록 변경 이력','Lịch sử thay đổi']];
 // ═══ 🧾 [2026-12-01] 기록 변경 이력 — 서버 AUDIT_LOG (덧붙이기만, 수정·삭제 불가). SQ 심사: 기록 신뢰성 증빙
 const AUD = {data: null, q: '', target: '', err: '', open: null, busy: false};
@@ -21938,12 +21938,80 @@ function qmListView(store){
     extra = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${qmBadge('검교정 기한 지남 ' + over.length, over.length ? 'r' : 'g')}${qmBadge('30일 내 교정 ' + soon.length, soon.length ? 'y' : 'g')}${qmBadge('관리 대상 ' + (HQS.qtool || []).filter(r => r.status !== '폐기').length)}</div>`; }
   if (store === 'qkpi') extra = qmKpiDash();
   if (store === 'qclaim') { const op = (HQS.qclaim || []).filter(x => x.status !== '완료'); extra = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${['접수','원인 분석','대책 수립','효과 확인'].map(s => qmBadge(s + ' ' + op.filter(x => x.status === s).length, 'y')).join('')}${qmBadge('기한 지남 ' + op.filter(x => (qmDays(x.dueDate) ?? 1) < 0).length, 'r')}</div>`; }
-  const mesPart = store === 'qtool' ? qmMesGaugeHtml() + qmSampleHtml() : store === 'qedu' ? qmMesSkillHtml() : '';
+  const mesPart = store === 'qtool' ? qmEqpHtml() + qmMesGaugeHtml() + qmSampleHtml() : store === 'qedu' ? qmMesSkillHtml() : '';
   if (store === 'qtool') list = list.filter(r => !qmIsSample(r));
   if (store === 'qdoc') { list.sort((a, b) => String(a.docNo || '').localeCompare(String(b.docNo || ''))); const all = list; list = qmDocFiltered(all); extra = qmDocFilterBar(all); }
   return mesPart + `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><h3 style="margin:0;font-size:16px">${d.icon} ${d.title} <span style="font-size:12px;color:#8A95A3;font-weight:400">${d.vi} · ${list.length}건</span></h3><span style="flex:1"></span>
     <div class="sw"><span class="si">🔍</span><input placeholder="검색..." value="${hqE(QM.q[store] || '')}" oninput="QM.q['${store}']=this.value;clearTimeout(QM._t);QM._t=setTimeout(()=>{qmRender();const i=document.querySelector('#qm-view input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)"></div>
     <button onclick="qmEdit('${store}')" style="padding:7px 14px;border-radius:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-size:13px;cursor:pointer;font-weight:600">➕ 추가</button></div>${extra}${qmTable(store, list)}`;
+}
+// ✅ [2026-12-31] 생산 설비 대장 — MES 설비 목록 + 소유(법인 구매 / 본사 대여) · 고정자산 코드 · 수입 신고. MAT_CFG 'eqp|설비코드'에 저장 (금액은 넣지 않음: 회계 고정자산 대장에서 관리)
+const EQP = {mc: null, busy: false, err: ''};
+const EQP_OWN = {'법인 구매': ['g', '법인 구매 · Mua'], '본사 대여': ['b', '본사 대여 · Thuê/mượn HQ']};
+async function qmEqpLoad(){
+  if (EQP.busy) return; EQP.busy = true;
+  try { const [sb, c] = await Promise.all([qmSbLive().catch(() => null), apiNet('getHQStore', {store: 'matcfg'}).catch(() => null)]);
+    if (c && c.ok) MATCFG = c.data || [];
+    if (sb) { const r = await sb.from('machines').select('code,name,process_code,active,seq').order('seq'); if (!r.error) EQP.mc = r.data || []; else EQP.err = r.error.message; }
+    else EQP.err = 'MES에 로그인하면 MES 설비 목록을 불러옵니다.';
+  } finally { EQP.busy = false; if (QM.view === 'qtool') qmRender(); }
+}
+function qmEqpRecs(){ return (MATCFG || []).filter(x => x.kind === 'eqp' && !x.removed); }
+function qmEqpHtml(){
+  if (EQP.mc === null && !EQP.busy && !EQP._tried) { EQP._tried = true; qmEqpLoad(); }
+  const recs = qmEqpRecs(), byCode = Object.fromEntries(recs.map(r => [r.code, r]));
+  const rows = (EQP.mc || []).map(m => ({m, r: byCode[m.code] || null})).concat(recs.filter(r => !(EQP.mc || []).some(m => m.code === r.code)).map(r => ({m: {code: r.code, name: r.name, process_code: ''}, r, extra: true})));
+  const today = qmToday(), dueIn = d => d ? Math.round((new Date(d) - new Date(today)) / 864e5) : null;
+  const cnt = k => rows.filter(x => (x.r && x.r.own) === k).length, none = rows.filter(x => !(x.r && x.r.own)).length;
+  const soon = rows.filter(x => x.r && x.r.own === '본사 대여' && x.r.dueDate && dueIn(x.r.dueDate) <= 60).length;
+  const ed = isMaster || isAdmin;
+  return `<div style="background:#fff;border:1px solid #E3E8EE;border-radius:12px;padding:12px 14px;margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0;font-size:15px">🏭 생산 설비 대장 <span style="font-size:12px;color:#8A95A3;font-weight:400">Sổ thiết bị sản xuất · ${rows.length}대</span></h3>
+      ${qmBadge('법인 구매 ' + cnt('법인 구매'), 'g')}${qmBadge('본사 대여 ' + cnt('본사 대여'), 'b')}${qmBadge('소유 미지정 ' + none, none ? 'y' : 'g')}${qmBadge('대여 기한 60일 내 ' + soon, soon ? 'r' : 'g')}<span style="flex:1"></span>
+      ${ed ? `<button onclick="qmEqpEdit('')" style="padding:6px 12px;border-radius:7px;border:1px solid #0d9488;background:#fff;color:#0d9488;font-size:12.5px;cursor:pointer;font-weight:600">➕ MES에 없는 설비 추가</button>` : ''}
+      <button onclick="EQP.mc=null;EQP._tried=false;qmRender()" style="padding:6px 10px;border-radius:7px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;cursor:pointer">🔄</button></div>
+    ${EQP.mc === null ? `<div class="empty">${EQP.err ? hqE(EQP.err) : '⏳ MES 설비 목록 불러오는 중…'}</div>` : `<div class="tw"><table style="width:100%"><thead><tr><th>설비 코드</th><th>설비명</th><th>소유</th><th>고정자산 코드</th><th>제조사 · 모델 · S/N</th><th>입고일</th><th>수입 신고</th><th>반환·연장 기한</th><th>비고</th></tr></thead><tbody>
+    ${rows.map(({m, r, extra}) => { const o = r && EQP_OWN[r.own], d = r && r.own === '본사 대여' ? dueIn(r.dueDate) : null;
+      return `<tr style="cursor:${ed ? 'pointer' : 'default'}" ${ed ? `onclick="qmEqpEdit('${hqE(m.code)}')"` : ''}><td style="font-family:monospace;font-size:12.5px">${hqE(m.code)}${extra ? '<div style="font-size:10.5px;color:#8A95A3">MES 미등록</div>' : m.active === false ? '<div style="font-size:10.5px;color:#8A95A3">MES 미사용</div>' : ''}</td>
+        <td><b>${hqE((r && r.name) || m.name || '')}</b></td>
+        <td>${o ? qmBadge(o[1], o[0]) : qmBadge('미지정', 'y')}</td>
+        <td style="font-family:monospace;font-size:12.5px">${r && r.own === '법인 구매' ? (r.assetCode ? hqE(r.assetCode) : '<span style="color:#b91c1c">⚠ 없음</span>') : r && r.own === '본사 대여' ? '<span style="color:#8A95A3">해당 없음</span>' : '-'}</td>
+        <td style="font-size:12px">${hqE([r && r.maker, r && r.model, r && r.serial && ('S/N ' + r.serial)].filter(Boolean).join(' · ') || '-')}</td>
+        <td style="font-size:12px;white-space:nowrap">${hqE((r && r.acqDate) || '-')}</td>
+        <td style="font-size:12px">${hqE([r && r.impType, r && r.impNo].filter(Boolean).join(' · ') || '-')}</td>
+        <td style="font-size:12px;white-space:nowrap">${r && r.own === '본사 대여' ? (r.dueDate ? `<span style="color:${d < 0 ? '#b91c1c' : d <= 60 ? '#b45309' : '#334155'};font-weight:${d <= 60 ? 700 : 400}">${hqE(r.dueDate)}${d < 0 ? ' (지남)' : d <= 60 ? ` (${d}일)` : ''}</span>` : '<span style="color:#b45309">⚠ 기한 미입력</span>') : '-'}</td>
+        <td style="font-size:12px;color:#5D6977">${hqE((r && r.note) || '')}</td></tr>`; }).join('')}
+    </tbody></table></div>`}
+    <div style="font-size:12px;color:#8A95A3;margin-top:6px">법인 구매 = 법인 고정자산 (회계 고정자산 대장의 GTTS 코드와 연결) · 본사 대여 = 본사 자산 — 법인 고정자산·감가상각에 넣지 않음, 임시 수입(tạm nhập) 신고 번호와 재수출·연장 기한 관리. 금액은 회계 고정자산 대장에서 관리합니다.</div></div>`;
+}
+function qmEqpEdit(code){
+  if (!(isMaster || isAdmin)) return;
+  const m = (EQP.mc || []).find(x => x.code === code) || {}, r = qmEqpRecs().find(x => x.code === code) || {};
+  const v = k => hqE(r[k] ?? ''), I = (k, lbl, type, ph) => hqFld(lbl, '', `<input data-e="${k}" type="${type || 'text'}" value="${v(k)}" placeholder="${hqE(ph || '')}" style="${HQ_IN}">`);
+  const sel = (k, lbl, opts) => hqFld(lbl, '', `<select data-e="${k}" style="${HQ_IN}">${opts.map(o => `<option ${String(r[k] || '') === o ? 'selected' : ''}>${hqE(o)}</option>`).join('')}</select>`);
+  qmModal(`<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><h3 style="margin:0">🏭 생산 설비 ${code ? '· ' + hqE(code) : '추가'}</h3><span style="flex:1"></span><button onclick="qmClose()" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>
+    <div id="eqp-form" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      ${code ? `<input type="hidden" data-e="code" value="${hqE(code)}">` + hqFld('설비 코드 (MES)', '', `<div style="padding:8px 0;font-family:monospace">${hqE(code)}</div>`) : I('code', '설비 코드 *', 'text', '예: PRESS-02')}
+      ${I('name', '설비명', 'text', m.name || '')}
+      ${sel('own', '소유 * · Sở hữu', ['', '법인 구매', '본사 대여'])}
+      ${I('assetCode', '고정자산 코드 (법인 구매)', 'text', 'GTTS000xx')}
+      ${I('maker', '제조사', 'text')}${I('model', '모델', 'text')}${I('serial', 'S/N (일련번호)', 'text')}${I('acqDate', '입고일', 'date')}
+      ${sel('impType', '수입 신고 형태', ['', '일반 수입', '임시 수입 (tạm nhập)', '국내 구매', '기타'])}${I('impNo', '수입 신고 번호 (tờ khai)', 'text')}
+      ${I('dueDate', '반환·연장 기한 (본사 대여)', 'date')}${I('note', '비고', 'text')}
+    </div>
+    ${r.at ? `<div style="font-size:11.5px;color:#8A95A3;margin-top:8px">최근 수정: ${hqE(r.by || '')} ${hqE(String(r.at).slice(0, 16).replace('T', ' '))}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px"><span style="flex:1"></span><button onclick="qmClose()" style="padding:8px 14px;border-radius:7px;border:1px solid #CBD5E1;background:#fff;cursor:pointer">취소</button><button onclick="qmEqpSave()" style="padding:8px 18px;border-radius:7px;border:none;background:#0d9488;color:#fff;font-weight:700;cursor:pointer">저장</button></div>`);
+}
+async function qmEqpSave(){
+  const o = {}; document.querySelectorAll('#eqp-form [data-e]').forEach(el => o[el.dataset.e] = el.value.trim());
+  if (!o.code) { alert('설비 코드를 입력하세요.'); return; }
+  if (!o.own) { alert('소유(법인 구매 / 본사 대여)를 고르세요.'); return; }
+  if (o.own === '본사 대여' && o.assetCode) { if (!confirm('본사 대여 설비는 법인 고정자산이 아닙니다. 고정자산 코드를 지우고 저장할까요?')) return; o.assetCode = ''; }
+  const old = qmEqpRecs().find(x => x.code === o.code) || {};
+  const rec = {...old, ...o, id: 'eqp|' + o.code, kind: 'eqp', by: CURRENT_USER || '', at: new Date().toISOString()};
+  const r = await api('saveHQStore', {store: 'matcfg', rec}).catch(e => ({ok: false, error: e.message}));
+  if (!r || !r.ok) { alert('저장 실패: ' + ((r && r.error) || '')); return; }
+  MATCFG = (MATCFG || []).filter(x => x.id !== rec.id).concat([rec]); qmClose(); qmRender();
 }
 // ✅ [2026-11-18] 마스터 샘플(OK/NG)·한도 샘플 — 유효기간 관리 + QR 라벨 (치공구 저장소 qtool에 함께 저장)
 //    유효기간 = 샘플 검증일 + 유효기간(개월). 라벨 QR: "MS: 관리번호 : E유효기간 | 구분 모델"
