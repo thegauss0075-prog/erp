@@ -5528,7 +5528,9 @@ function qcApvRender(){
   const stL = {none: '<span style="color:#b45309">승인 대기</span>', ap: '<span style="color:#166534;font-weight:700">✅ 승인 완료</span>', chg: '<span style="color:#b91c1c;font-weight:700">⚠ 결재 후 수정됨 — 다시 결재</span>'};
   const who = x => x ? `${qcApvE(x.by)}<div style="font-size:10.5px;color:#888">${qcApvDay(x.at)} ${new Date(new Date(x.at).getTime() + 7*3600e3).toISOString().slice(11, 16)}</div>` : '<span style="color:#cbd5e1">—</span>';
   const tr = L.map(x => { const r = x.r, id = String(r.id);
-    const pdf = r.attachmentUrl2 || r.attachmentUrl;
+    // ✅ 완제품 출하검사: 첨부1 = 특성 데이터(엑셀), 첨부2 = 출하 성적서(OQC Data). 반제품·수입검사: 첨부1이 성적서
+    const isTP = r.inspType === '출하검사' && String(r.cat || '').toUpperCase() !== 'BTP';
+    const pdf = isTP ? r.attachmentUrl2 : (r.attachmentUrl2 || r.attachmentUrl), dat = isTP ? r.attachmentUrl : '';
     return `<tr style="border-bottom:1px solid #eef1f5">
       <td style="padding:5px;text-align:center"><input type="checkbox" ${QCAPV.sel.has(id) ? 'checked' : ''} onchange="this.checked?QCAPV.sel.add('${id}'):QCAPV.sel.delete('${id}')"></td>
       <td style="padding:5px;white-space:nowrap">${r.inspType === '수입검사' ? '<span style="color:#0f766e;font-weight:700">수입</span>' : String(r.cat || '').toUpperCase() === 'BTP' ? '<span style="color:#7c3aed;font-weight:700">반제품</span>' : '<span style="color:#1d4ed8;font-weight:700">완제품</span>'}</td>
@@ -5537,7 +5539,7 @@ function qcApvRender(){
       <td style="padding:5px;font-family:monospace;font-size:11.5px">${qcApvE(r.lot || '-')}</td>
       <td style="padding:5px;text-align:right">${(+r.totalQty || 0).toLocaleString()}</td>
       <td style="padding:5px">${qcApvE(r.result || '-')}</td>
-      <td style="padding:5px;text-align:center">${pdf ? `<a href="${qcApvE(pdf)}" target="_blank" style="color:#7c3aed">📄 보기</a>` : '<span style="color:#cbd5e1">없음</span>'}</td>
+      <td style="padding:5px;text-align:center;white-space:nowrap">${pdf ? `<a href="${qcApvE(pdf)}" target="_blank" style="color:#7c3aed">📄 성적서</a>` : `<span style="color:${isTP ? '#b91c1c' : '#cbd5e1'};font-weight:${isTP ? 700 : 400}">성적서 없음</span>`}${dat ? `<div><a href="${qcApvE(dat)}" target="_blank" style="color:#16a34a;font-size:11px">📊 특성 데이터</a></div>` : ''}</td>
       <td style="padding:5px">${qcApvE(r.inspector || '-')}</td><td style="padding:5px"></td><td style="padding:5px">${who(x.ap)}</td><td style="padding:5px">${stL[x.st]}</td></tr>`; }).join('');
   const fb = (k, l) => `<button class="period-btn ${QCAPV.f === k && !QCAPV.one ? 'on' : ''}" onclick="QCAPV.one='';QCAPV.f='${k}';QCAPV.sel=new Set();qcApvRender()">${l}</button>`;
   const tb = (k, l) => `<button class="period-btn ${QCAPV.t === k && !QCAPV.one ? 'on' : ''}" onclick="QCAPV.one='';QCAPV.t='${k}';QCAPV.sel=new Set();qcApvRender()">${l}</button>`;
