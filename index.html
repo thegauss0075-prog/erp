@@ -23716,7 +23716,7 @@ function attEmpEdit(code){
   const e = code ? attCur('e|' + code) : null, r = e || {code: '', name: '', dept: 'PD', pos: 'Công nhân', title: 'Công nhân', join: '', official: '', quit: '', active: true, ord: attEmps().length + 1};
   const f = (k, l, t) => `<label style="display:block;font-size:12px;color:#374151">${l}<input id="atte-${k}" type="${t || 'text'}" value="${attE(r[k] || '')}" ${k === 'code' && e ? 'disabled' : ''} style="${HQ_IN}"></label>`;
   hqModal('att-emp', `<h3 style="margin:0 0 10px;font-size:16px">${e ? '✏️ ' + attE(r.name) : '＋ 직원 추가 · Thêm nhân viên'}</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-    ${f('code', '사번 · Mã NV * (MES 작업자 코드와 같게 · trùng mã MES)')}${f('name', '이름 · Họ tên *')}${f('dept', '부서 · Bộ phận (HR·PD·Kho…)')}${f('pos', '공정 · Vị trí')}${f('title', '직무 · Chức vụ')}${f('ord', '순서 · Thứ tự', 'number')}${f('join', '입사일 · Ngày vào', 'date')}${f('official', '정식 (수습 끝) · Ngày chính thức', 'date')}${f('quit', '퇴사일 · Ngày nghỉ việc', 'date')}</div>
+    ${f('code', '사번 · Mã NV * (MES 작업자 코드와 같게 · trùng mã MES)')}${f('name', '이름 · Họ tên *')}${f('dept', '부서 · Bộ phận (HR·PD·QC·ACC·Kho…)')}${f('pos', '직위 · Vị trí')}${f('title', '직무 · Chức vụ')}${f('ord', '순서 · Thứ tự', 'number')}${f('join', '입사일 · Ngày vào', 'date')}${f('official', '정식 (수습 끝) · Ngày chính thức', 'date')}${f('quit', '퇴사일 · Ngày nghỉ việc', 'date')}</div>
     <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input id="atte-active" type="checkbox" ${r.active !== false ? 'checked' : ''} style="width:auto;margin:0"> 재직 중 · Đang làm việc</label>
     <div id="atte-err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px"><button onclick="hqClose('att-emp')" style="padding:7px 14px;border-radius:8px;border:1px solid #DCE1E7;background:#fff;cursor:pointer">닫기 · Đóng</button><button data-keep="1" onclick="attEmpOk(${e ? 1 : 0})" style="padding:7px 16px;border-radius:8px;border:1px solid #334155;background:#334155;color:#fff;font-weight:600;cursor:pointer">확인 · Xác nhận</button></div>`, 560);
@@ -23794,7 +23794,7 @@ async function attExport(){
   // ① TOTAL
   const t = wb.addWorksheet('TOTAL ' + m + '월');
   t.getCell('A1').value = 'Năm'; t.getCell('B1').value = y; t.getCell('A2').value = 'Tháng'; t.getCell('B2').value = m;
-  ['No', 'Mã số NV\n사번', 'Tên nhân viên\n성명', 'Bộ phận\n부서', 'Vị trí\n공정', 'Chức vụ\n직무'].forEach((h, i) => { const c = t.getCell(3, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; t.mergeCells(3, i + 1, 4, i + 1); });
+  ['No', 'Mã số NV\n사번', 'Tên nhân viên\n성명', 'Bộ phận\n부서', 'Vị trí\n직위', 'Chức vụ\n직무'].forEach((h, i) => { const c = t.getCell(3, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; t.mergeCells(3, i + 1, 4, i + 1); });
   dayHdr(t, 3, 7); [5, 12, 24, 8, 12, 14].forEach((w, i) => t.getColumn(i + 1).width = w);
   emps.forEach((e, i) => { const r = attRowCur(ym, e.code), row = 5 + i; [i + 1, e.code, e.name, e.dept, e.pos, e.title].forEach((v, k) => t.getCell(row, k + 1).value = v || '');
     for (let d = 1; d <= n; d++) { const c = t.getCell(row, 6 + d); c.value = (r.d || {})[d] || ''; const f = fillOf(attDayType(ym, d)); if (f) c.fill = f; } });
@@ -23864,7 +23864,7 @@ async function attPayExport(){
   ws.getCell('B7').value = 'Năm 연도'; ws.getCell('C7').value = y; ws.getCell('B8').value = 'Tháng 월'; ws.getCell('C8').value = m;
   ATT_CODES.forEach((k, i) => { const c = ws.getCell(1 + (i % 8), 14 + Math.floor(i / 8) * 9); c.value = `${k[0]}: ${k[2]} · ${k[1]}`; c.font = {...font, size: 9}; });
   ws.getCell('A2').value = 'ERP 근태에서 만든 급여용 시트 · Tạo từ ERP chấm công — 급여 파일의 Attendance 시트를 이것으로 바꾸면 됩니다 (칸 위치 같음)'; ws.getCell('A2').font = {...font, italic: true, color: {argb: 'FF0F766E'}};
-  ['STT\n순번', 'HỌ & TÊN\n성명', 'ID\n사번', 'Ngày vào\n입사일', 'Ngày chính thức\n정식일', 'Bộ phận\n부서', 'Vị trí\n직무', '', '', 'Ngày\n일'].forEach((h, i) => { const c = ws.getCell(10, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; });
+  ['STT\n순번', 'HỌ & TÊN\n성명', 'ID\n사번', 'Ngày vào\n입사일', 'Ngày chính thức\n정식일', 'Bộ phận\n부서', 'Vị trí\n직위', '', '', 'Ngày\n일'].forEach((h, i) => { const c = ws.getCell(10, i + 1); c.value = h; c.fill = hdrFill; c.font = {...font, bold: true}; });
   ws.getCell(11, 10).value = 'Thứ 요일';
   for (let d = 1; d <= 31; d++) { const c = ws.getCell(10, K + d - 1), w = ws.getCell(11, K + d - 1); ws.getCell(9, K + d - 1).value = d;
     if (d <= n) { c.value = new Date(Date.UTC(y, m - 1, d)); c.numFmt = 'dd'; const t = attDayType(ym, d); w.value = t === 'le' ? 'Lễ' : attDowTxt(attDow(ym, d)); if (t !== 'n') { c.fill = offFill; w.fill = offFill; } }
