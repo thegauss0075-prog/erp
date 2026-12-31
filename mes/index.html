@@ -1824,8 +1824,8 @@ async function loadReport(){
     const all = [...(a.data||[]).map(x => ['이 LOT 생산', x]), ...(b.data||[]).map(x => ['이 자재 LOT 투입', x])];
     RP._c4 = M.c4.filter(c => c.applied_at && all.some(([, x]) => (!c.process_code || c.process_code === x.process_code) && String(x.created_at) >= String(c.applied_at)));
     try { const tr = await sb.from('test_results').select('sn,end_time,result,vals,source_file,wo_no').eq('lot', RP.lot).order('end_time').limit(20000); RP._tr = tr.error ? null : (tr.data || []); } catch (e) { RP._tr = null; }
-    cols = ['구분','일시','작업지시','품목','공정','작업자','설비','양품','불량','투입 자재 LOT'];
-    rows = all.map(([k, x]) => [k, ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), recWk(x), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
+    cols = ['LOT','일시','작업지시','품목','공정','작업자','설비','양품','불량','투입 자재 LOT'];   // ✅ [2026-12-31] 구분 → 생산 LOT 번호 (자재 LOT으로 찾은 줄은 '(투입)' 표시)
+    rows = all.map(([k, x]) => [(x.lot_out || '-') + (k === '이 자재 LOT 투입' ? ' (투입)' : ''), ymd(x.created_at) + ' ' + hm(x.start_at || x.created_at), x.order_no, x.item_name, procName(x.process_code), recWk(x), x.machine_code ? machName(x.machine_code) : '', +x.good_qty||0, +x.ng_qty||0, (x.lots_in || []).map(l => l.lot + (l.code ? ` (${l.code})` : '')).join(', ')]);
   }
   RPD = {cols, rows};
   const numC = i => rows.length && typeof rows[0][i] === 'number';
