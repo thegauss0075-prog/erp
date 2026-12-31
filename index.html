@@ -5563,10 +5563,11 @@ async function qcApvDo(k){
   ids.forEach(id => { const r = (QC || []).find(x => String(x.id) === id); if (!r) return; const s = qcApvState(r);
     if (k === 'rv' && s.rv && !s.chg) return skip.push(r.lot + ' 이미 검토');
     if (k === 'ap' && s.ap && !s.chg) return skip.push(r.lot + ' 이미 승인');
-    if (k === 'ap' && (!s.rv || s.chg) && !confirm(`${r.lot}: 품질 검토 전입니다.\n검토 없이 승인할까요? (승인자가 검토도 함께 한 것으로 기록)`)) return skip.push(r.lot + ' 검토 전');
     todo.push(r); });
-  if (!todo.length) { alert('결재할 항목이 없습니다.\n' + skip.join('\n')); return; }
-  if (!confirm(`${todo.length}건을 ${me} 이름으로 ${lbl}합니다.`)) return;
+  if (!todo.length) { alert('결재할 항목이 없습니다.\n' + skip.slice(0, 10).join('\n')); return; }
+  // ✅ 검토 전 LOT은 한 번만 묻는다 (LOT마다 확인 창이 떠서 취소해도 다음 창이 계속 뜨던 문제)
+  const noRv = k === 'ap' ? todo.filter(r => { const s = qcApvState(r); return !s.rv || s.chg; }).length : 0;
+  if (!confirm(`${todo.length}건을 ${me} 이름으로 ${lbl}합니다.` + (noRv ? `\n\n이 중 ${noRv}건은 품질 검토 전입니다 — 승인자가 검토도 함께 한 것으로 기록합니다.` : '') + '\n\n취소를 누르면 아무것도 저장하지 않습니다.')) return;
   const msg = document.getElementById('qcapv-msg'); let ok = 0, fail = [];
   for (const r of todo) {
     if (msg) msg.textContent = `⏳ ${lbl} 저장 중 ${ok + fail.length + 1}/${todo.length} — ${r.lot}`;
