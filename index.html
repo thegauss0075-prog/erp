@@ -21448,7 +21448,7 @@ const QM_NAV = [
 // ═══ 🧾 [2026-12-01] 기록 변경 이력 — 서버 AUDIT_LOG (덧붙이기만, 수정·삭제 불가). SQ 심사: 기록 신뢰성 증빙
 const AUD = {data: null, q: '', target: '', err: '', open: null, busy: false};
 const AUD_TGT = {QC_LOG: '품질검사', Q_CRIT: '고객사 검사 기준', Q_FAI: 'FAI', Q_CLAIM: '고객사 부적합', Q_TOOL: '검사설비·검교정', Q_EDU: '교육훈련·자격', Q_DOC: '문서', Q_SUP: '협력사', Q_MES: 'MES 연동', Q_GAUGE: '계측기·검교정', Q_SKILL: '작업자 자격', Q_ECN: '설계변경', Q_AUDIT: '내부 품질감사', Q_MR: '경영검토', Q_KPI: '품질목표',
-  P_PLAN: '생산계획', V_PURCH: '법인 구매', V_SUP: '법인 공급사', HQ_CPO: '고객 PO', HQ_PR: '구매요청', HQ_CUST: '거래처', HQ_QUOTE: '견적서', HQ_SALE: '판매', HQ_PAY: '수금', HQ_SUP: '공급사', HQ_PURCH: '구매(매입)', HQ_PPAY: '지급', HQ_SHIP: '본사 발송', MAT_CFG: '자재 설정'};
+  P_PLAN: '생산계획', V_PURCH: '법인 구매', V_SUP: '법인 공급사', HQ_CPO: '고객 PO', HQ_PR: '구매요청', HQ_CUST: '거래처', HQ_QUOTE: '견적서', HQ_SALE: '판매', HQ_PAY: '수금', HQ_SUP: '공급사', HQ_PURCH: '구매(매입)', HQ_PPAY: '지급', HQ_SHIP: '본사 발송', MAT_CFG: '자재 설정', ATT: '근태'};
 const AUD_ACT = {create: ['등록', '#15803D'], update: ['수정', '#1D4ED8'], delete: ['삭제', '#B91C1C']};
 async function audLoad(){
   AUD.busy = true; AUD.err = '';
@@ -21459,7 +21459,24 @@ async function audLoad(){
 }
 const AUD_FLD = {inspType: '검사 종류', code: '품목코드', name: '품명', cat: '구분', lot: 'LOT', workOrderId: '작업지시ID', workOrderNo: '작업지시', sampleQty: '시료 수', defectQty: '불량 수', result: '판정', inspector: '검사자', note: '비고', totalQty: '총 수량', expiry: '유효기간', attachmentName: '첨부', attachmentName2: '성적서', status: '상태', customer: '고객', item: '품목', title: '제목', rev: 'Rev', dueDate: '기한', date: '일자'};
 function audParse(t){ if (!t) return null; try { return JSON.parse(t); } catch (e) { return null; } }
+// ✅ [2026-12-31] 근태처럼 한 달치를 한 기록에 담는 경우: 날짜(하위 칸)별로 비교 — {k, sub, from, to}
+const AUD_SUB = {d: '근태', od: '잔업', on: '야간', meal: '식수', hol: '휴일', days: '근무시간'};
+function audChanges(x){
+  const a = audParse(x.before) || {}, b = audParse(x.after) || {}, skip = {updatedAt: 1, updatedBy: 1, editReason: 1, createdAt: 1, createdBy: 1, at: 1};
+  const J = v => JSON.stringify(v ?? ''), isObj = v => v && typeof v === 'object' && !Array.isArray(v), out = [];
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !skip[k] && J(a[k]) !== J(b[k])).forEach(k => {
+    if ((isObj(a[k]) || a[k] == null) && (isObj(b[k]) || b[k] == null) && (isObj(a[k]) || isObj(b[k]))) {
+      const A = a[k] || {}, B = b[k] || {};
+      [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(t => J(A[t]) !== J(B[t])).sort((p, q) => (+p || 0) - (+q || 0) || String(p).localeCompare(String(q))).forEach(t => out.push({k, sub: t, from: A[t], to: B[t]}));
+    } else out.push({k, from: a[k], to: b[k]});
+  });
+  return out;
+}
+const audEmpty = v => v == null || v === '' || (typeof v === 'object' && !Object.keys(v).length);
 function audDiff(x){
+  if (x.action === 'update') { const f = v => { if (audEmpty(v)) return '∅'; const t = typeof v === 'object' ? (Array.isArray(v) ? JSON.stringify(v) : Object.entries(v).map(([p, q]) => p + ' ' + (typeof q === 'object' ? JSON.stringify(q) : q)).join(', ')) : String(v); return t.length > 80 ? t.slice(0, 80) + '…' : t; };
+    const ym = (/\|(\d{4})-(\d{2})(?:\||$)/.exec(String(x.id || '')) || [])[2];
+    return audChanges(x).map(c => (c.sub != null ? `${AUD_SUB[c.k] || AUD_FLD[c.k] || c.k} ${/^\d+$/.test(c.sub) && ym ? +ym + '/' + c.sub : c.sub}` : (AUD_FLD[c.k] || c.k)) + `: ${f(c.from)} → ${f(c.to)}` + (audEmpty(c.from) ? '' : ' ⚠')); }
   const a = audParse(x.before) || {}, b = audParse(x.after) || {}, skip = {updatedAt: 1, updatedBy: 1, editReason: 1, createdAt: 1, createdBy: 1};
   const f = v => { if (v == null || v === '') return '∅'; const t = typeof v === 'object' ? JSON.stringify(v) : String(v); return t.length > 80 ? t.slice(0, 80) + '…' : t; };
   if (x.action === 'create') return Object.keys(b).filter(k => !skip[k] && b[k] !== '' && b[k] != null).slice(0, 6).map(k => `${AUD_FLD[k] || k}: ${f(b[k])}`);
@@ -21470,15 +21487,15 @@ function qmAuditView(){
   if (!(isMaster || isAdmin || hqCan('qa', 'R'))) return '<div class="empty">관리자·마스터만 볼 수 있습니다. / Chỉ quản lý xem được.</div>';
   if (AUD.data === null) { if (!AUD.busy) audLoad(); return '<div class="empty">⏳ 변경 이력 불러오는 중… / Đang tải…</div>'; }
   const q = AUD.q.toLowerCase();
-  const rows = AUD.data.filter(x => (!AUD.target || x.target === AUD.target) && (!q || [x.by, x.id, x.reason, x.before, x.after, AUD_TGT[x.target] || x.target].join(' ').toLowerCase().includes(q)));
+  const rows = AUD.data.filter(x => (x.action !== 'update' || audChanges(x).length) && (!AUD.target || x.target === AUD.target) && (!q || [x.by, x.id, x.reason, x.before, x.after, AUD_TGT[x.target] || x.target].join(' ').toLowerCase().includes(q)));   // 같은 값으로 다시 저장한 기록은 숨김
   const tg = [...new Set(AUD.data.map(x => x.target))];
   const fmt = t => { const d = new Date(t); return isNaN(d) ? String(t) : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
   const body = rows.slice(0, 500).map((x, i) => { const d = audDiff(x), op = AUD.open === i;
     // 비어 있던 칸만 처음 채운 수정(예: 등록만 해 둔 문서에 파일 첨부)은 '최초 입력'으로 표시
-    const firstFill = x.action === 'update' && (() => { const A = audParse(x.before) || {}, B = audParse(x.after) || {}, skip = {updatedAt: 1, updatedBy: 1, editReason: 1};
-      const ch = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => !skip[k] && JSON.stringify(A[k] ?? '') !== JSON.stringify(B[k] ?? ''));
-      return ch.length > 0 && ch.every(k => A[k] == null || A[k] === ''); })();
-    const a = firstFill ? ['최초 입력', '#15803D'] : (AUD_ACT[x.action] || [x.action, '#475569']);
+    // 빈 칸(빈 날짜)만 채운 수정은 '입력', 이미 있던 값을 바꾼 것만 '수정'(빨강), ERP가 자동으로 다시 계산한 집계는 '자동 집계'
+    const chg = x.action === 'update' ? audChanges(x) : [], firstFill = chg.length > 0 && chg.every(c => audEmpty(c.from));
+    const autoAgg = x.action === 'update' && /^atthrs\|/.test(String(x.id || ''));
+    const a = autoAgg ? ['자동 집계', '#64748B'] : firstFill ? ['입력', '#15803D'] : x.action === 'update' ? ['수정', '#B91C1C'] : (AUD_ACT[x.action] || [x.action, '#475569']);
     return `<tr style="cursor:pointer" onclick="AUD.open=${op ? 'null' : i};qmRender()"><td style="white-space:nowrap;font-size:12px">${hqE(fmt(x.at))}</td><td style="font-size:12.5px">${hqE(x.by || '-')}</td>
       <td><b style="color:${a[1]}">${a[0]}</b></td><td>${hqE(AUD_TGT[x.target] || x.target)}</td><td style="font-family:monospace;font-size:11.5px">${hqE(x.id)}</td>
       <td style="font-size:12.5px">${x.reason ? hqE(x.reason) : (x.action === 'create' ? '' : '<span style="color:#94A3B8">-</span>')}</td>
