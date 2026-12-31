@@ -6316,6 +6316,11 @@ async function oqcFill(code, h){
   const d = String(h.date || ''), dmy = d.length >= 10 ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d;
   right(/^DATA$/i, dmy); right(/^QUANTITY$/i, h.qty); right(/^LOT NO$/i, h.lot); right(/^RECEIPT NO$/i, h.sn || '');
   right(/^INSPECTOR$/i, ''); right(/^INCOMING DATE$/i, ''); right(/^INCOMING INSPECTOR$/i, '');
+  // ✅ [2026-12-31] 결재란 작성(DESIGN) 칸에 검사자 이름·날짜 (전자 보관 — 사인 이미지가 아닌 글자). 검토(CHECK) 공란, 승인은 ERP 전자 결재.
+  //    DESIGN이 두 곳(왼쪽 = 우리, 오른쪽 = 고객 INCOMING)이라 가장 왼쪽 것만 채운다.
+  const sigRef = (() => { const ks = Object.keys(txt).filter(k => /^DESIGN$/i.test(String(txt[k]).trim())).sort((a, b) => pr(a).c - pr(b).c || pr(a).r - pr(b).r); if (!ks.length) return '';
+    const p0 = pr(ks[0]), m0 = mOf(p0.c, p0.r), r2 = (m0 ? m0.r2 : p0.r) + 1, m2 = mOf(p0.c, r2); return m2 ? cn(m2.c1) + m2.r1 : cn(p0.c) + r2; })();
+  if (sigRef && h.inspector) setCell(sigRef, `${h.inspector}\n${dmy}`);
   if (h.remarks != null) right(/^REMARKS$/i, h.remarks);   // [2026-12-26] 출하 Lot 성적서: 승인 자재 확인 문구·4M 변경   // 예전 첨부처럼 비움 (양식에 남은 옛 값 지우기)
   for (let r = P.hr + 1; r < P.end; r++) { sc.forEach(c => { const mg = mOf(c, r); if (!mg || (mg.r1 === r && mg.c1 === c)) setCell(cn(c) + r, ''); }); const mj = mOf(jc, r); if (!mj || (mj.r1 === r && mj.c1 === jc)) setCell(cn(jc) + r, ''); }
   // 측정 줄: 양식에 남아 있던 값까지 전부 지우고 이번에 입력한 값만 쓴다
@@ -6345,6 +6350,15 @@ async function oqcFill(code, h){
       const fid = +xf.getAttribute('fontId') || 0; if (made[fid] == null) { const f2 = fl[fid].cloneNode(true), sz = f2.getElementsByTagNameNS(NS, 'sz')[0]; if (sz) sz.setAttribute('val', String(Math.round(+sz.getAttribute('val') * 0.8 * 10) / 10));
         fontsEl.appendChild(f2); made[fid] = fontsEl.getElementsByTagNameNS(NS, 'font').length - 1; fontsEl.setAttribute('count', String(made[fid] + 1)); }
       xf.setAttribute('fontId', String(made[fid])); xf.setAttribute('applyFont', '1'); });
+    if (sigRef && h.inspector) {   // 작성 칸: 줄바꿈·가운데·작은 글자
+      const c = [...sd.getElementsByTagNameNS(NS, 'c')].find(x => x.getAttribute('r') === sigRef), xfs = cx ? [...cx.getElementsByTagNameNS(NS, 'xf')] : [];
+      if (c && cx) { const base = xfs[+c.getAttribute('s') || 0] || xfs[0], xf = base.cloneNode(true);
+        let al = xf.getElementsByTagNameNS(NS, 'alignment')[0]; if (!al) { al = sd2.createElementNS(NS, 'alignment'); xf.appendChild(al); }
+        al.setAttribute('wrapText', '1'); al.setAttribute('horizontal', 'center'); al.setAttribute('vertical', 'center'); al.removeAttribute('shrinkToFit'); xf.setAttribute('applyAlignment', '1');
+        const f2 = (fl[+base.getAttribute('fontId') || 0] || fl[0]).cloneNode(true), sz = f2.getElementsByTagNameNS(NS, 'sz')[0]; if (sz) sz.setAttribute('val', '6.5');
+        fontsEl.appendChild(f2); const fid = fontsEl.getElementsByTagNameNS(NS, 'font').length - 1; fontsEl.setAttribute('count', String(fid + 1));
+        xf.setAttribute('fontId', String(fid)); xf.setAttribute('applyFont', '1'); cx.appendChild(xf); cx.setAttribute('count', String(xfs.length + 1));
+        c.setAttribute('s', String(xfs.length)); P.zip.file(P.path, S.serializeToString(doc)); } }
     P.zip.file('xl/styles.xml', S.serializeToString(sd2)); } catch (e) {}
   // ✅ [2026-12-26] 자재리스트(2쪽) 승인원 업체로 고치기 — 솔더·플럭스는 승인원(2025-02-26 12쪽)의 베트남 업체 WSD (법인장 지시)
   try { await oqcMatFix(P, code); } catch (e) { console.warn('자재리스트 수정 실패', e); }
