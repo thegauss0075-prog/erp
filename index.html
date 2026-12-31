@@ -5486,7 +5486,9 @@ function suggestQCResult() {
 //    승인 때 판정·수량·LOT을 같이 적어 두고, 나중에 검사 기록이 바뀌면 '결재 후 수정됨'으로 표시한다.
 // ════════════════════════════════════════════════════════════
 const qcApvE = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-const qcApvTarget = r => r && (r.inspType === '출하검사' || r.inspType === '수입검사') && r.site !== 'HQ';   // [12/31] 수입검사도 같은 결재선
+const QCAPV_FROM = Date.UTC(2026, 11, 31) - 7*3600e3;   // [12/31 법인장 지시] 2026-12-31(베트남) 검사분부터 전자 결재 — 그 전 LOT은 종이 보관분으로 둔다
+const qcApvTarget = r => r && (r.inspType === '출하검사' || r.inspType === '수입검사') && r.site !== 'HQ'   // [12/31] 수입검사도 같은 결재선
+  && Math.max(+r.id || 0, Date.parse(r.inspDate || '') || 0) >= QCAPV_FROM;
 const qcApvRec = (id, k) => (MATCFG || []).find(x => x && x.id === `qcapv|${id}|${k}` && x.by && x.at);
 const qcApvSnap = r => [r.result || '', +r.totalQty || 0, +r.defectQty || 0, r.lot || ''].join('|');
 const qcApvCanRv = () => !!(isMaster || isAdmin || USER_ROLE === 'admin' || USER_ROLE === 'user');
@@ -5544,7 +5546,7 @@ function qcApvRender(){
   const fb = (k, l) => `<button class="period-btn ${QCAPV.f === k && !QCAPV.one ? 'on' : ''}" onclick="QCAPV.one='';QCAPV.f='${k}';QCAPV.sel=new Set();qcApvRender()">${l}</button>`;
   const tb = (k, l) => `<button class="period-btn ${QCAPV.t === k && !QCAPV.one ? 'on' : ''}" onclick="QCAPV.one='';QCAPV.t='${k}';QCAPV.sel=new Set();qcApvRender()">${l}</button>`;
   qmModal(`<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><h3 style="margin:0">✍️ 검사 전자 결재 <span style="font-size:12px;color:#64748b;font-weight:400">작성 검사자 · 검토 공란 · 승인 법인장</span></h3><span style="flex:1"></span><button onclick="qmClose()" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>
-    <div style="font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:8px 10px;margin-bottom:10px">전 LOT 수입검사·출하검사 성적서는 ERP에 전자 보관합니다. 누가·언제 승인했는지 기록이 남고, 결재 후 검사 기록이 바뀌면 "결재 후 수정됨"으로 표시됩니다.<br>출하 성적서 종이는 <b>출고 LOT만</b> 출력해 직접 서명합니다.</div>
+    <div style="font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:8px 10px;margin-bottom:10px">2026-12-31 이후 수입검사·출하검사 성적서는 ERP에 전자 보관합니다 (그 전 LOT은 종이 보관분). 누가·언제 승인했는지 기록이 남고, 결재 후 검사 기록이 바뀌면 "결재 후 수정됨"으로 표시됩니다.<br>출하 성적서 종이는 <b>출고 LOT만</b> 출력해 직접 서명합니다.</div>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${tb('', '전체 유형')}${tb('출하검사', '출하검사')}${tb('수입검사', '수입검사')}<span style="width:10px"></span>${fb('todo', '미결재')}${fb('all', '전체')}
       <span style="flex:1"></span>
       <button class="period-btn" onclick="document.querySelectorAll('#qm-modal tbody input[type=checkbox]').forEach(c=>{c.checked=true;c.onchange()})">전체 선택</button>
